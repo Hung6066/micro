@@ -45,6 +45,7 @@ public static class IdentityAdminEndpoints
             .BlockEndUserPortal();
         iamControlPlane.MapIamControlPlaneEndpoints();
         iamControlPlane.MapInfraAuditEndpoints();
+        iamControlPlane.MapZeroTrustEndpoints();
         iamControlPlane.MapHostSecurityEndpoints();
         iamControlPlane.MapRiskEndpoints();
         iamControlPlane.MapAgentRootGrantEndpoints();

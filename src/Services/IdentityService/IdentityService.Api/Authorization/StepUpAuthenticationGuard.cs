@@ -22,10 +22,25 @@ public static class StepUpAuthenticationGuard
         int maxAgeMinutes = DefaultMaxAgeMinutes) =>
         HasMfa(principal) && AssuranceClaimResolver.HasFreshAuthentication(principal, maxAgeMinutes);
 
+    /// <summary>
+    /// Zero Trust 2.2: when the privileged-passkey policy is enforced, a super
+    /// admin's step-up must come from a passkey; a one-time code is not enough.
+    /// </summary>
+    private static bool RequiresPasskey(HttpContext http) =>
+        string.Equals(http.User.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.SuperAdmin)?.Value, "true", StringComparison.OrdinalIgnoreCase) &&
+        PrivilegedPasskeyPolicy.ResolveMode(http.RequestServices?.GetService<IConfiguration>()) == PrivilegedPasskeyMode.Enforce &&
+        !AssuranceClaimResolver.ResolveFactors(http.User).Contains("passkey");
+
     public static IResult? RequireFreshMfa(
         HttpContext http,
         int maxAgeMinutes = DefaultMaxAgeMinutes) =>
-        HasFreshMfa(http.User, maxAgeMinutes)
+        HasFreshMfa(http.User, maxAgeMinutes) && RequiresPasskey(http)
+            ? Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Passkey step-up required",
+                detail: "This action requires signing in with a passkey.",
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "passkey_step_up_required" })
+            : HasFreshMfa(http.User, maxAgeMinutes)
             ? null
             : Results.Problem(
                 statusCode: StatusCodes.Status403Forbidden,

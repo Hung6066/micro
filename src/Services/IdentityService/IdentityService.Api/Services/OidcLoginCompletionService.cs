@@ -112,6 +112,7 @@ public sealed class OidcLoginCompletionService(
     private readonly IDataProtector protector = dataProtectionProvider.CreateProtector("HisHope.OidcMfa.v1");
     private readonly IDatabase redisDb = redis.GetDatabase();
     private readonly MfaAttemptGuard mfaGuard = new(redis);
+    private readonly His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy passkeyPolicy = new(db, configuration);
 
     public async Task<OidcLoginCompletionResult> CompletePrimaryAsync(
         HttpContext context,
@@ -232,6 +233,25 @@ public sealed class OidcLoginCompletionService(
             await RecordRiskAsync(context, user, new(RiskEventTypes.MfaFailed, [.. pending.AuthenticationMethods, "otp"],
                 UnfamiliarDevice: pending.IsUnfamiliarDevice, Outcome: "mfa_blocked"));
             return new(PendingMfaCompletionStatus.Unauthorized, null);
+        }
+
+        // Zero Trust 2.2: a privileged account that has a passkey signs in with it.
+        // The one-time code stays available only while the account has no passkey;
+        // a lost passkey is recovered with a recovery code or an administrator reset.
+        var passkeyMode = passkeyPolicy.Mode;
+        if (passkeyMode != His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Off &&
+            await passkeyPolicy.IsPrivilegedAsync(pending.UserId, cancellationToken))
+        {
+            var hasPasskey = await passkeyPolicy.PasskeyCountAsync(pending.UserId, cancellationToken) > 0;
+            var logger = context.RequestServices.GetService<ILogger<OidcLoginCompletionService>>();
+            if (hasPasskey && passkeyMode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce)
+            {
+                logger?.LogWarning("Privileged account {UserId} tried a one-time code although it has a passkey; refused.", pending.UserId);
+                return new(PendingMfaCompletionStatus.Unauthorized, null);
+            }
+            logger?.LogWarning(
+                "Privileged account {UserId} is completing sign-in with a one-time code (passkey enrolled: {HasPasskey}, policy: {Mode}).",
+                pending.UserId, hasPasskey, passkeyMode);
         }
 
         var secret = encryptor.Decrypt(mfa.SecretKey);

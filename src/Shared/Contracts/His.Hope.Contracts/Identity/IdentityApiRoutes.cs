@@ -55,6 +55,10 @@ public static class IdentityApiRoutes
     // newest active four-eyes grant, for workload callers only.
     public const string OpenShipAgentRootCertificate = ApiV1 + "/openship/agent-root-certificate";
     public const string OpenShipAgentRootCertificateScope = "openship.agent.root.certificate";
+    /// <summary>Automated response (Zero Trust 3.4, A1): list and revoke active agent root grants.</summary>
+    public const string OpenShipAgentRootActiveGrants = ApiV1 + "/openship/agent-root-grants/active";
+    public const string OpenShipAgentRootRevokeGrants = ApiV1 + "/openship/agent-root-grants/revoke";
+    public const string OpenShipAgentRootRevokeScope = "openship.agent.root.revoke";
     // Host integrity check (openship-integrity on every OpenShip host) pulls the drift
     // approvals made in admin-app Security, workload callers only.
     public const string OpenShipHostIntegrityApprovals = ApiV1 + "/openship/host-integrity-approvals";

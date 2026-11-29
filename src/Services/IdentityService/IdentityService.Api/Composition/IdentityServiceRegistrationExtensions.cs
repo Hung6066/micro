@@ -78,6 +78,9 @@ public static class IdentityServiceRegistrationExtensions
     /// <summary>Authorization policy for <see cref="IdentityApiRoutes.OpenShipAgentRootCertificate"/>.</summary>
     public const string OpenShipAgentRootCertificatePolicy = "OpenShipAgentRootCertificate";
 
+    /// <summary>Authorization policy for the automated agent root grant revocation endpoints.</summary>
+    public const string OpenShipAgentRootRevokePolicy = "OpenShipAgentRootRevoke";
+
     /// <summary>Authorization policy for <see cref="IdentityApiRoutes.OpenShipHostIntegrityApprovals"/>.</summary>
     public const string OpenShipHostIntegrityApprovalsPolicy = "OpenShipHostIntegrityApprovals";
 
@@ -480,6 +483,27 @@ public static class IdentityServiceRegistrationExtensions
                         .Contains(IdentityApiRoutes.OpenShipAgentRootCertificateScope, StringComparer.Ordinal);
                     return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
                 }));
+        // Automated response: a workload principal with a client id and the
+        // dedicated revoke scope. The certificate-fetch scope does not qualify,
+        // and neither does any human token.
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy(OpenShipAgentRootRevokePolicy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                {
+                    var principal = context.User;
+                    var isWorkload = string.Equals(
+                        principal.FindFirst(AuthorizationConstants.Claims.PrincipalType)?.Value,
+                        AuthorizationConstants.PrincipalTypes.Workload,
+                        StringComparison.Ordinal);
+                    var clientId = principal.FindFirst(HisHopeProtocolConstants.Claims.ClientId)?.Value
+                        ?? principal.FindFirst(HisHopeProtocolConstants.Claims.AuthorizedParty)?.Value;
+                    var hasScope = principal.FindAll(HisHopeProtocolConstants.Claims.Scope)
+                        .Concat(principal.FindAll(HisHopeProtocolConstants.Claims.Scp))
+                        .SelectMany(claim => claim.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        .Contains(IdentityApiRoutes.OpenShipAgentRootRevokeScope, StringComparer.Ordinal);
+                    return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
+                }));
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("ScimM2M", policy => policy
                 .RequireAuthenticatedUser()
@@ -873,7 +897,9 @@ public static class IdentityServiceRegistrationExtensions
                     // Workload scope for the OpenShip console-access lookup.
                     IdentityApiRoutes.OpenShipConsoleAccessScope,
                     // Workload scope for the agent root SSH certificate fetcher.
-                    IdentityApiRoutes.OpenShipAgentRootCertificateScope);
+                    IdentityApiRoutes.OpenShipAgentRootCertificateScope,
+                    // Workload scope for automated agent root grant revocation (Zero Trust 3.4).
+                    IdentityApiRoutes.OpenShipAgentRootRevokeScope);
 
                 options.SetAccessTokenLifetime(TimeSpan.Parse(oidcConfig["AccessTokenLifetime"]!));
                 options.SetRefreshTokenLifetime(TimeSpan.Parse(oidcConfig["RefreshTokenLifetime"]!));

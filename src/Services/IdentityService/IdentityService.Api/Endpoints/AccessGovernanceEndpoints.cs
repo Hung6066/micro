@@ -533,7 +533,8 @@ public static class AccessGovernanceEndpoints
             if (await IamTenantAccessGuard.EnsureUserAccessAsync(identityDb, review.SubjectUserId, filter, ct) is { } accessError)
                 return accessError;
             var reviewer = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.FindFirstValue(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Subject) ?? "unknown";
-            if (review.Reviewer == reviewer || review.Status != "pending") return Results.Conflict(new { errorCode = "review_not_actionable" });
+            // Neither the person who opened the review nor the person under review decides it.
+            if (review.Reviewer == reviewer || review.SubjectUserId.ToString() == reviewer || review.Status != "pending") return Results.Conflict(new { errorCode = "review_not_actionable" });
             if (review.DueAt <= DateTime.UtcNow)
             {
                 review.Status = "overdue";

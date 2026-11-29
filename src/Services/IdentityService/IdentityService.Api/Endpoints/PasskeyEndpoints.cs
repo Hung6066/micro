@@ -46,10 +46,24 @@ public static class PasskeyEndpoints
             });
         });
 
-        group.MapPost(IdentityApiRoutes.PasskeyRegisterOptionsSegment, async (HttpContext context, Fido2 fido2, IConnectionMultiplexer redis) =>
+        group.MapPost(IdentityApiRoutes.PasskeyRegisterOptionsSegment, async (HttpContext context, Fido2 fido2, IConnectionMultiplexer redis, IdentityDbContext passkeyDb) =>
         {
             var userId = GetUserId(context);
             if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            // SECURITY: adding a passkey adds a way into the account. Once the account
+            // has a second factor, enrolling another one needs a fresh MFA step-up, so a
+            // briefly hijacked session cannot plant a permanent credential. A first
+            // enrolment (no factor yet) stays possible. Any factor counts here, so a
+            // privileged user can enrol their first passkey after a one-time code.
+            if (Guid.TryParse(userId, out var enrollingUser) &&
+                (await passkeyDb.PasskeyCredentials.AsNoTracking().AnyAsync(item => item.UserId == userId) ||
+                 await passkeyDb.UserMfas.AsNoTracking().AnyAsync(item => item.UserId == enrollingUser && item.IsEnabled)) &&
+                !His.Hope.IdentityService.Api.Authorization.StepUpAuthenticationGuard.HasFreshMfa(context.User))
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Step-up authentication required",
+                    extensions: new Dictionary<string, object?> { ["errorCode"] = "step_up_required" });
             var user = new Fido2User { DisplayName = userId, Name = userId, Id = Encoding.UTF8.GetBytes(userId) };
             var options = fido2.RequestNewCredential(new RequestNewCredentialParams
             {

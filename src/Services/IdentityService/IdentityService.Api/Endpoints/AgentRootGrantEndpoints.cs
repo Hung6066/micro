@@ -57,7 +57,37 @@ public static class AgentRootGrantEndpoints
                 return await next(context);
             })
             .WithOpenApi();
+
+        // Automated response (Zero Trust 3.4, A1): the platform API revokes active
+        // grants when a critical alert fires and gets back the certificate serials
+        // to push into the hosts' sshd KRL.
+        app.MapGet(IdentityApiRoutes.OpenShipAgentRootActiveGrants, ListActiveForWorkload)
+            .RequireAuthorization(IdentityServiceRegistrationExtensions.OpenShipAgentRootRevokePolicy)
+            .WithOpenApi();
+        app.MapPost(IdentityApiRoutes.OpenShipAgentRootRevokeGrants, RevokeForWorkload)
+            .RequireAuthorization(IdentityServiceRegistrationExtensions.OpenShipAgentRootRevokePolicy)
+            .WithOpenApi();
     }
+
+    /// <summary>A certificate that is still accepted by hosts until it is in their KRL or expires.</summary>
+    public sealed record AgentRootActiveCertificateDto(Guid DeviceId, string DeviceName, string Serial, DateTime ValidBefore);
+
+    public sealed record AgentRootActiveGrantDto(
+        Guid Id, string AgentId, string Status, string RequestedByEmail, string? ApprovedByEmail,
+        DateTime? ValidBefore, IReadOnlyList<AgentRootActiveCertificateDto> Certificates);
+
+    public sealed record AgentRootActiveGrantsResponse(IReadOnlyList<AgentRootActiveGrantDto> Grants);
+
+    /// <param name="Reason">Who/why, e.g. "automated: FalcoCritical on k3s-2". Required.</param>
+    /// <param name="DeviceId">Limit the revocation to grants involving this device.</param>
+    /// <param name="DeviceName">Alternative to <paramref name="DeviceId"/>.</param>
+    public sealed record AgentRootAutomatedRevokeRequest(string? Reason, Guid? DeviceId, string? DeviceName);
+
+    /// <param name="Serials">Serials of the certificates that are still inside their validity window.</param>
+    public sealed record AgentRootAutomatedRevokeResponse(
+        int RevokedGrants, IReadOnlyList<AgentRootActiveGrantDto> Grants, IReadOnlyList<string> Serials, DateTime RevokedAt);
+
+    public const string GrantsRevokedSignal = "openship.agent-root.grants-revoked";
 
     public sealed record CreateAgentRootGrantRequest(int DurationMinutes, string? Reason, Guid[]? DeviceIds);
 
@@ -443,6 +473,138 @@ public static class AgentRootGrantEndpoints
             active ? $"Agent root device '{device.Name}' enabled." : $"Agent root device '{device.Name}' disabled; it can no longer fetch certificates.",
             before, DeviceSnapshot(device), ct);
         return Results.Ok(ToDeviceDto(device));
+    }
+
+    public static async Task<IResult> ListActiveForWorkload(
+        HttpContext http, IdentityDbContext db, IOptionsMonitor<AgentRootOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var now = clock.GetUtcNow().UtcDateTime;
+        await ExpireStaleAsync(db, options.CurrentValue, now, ct);
+        var (_, dtos) = await LoadActiveAsync(db, now, null, tracked: false, ct);
+        return Results.Ok(new AgentRootActiveGrantsResponse(dtos));
+    }
+
+    /// <remarks>
+    /// Revokes every pending or issued grant, or only those involving one device. Revoking
+    /// stops the fetchers from getting the certificate again; a certificate that was already
+    /// fetched stays valid until <c>ValidBefore</c> unless its serial is in the hosts' KRL,
+    /// which is why the serials are returned. The Vault break-glass path is not touched.
+    /// </remarks>
+    public static async Task<IResult> RevokeForWorkload(
+        AgentRootAutomatedRevokeRequest request, HttpContext http, IdentityDbContext db,
+        IOptionsMonitor<AgentRootOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+            return Problem(StatusCodes.Status400BadRequest, "agent_root_revoke_reason_required",
+                "A reason of at most 500 characters is required.");
+        var clientId = http.User.FindFirstValue(HisHopeProtocolConstants.Claims.ClientId)
+                       ?? http.User.FindFirstValue(HisHopeProtocolConstants.Claims.AuthorizedParty);
+        if (string.IsNullOrWhiteSpace(clientId))
+            return Results.Forbid();
+
+        Guid? deviceId = request.DeviceId;
+        if (deviceId is null && !string.IsNullOrWhiteSpace(request.DeviceName))
+        {
+            var deviceName = request.DeviceName.Trim();
+            deviceId = await db.AgentRootDevices.AsNoTracking()
+                .Where(item => item.Name == deviceName)
+                .Select(item => (Guid?)item.Id)
+                .FirstOrDefaultAsync(ct);
+            if (deviceId is null)
+                return Problem(StatusCodes.Status404NotFound, "agent_root_unknown_device", "No agent root device has that name.");
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        await ExpireStaleAsync(db, options.CurrentValue, now, ct);
+        var (grants, dtos) = await LoadActiveAsync(db, now, deviceId, tracked: true, ct);
+        var befores = grants.ToDictionary(grant => grant.Id, grant => Snapshot(grant, IssuedOf(dtos, grant.Id)));
+        foreach (var grant in grants)
+        {
+            grant.Status = AgentRootGrant.StatusRevoked;
+            grant.RevokedAt = now;
+            // No human revoked it; the audit row names the workload and the reason.
+            grant.RevokedBy = null;
+        }
+
+        var serials = dtos.SelectMany(grant => grant.Certificates)
+            .Where(certificate => certificate.ValidBefore > now)
+            .Select(certificate => certificate.Serial)
+            .Where(serial => !string.IsNullOrWhiteSpace(serial))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (grants.Count > 0)
+        {
+            db.SecuritySignalOutbox.Add(new SecuritySignalOutbox
+            {
+                EventType = GrantsRevokedSignal,
+                Subject = clientId,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    eventType = GrantsRevokedSignal,
+                    subject = clientId,
+                    severity = "critical",
+                    reason,
+                    deviceId,
+                    grantIds = grants.Select(grant => grant.Id).ToArray(),
+                    serials,
+                    occurredAt = now
+                })
+            });
+        }
+        await db.SaveChangesAsync(ct);
+
+        foreach (var grant in grants)
+        {
+            await AdminAudit.LogAuthorizationChangeAsync(db, http, "AGENT_ROOT_GRANT_AUTO_REVOKE", ResourceType, grant.Id.ToString("D"),
+                Fit($"{reason} (workload {clientId})", 600), befores[grant.Id], Snapshot(grant, IssuedOf(dtos, grant.Id)), ct);
+        }
+
+        var revoked = dtos.Select(grant => grant with { Status = AgentRootGrant.StatusRevoked }).ToArray();
+        return Results.Ok(new AgentRootAutomatedRevokeResponse(grants.Count, revoked, serials, DateTime.SpecifyKind(now, DateTimeKind.Utc)));
+    }
+
+    private static IReadOnlyList<AgentRootIssuedDto> IssuedOf(IReadOnlyList<AgentRootActiveGrantDto> grants, Guid grantId) =>
+        grants.First(grant => grant.Id == grantId).Certificates
+            .Select(certificate => new AgentRootIssuedDto(certificate.DeviceName, certificate.Serial))
+            .ToArray();
+
+    /// <summary>Pending and unexpired issued grants, optionally only those involving one device.</summary>
+    private static async Task<(List<AgentRootGrant> Grants, IReadOnlyList<AgentRootActiveGrantDto> Dtos)> LoadActiveAsync(
+        IdentityDbContext db, DateTime now, Guid? deviceId, bool tracked, CancellationToken ct)
+    {
+        var query = db.AgentRootGrants.Where(item =>
+            item.Status == AgentRootGrant.StatusPending ||
+            (item.Status == AgentRootGrant.StatusIssued && item.RevokedAt == null && item.ValidBefore > now));
+        var grants = await (tracked ? query : query.AsNoTracking()).OrderBy(item => item.RequestedAt).ToListAsync(ct);
+        var grantIds = grants.Select(item => item.Id).ToArray();
+        var certificates = grantIds.Length == 0
+            ? []
+            : await db.AgentRootCertificates.AsNoTracking()
+                .Where(item => grantIds.Contains(item.GrantId))
+                // Serial and device only; the certificate column is never read here.
+                .Select(item => new { item.GrantId, item.DeviceId, item.DeviceName, item.Serial, item.ValidBefore })
+                .ToListAsync(ct);
+
+        if (deviceId is { } device)
+        {
+            grants = grants.Where(grant =>
+                grant.Status == AgentRootGrant.StatusIssued
+                    ? certificates.Any(item => item.GrantId == grant.Id && item.DeviceId == device)
+                    // A pending grant names its devices up front; none named means every device.
+                    : ParseDeviceIds(grant.RequestedDeviceIds) is not { } requested || requested.Contains(device)).ToList();
+        }
+
+        var dtos = grants.Select(grant => new AgentRootActiveGrantDto(
+            grant.Id, grant.AgentId, grant.Status, grant.RequestedByEmail, grant.ApprovedByEmail, Utc(grant.ValidBefore),
+            certificates.Where(item => item.GrantId == grant.Id)
+                .OrderBy(item => item.DeviceName, StringComparer.Ordinal)
+                .Select(item => new AgentRootActiveCertificateDto(
+                    item.DeviceId, item.DeviceName, item.Serial, DateTime.SpecifyKind(item.ValidBefore, DateTimeKind.Utc)))
+                .ToArray())).ToArray();
+        return (grants, dtos);
     }
 
     private static async Task<Dictionary<Guid, IReadOnlyList<AgentRootIssuedDto>>> IssuedByGrantAsync(
