@@ -35,6 +35,9 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
     public DbSet<AgentRootCertificate> AgentRootCertificates => Set<AgentRootCertificate>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
+    public DbSet<AccessReviewSignOff> AccessReviewSignOffs => Set<AccessReviewSignOff>();
+    public DbSet<OperatorDevice> OperatorDevices => Set<OperatorDevice>();
+    public DbSet<OperatorDevicePostureReport> OperatorDevicePostureReports => Set<OperatorDevicePostureReport>();
     public DbSet<SupportElevation> SupportElevations => Set<SupportElevation>();
     public DbSet<RoleTemplateVersion> RoleTemplateVersions => Set<RoleTemplateVersion>();
     public DbSet<AuthorizationPolicyDefinition> AuthorizationPolicies => Set<AuthorizationPolicyDefinition>();
@@ -930,6 +933,41 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Status).HasMaxLength(32).IsRequired();
             entity.Property(item => item.DecisionReason).HasMaxLength(2000);
             entity.HasIndex(item => new { item.SubjectUserId, item.Status, item.DueAt });
+        });
+
+        builder.Entity<AccessReviewSignOff>(entity =>
+        {
+            entity.ToTable("access_review_sign_offs");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Quarter).HasMaxLength(7).IsRequired();
+            entity.Property(item => item.SignedByEmail).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.Digest).HasMaxLength(64).IsRequired();
+            entity.HasIndex(item => new { item.Quarter, item.SignedBy }).IsUnique();
+        });
+
+        builder.Entity<OperatorDevice>(entity =>
+        {
+            entity.ToTable("operator_devices");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Name).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Platform).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.PublicKey).HasMaxLength(1024).IsRequired();
+            entity.Property(item => item.Fingerprint).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.OsVersion).HasMaxLength(64);
+            entity.Property(item => item.PostureStatus).HasMaxLength(16);
+            entity.Property(item => item.PostureReasons).HasMaxLength(1000);
+            entity.HasIndex(item => item.Fingerprint).IsUnique();
+            entity.HasIndex(item => new { item.OwnerUserId, item.Name }).IsUnique();
+        });
+
+        builder.Entity<OperatorDevicePostureReport>(entity =>
+        {
+            entity.ToTable("operator_device_posture_reports");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.OsVersion).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Status).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Reasons).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(item => new { item.DeviceId, item.ReceivedAt });
         });
 
         builder.Entity<SupportElevation>(entity =>

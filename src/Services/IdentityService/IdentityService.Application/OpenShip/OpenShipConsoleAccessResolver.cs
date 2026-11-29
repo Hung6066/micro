@@ -1,3 +1,4 @@
+using His.Hope.IdentityService.Application.DevicePosture;
 using His.Hope.IdentityService.Application.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -14,10 +15,15 @@ namespace His.Hope.IdentityService.Application.OpenShip;
 /// Earliest expiry among the grants behind the dynamic break-glass groups, if
 /// any. A token carrying those groups must not live past this instant.
 /// </param>
+/// <param name="DeniedReason">
+/// Set when the Zero Trust device posture gate (Enforce mode) removed every console group, for
+/// example no_enrolled_device or no_passing_fresh_device.
+/// </param>
 public sealed record OpenShipConsoleAccess(
     IReadOnlyList<string> Groups,
     DateTime? WriteUntil,
-    DateTime? ElevatedUntil = null);
+    DateTime? ElevatedUntil = null,
+    string? DeniedReason = null);
 
 public interface IOpenShipConsoleAccessResolver
 {
@@ -35,15 +41,18 @@ public sealed class OpenShipConsoleAccessResolver : IOpenShipConsoleAccessResolv
     private readonly IApplicationDbContext _db;
     private readonly OpenShipConsoleOptions _options;
     private readonly TimeProvider _timeProvider;
+    private readonly IOperatorDevicePostureGate? _devicePosture;
 
     public OpenShipConsoleAccessResolver(
         IApplicationDbContext db,
         IOptions<OpenShipConsoleOptions> options,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IOperatorDevicePostureGate? devicePosture = null)
     {
         _db = db;
         _options = options.Value;
         _timeProvider = timeProvider;
+        _devicePosture = devicePosture;
     }
 
     public async Task<OpenShipConsoleAccess> ResolveAsync(Guid userId, CancellationToken cancellationToken)
@@ -94,6 +103,16 @@ public sealed class OpenShipConsoleAccessResolver : IOpenShipConsoleAccessResolv
                 continue;
             groups.Add(mapping.Group);
             elevatedUntil = elevatedUntil is null || latest < elevatedUntil ? latest : elevatedUntil;
+        }
+
+        // Zero Trust 2.3: in Enforce mode a privileged user without an enabled device that has a
+        // fresh passing posture report gets no console groups (an approved zerotrust.device.exempt
+        // break-glass exempts them). Warn and Off only log inside the gate.
+        if (groups.Count > 0 && _devicePosture is not null)
+        {
+            var posture = await _devicePosture.EvaluateConsoleAccessAsync(userId, cancellationToken);
+            if (!posture.Allowed)
+                return new OpenShipConsoleAccess([], null, null, posture.Reason);
         }
 
         return new OpenShipConsoleAccess(

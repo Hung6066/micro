@@ -23,13 +23,19 @@ public static class StepUpAuthenticationGuard
         HasMfa(principal) && AssuranceClaimResolver.HasFreshAuthentication(principal, maxAgeMinutes);
 
     /// <summary>
-    /// Zero Trust 2.2: when the privileged-passkey policy is enforced, a super
-    /// admin's step-up must come from a passkey; a one-time code is not enough.
+    /// Zero Trust 2.2: when the privileged-passkey policy is enforced, the step-up of a
+    /// super admin or of another privileged account (claim privileged_account=true, issued
+    /// at sign-in for openship-ops-* members) must come from a passkey; a one-time code is
+    /// not enough.
     /// </summary>
     private static bool RequiresPasskey(HttpContext http) =>
-        string.Equals(http.User.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.SuperAdmin)?.Value, "true", StringComparison.OrdinalIgnoreCase) &&
+        IsPrivilegedPrincipal(http.User) &&
         PrivilegedPasskeyPolicy.ResolveMode(http.RequestServices?.GetService<IConfiguration>()) == PrivilegedPasskeyMode.Enforce &&
         !AssuranceClaimResolver.ResolveFactors(http.User).Contains("passkey");
+
+    internal static bool IsPrivilegedPrincipal(ClaimsPrincipal principal) =>
+        string.Equals(principal.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.SuperAdmin)?.Value, "true", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(principal.FindFirst(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount)?.Value, "true", StringComparison.OrdinalIgnoreCase);
 
     public static IResult? RequireFreshMfa(
         HttpContext http,

@@ -209,8 +209,13 @@ public static class MfaEndpoints
             var roles = await userManager.GetRolesAsync(user);
             var permissions = await GetPermissionsForRoles(roles, db, user.Id, services.GetRequiredService<IConfiguration>(), ct);
             var tokenGenerator = services.GetRequiredService<JwtTokenGenerator>();
+            // Zero Trust 2.2: privileged accounts are marked so step-up can demand a passkey.
+            var privilegedClaims = await new His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy(db, configuration)
+                    .IsPrivilegedAsync(user.Id, ct)
+                ? new[] { new System.Security.Claims.Claim(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount, "true") }
+                : Array.Empty<System.Security.Claims.Claim>();
             var (accessToken, expiresAt) = tokenGenerator.GenerateAccessToken(
-                user, roles, permissions, amrValues: ["pwd", "otp"]);
+                user, roles, permissions, amrValues: ["pwd", "otp"], additionalClaims: privilegedClaims);
 
             var refreshTokenValue = tokenGenerator.GenerateRefreshToken();
             var sessionIssuedAt = DateTimeOffset.UtcNow;

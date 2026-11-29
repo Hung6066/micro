@@ -84,6 +84,37 @@ public sealed class AdaptiveMfaMethodTests
     }
 
     [Fact]
+    public async Task Passkey_used_as_primary_factor_cannot_also_be_the_second_factor()
+    {
+        await using var harness = await AdaptiveMfaServiceHarness.CreateAsync();
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            UserName = "passkey-primary-user",
+            Email = "passkey-primary@example.com",
+            FirstName = "Passkey",
+            LastName = "Primary",
+            IsActive = true,
+            TwoFactorEnabled = true
+        };
+        harness.Db.PasskeyCredentials.Add(new PasskeyCredential { UserId = user.Id.ToString(), CredentialId = "cred-1", PublicKey = "key" });
+        harness.Db.UserMfas.Add(new UserMfa { UserId = user.Id, SecretKey = "secret", IsEnabled = true, RecoveryCodes = [] });
+        await harness.Db.SaveChangesAsync();
+
+        var start = harness.CreateContext("adaptive-mfa-tests/passkey-primary");
+        var primary = await harness.Service.CompletePrimaryAsync(start, user, IdentityApiRoutes.OidcAuthorize, ["passkey"]);
+        primary.RequiresMfa.Should().BeTrue();
+
+        var followUp = harness.CreateFollowUpContext(start, "adaptive-mfa-tests/passkey-primary");
+        harness.Service.TryGetPendingMfaContext(followUp).Should().NotBeNull();
+        var methods = await harness.Service.GetPendingMfaMethodsAsync(followUp);
+        methods!.AvailableMethods.Should().Equal("totp");
+        (await harness.Service.CompleteMfaWithPasskeyAsync(followUp, user.Id, CancellationToken.None)).Should().BeNull();
+        // The pending login is still open for a different second factor.
+        harness.Service.TryGetPendingMfaContext(followUp).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Pending_context_rejects_replayed_pending_cookies_without_hishop_sid()
     {
         await using var harness = await AdaptiveMfaServiceHarness.CreateAsync();
@@ -474,6 +505,7 @@ internal sealed class AdaptiveMfaServiceHarness : IAsyncDisposable
 
     public OidcLoginCompletionService Service { get; }
     public TestRedisStore Redis { get; }
+    public IdentityDbContext Db => db;
     private readonly IdentityDbContext db;
 
     public static async Task<AdaptiveMfaServiceHarness> CreateAsync()

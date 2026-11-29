@@ -1,4 +1,5 @@
 using FluentAssertions;
+using His.Hope.IdentityService.Application.DevicePosture;
 using His.Hope.IdentityService.Application.OpenIddict;
 using His.Hope.IdentityService.Application.OpenShip;
 using His.Hope.IdentityService.Domain.Entities;
@@ -213,6 +214,51 @@ public sealed class OpenShipConsoleAccessResolverTests
             authorizations.Verify(x => x.TryRevokeAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
         foreach (var entry in tokenEntries)
             tokens.Verify(x => x.TryRevokeAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(OperatorDevicePostureMode.Warn, true)]
+    [InlineData(OperatorDevicePostureMode.Enforce, false)]
+    public async Task Device_posture_gate_removes_console_groups_only_when_it_refuses(OperatorDevicePostureMode mode, bool keepsGroups)
+    {
+        await using var db = TestApplicationDbContext.Create();
+        var userId = Guid.NewGuid();
+        var group = new IamGroup { Key = "openship-console-read" };
+        db.IamGroups.Add(group);
+        db.IamGroupMemberships.Add(new IamGroupMembership { GroupId = group.Id, UserId = userId });
+        db.BreakGlassRequests.Add(Request(userId, "approved", Now.AddMinutes(10)));
+        await db.SaveChangesAsync();
+        var options = new OpenShipConsoleOptions();
+        options.ApplyDefaults();
+        var gate = new FixedGate(OperatorDevicePostureDecision.Decide(mode, true, 0, false, null));
+
+        var access = await new OpenShipConsoleAccessResolver(db, Options.Create(options), new FixedTimeProvider(Now), gate)
+            .ResolveAsync(userId, CancellationToken.None);
+
+        if (keepsGroups)
+        {
+            access.Groups.Should().Equal("openship-console-read");
+            access.WriteUntil.Should().Be(Now.AddMinutes(10));
+            access.DeniedReason.Should().BeNull();
+        }
+        else
+        {
+            access.Groups.Should().BeEmpty();
+            access.WriteUntil.Should().BeNull();
+            access.DeniedReason.Should().Be(OperatorDevicePostureDecision.NoEnrolledDevice);
+        }
+        gate.Calls.Should().Be(1);
+    }
+
+    private sealed class FixedGate(OperatorDevicePostureDecision decision) : IOperatorDevicePostureGate
+    {
+        public int Calls { get; private set; }
+
+        public Task<OperatorDevicePostureDecision> EvaluateConsoleAccessAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(decision);
+        }
     }
 
     private static OpenShipConsoleAccessResolver Resolver(TestApplicationDbContext db)

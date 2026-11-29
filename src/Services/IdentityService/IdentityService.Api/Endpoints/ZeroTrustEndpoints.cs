@@ -1,5 +1,6 @@
 using System.Text.Json;
 using His.Hope.IdentityService.Api.Authorization;
+using His.Hope.IdentityService.Application.DevicePosture;
 using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Infrastructure.Persistence;
 using His.Hope.IdentityService.Infrastructure.Services;
@@ -23,6 +24,8 @@ public static class ZeroTrustEndpoints
     {
         iam.MapGet("/zero-trust/scorecard", GetScorecard);
         iam.MapGet("/zero-trust/access-review-inventory", GetAccessReviewInventory);
+        iam.MapOperatorDeviceAdminEndpoints();
+        iam.MapAccessReviewMinutesEndpoints();
     }
 
     public static async Task<IResult> GetScorecard(
@@ -62,6 +65,27 @@ public static class ZeroTrustEndpoints
         var staleDevices = devices.Count(lastFetched => lastFetched is null || lastFetched < now.AddDays(-30));
         metrics.Add(new("stale_agent_devices", "Active agent root devices unused for 30 days", "devices",
             staleDevices, "count", 0, LowerIsBetter(staleDevices, 0, 2), $"{staleDevices}/{devices.Count}"));
+
+        // Devices (Zero Trust 2.3): operator device inventory and signed posture reports.
+        var postureOptions = OperatorDevicePostureOptions.From(configuration);
+        var operatorDevices = await db.OperatorDevices.AsNoTracking().Where(device => device.IsEnabled)
+            .Select(device => new { device.OwnerUserId, device.PostureStatus, device.LastReportAt }).ToListAsync(ct);
+        var privilegedWithDevice = privileged.Count(account => operatorDevices.Any(device => device.OwnerUserId == account.UserId));
+        var deviceCoverage = privileged.Count == 0 ? 100 : Math.Round(100.0 * privilegedWithDevice / privileged.Count, 1);
+        metrics.Add(new("privileged_device_coverage", "Privileged accounts with an enrolled device", "devices",
+            deviceCoverage, "%", 100, HigherIsBetter(deviceCoverage, 100, 80),
+            $"{privilegedWithDevice}/{privileged.Count}; posture mode {postureOptions.Mode}"));
+
+        var passingDevices = operatorDevices.Count(device =>
+            OperatorDevicePostureEvaluator.IsFreshPass(device.PostureStatus, device.LastReportAt, postureOptions, now));
+        var passRate = operatorDevices.Count == 0 ? 100 : Math.Round(100.0 * passingDevices / operatorDevices.Count, 1);
+        metrics.Add(new("device_posture_pass_rate", "Enrolled devices with a fresh passing posture report", "devices",
+            passRate, "%", 100, HigherIsBetter(passRate, 100, 80),
+            $"{passingDevices}/{operatorDevices.Count}; fresh within {postureOptions.MaxReportAgeMinutes} min"));
+
+        var silentDevices = operatorDevices.Count(device => device.LastReportAt is null || device.LastReportAt < now.AddDays(-7));
+        metrics.Add(new("silent_operator_devices", "Enrolled devices not reporting for 7 days", "devices",
+            silentDevices, "count", 0, LowerIsBetter(silentDevices, 0, 2), $"{silentDevices}/{operatorDevices.Count}"));
 
         // Standing privilege: live agent root grants and break-glass grants.
         var liveGrants = await db.AgentRootGrants.AsNoTracking().CountAsync(grant =>
@@ -127,6 +151,11 @@ public static class ZeroTrustEndpoints
                 .Where(review => privilegedIds.Contains(review.SubjectUserId) && review.CreatedAt >= quarterStart)
                 .Select(review => new { review.SubjectUserId, review.Status, review.DecidedAt, review.DueAt })
                 .ToListAsync(ct);
+        var postureOptions = OperatorDevicePostureOptions.From(configuration);
+        var operatorDevices = await db.OperatorDevices.AsNoTracking()
+            .OrderBy(device => device.OwnerUserId).ThenBy(device => device.Name)
+            .ToListAsync(ct);
+        var deviceOwners = await OperatorDeviceEndpoints.OwnerEmailsAsync(db, operatorDevices, ct);
 
         return Results.Ok(new
         {
@@ -147,6 +176,21 @@ public static class ZeroTrustEndpoints
             agentRootDevices = await db.AgentRootDevices.AsNoTracking().OrderBy(device => device.Name)
                 .Select(device => new { device.Id, device.Name, device.ClientId, device.IsActive, device.AddedByEmail, device.AddedAt, device.LastFetchedAt })
                 .ToListAsync(ct),
+            operatorDevices = operatorDevices.Select(device => new
+            {
+                device.Id,
+                device.OwnerUserId,
+                ownerEmail = deviceOwners.GetValueOrDefault(device.OwnerUserId),
+                device.Name,
+                device.Platform,
+                device.Fingerprint,
+                device.IsEnabled,
+                device.EnrolledAt,
+                device.LastReportAt,
+                device.PostureStatus,
+                freshPass = device.IsEnabled &&
+                            OperatorDevicePostureEvaluator.IsFreshPass(device.PostureStatus, device.LastReportAt, postureOptions, now)
+            }),
             workloadRoles = await db.IamWorkloadRoles.AsNoTracking().Where(role => role.IsActive).OrderBy(role => role.Key)
                 .Select(role => new { role.Id, role.Key, role.Audience })
                 .ToListAsync(ct),

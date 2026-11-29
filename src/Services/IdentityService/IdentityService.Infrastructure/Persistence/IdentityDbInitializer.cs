@@ -177,7 +177,8 @@ public static class IdentityDbInitializer
             // and only granted through an approved break-glass request; never
             // seed them as standing grants.
             ["Admin"] = HisHopePermissions.All
-                .Where(code => !HisHopePermissions.OpenShip.BreakGlassOnly.Contains(code))
+                .Where(code => !HisHopePermissions.OpenShip.BreakGlassOnly.Contains(code) &&
+                               !HisHopePermissions.ZeroTrust.BreakGlassOnly.Contains(code))
                 .ToHashSet(),
 
             ["Provider"] = new HashSet<string>

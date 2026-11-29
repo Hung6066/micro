@@ -86,6 +86,15 @@ public sealed class AccessReviewExpiryWorker : BackgroundService
         {
             try
             {
+                // Zero Trust 3.6: a quarterly review of a privileged account that nobody decided
+                // must not strip roles or end sessions on its own (that could lock out the last
+                // operators). It is marked overdue and raised as a security signal instead.
+                if (review.Reviewer == AccessReviewQuarterlyCampaignWorker.Reviewer)
+                {
+                    await MarkQuarterlyOverdueAsync(db, review, now, ct);
+                    continue;
+                }
+
                 var subject = await userManager.FindByIdAsync(review.SubjectUserId.ToString());
                 if (subject is null)
                     throw new InvalidOperationException($"Access review subject {review.SubjectUserId} was not found.");
@@ -135,5 +144,45 @@ public sealed class AccessReviewExpiryWorker : BackgroundService
         }
 
         return expired;
+    }
+
+    public const string QuarterlyOverdueSignal = "identity.access-review.quarterly-overdue";
+    public const string QuarterlyOverdueActor = "system:access-review-expiry";
+
+    private async Task MarkQuarterlyOverdueAsync(IdentityDbContext db, AccessReview review, DateTime now, CancellationToken ct)
+    {
+        review.Status = "overdue";
+        review.DecisionReason = "Quarterly review of a privileged account passed its due date without a decision; access was not removed automatically.";
+        review.DecidedAt = now;
+        db.SecuritySignalOutbox.Add(new SecuritySignalOutbox
+        {
+            EventType = QuarterlyOverdueSignal,
+            Subject = review.SubjectUserId.ToString("D"),
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                eventType = QuarterlyOverdueSignal,
+                subject = review.SubjectUserId.ToString("D"),
+                severity = "high",
+                reviewId = review.Id,
+                dueAt = review.DueAt,
+                reason = review.DecisionReason,
+                occurredAt = now
+            })
+        });
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = QuarterlyOverdueActor,
+            Action = "AUTHZ_REVIEW_OVERDUE",
+            ResourceType = nameof(AccessReview),
+            ResourceId = review.Id.ToString("D"),
+            Details = JsonSerializer.Serialize(new { reason = review.DecisionReason, audience = "identity-control-plane", principalType = "system" }),
+            Outcome = "success",
+            Source = "authorization-control-plane",
+            CorrelationId = $"access-review-expiry:{review.Id:N}"
+        });
+        await db.SaveChangesAsync(ct);
+        _logger.LogWarning(
+            "Quarterly access review {ReviewId} of privileged account {SubjectUserId} is overdue; access was kept and a security signal raised.",
+            review.Id, review.SubjectUserId);
     }
 }

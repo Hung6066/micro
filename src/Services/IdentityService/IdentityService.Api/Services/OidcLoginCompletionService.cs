@@ -166,7 +166,7 @@ public sealed class OidcLoginCompletionService(
             return new(true, $"/Account/Mfa?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
         }
 
-        await SignInAsync(user, authenticationMethods);
+        await SignInAsync(context, user, authenticationMethods, cancellationToken);
         if (RiskRecorder(context) is { } recorder)
         {
             // The entity still holds the pre-reset failure count of this password sign-in.
@@ -187,7 +187,8 @@ public sealed class OidcLoginCompletionService(
         if (pending is null)
             return null;
 
-        var hasPasskey = await db.PasskeyCredentials
+        // A passkey used as the primary factor is not offered again as the second factor.
+        var hasPasskey = !PrimaryWasPasskey(pending) && await db.PasskeyCredentials
             .AsNoTracking()
             .AnyAsync(item => item.UserId == pending.UserId.ToString(), cancellationToken);
         var hasTotp = await db.UserMfas
@@ -244,7 +245,11 @@ public sealed class OidcLoginCompletionService(
         {
             var hasPasskey = await passkeyPolicy.PasskeyCountAsync(pending.UserId, cancellationToken) > 0;
             var logger = context.RequestServices.GetService<ILogger<OidcLoginCompletionService>>();
-            if (hasPasskey && passkeyMode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce)
+            // A sign-in that already used the passkey as its first factor has met the
+            // passkey rule; its second step may be a one-time code (a passkey cannot be
+            // both factors), otherwise such a sign-in could only finish with a recovery code.
+            var passkeyWasPrimary = pending.AuthenticationMethods.Contains("passkey", StringComparer.OrdinalIgnoreCase);
+            if (hasPasskey && !passkeyWasPrimary && passkeyMode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce)
             {
                 logger?.LogWarning("Privileged account {UserId} tried a one-time code although it has a passkey; refused.", pending.UserId);
                 return new(PendingMfaCompletionStatus.Unauthorized, null);
@@ -376,12 +381,27 @@ public sealed class OidcLoginCompletionService(
         if (pending is null || pending.UserId != userId)
             return null;
 
+        // SECURITY (Zero Trust 2.2): a passkey that was the primary factor of this pending
+        // login cannot also be its second factor; the second step must be a different factor
+        // (one-time code or recovery code).
+        if (PrimaryWasPasskey(pending))
+        {
+            context.RequestServices?.GetService<ILogger<OidcLoginCompletionService>>()?.LogWarning(
+                "Refused a passkey as the second factor of a login whose primary factor was a passkey for {UserId}.", userId);
+            return null;
+        }
+
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null || !user.IsActive)
             return null;
 
         return await CompletePendingMfaAsync(context, pending, user, "passkey");
     }
+
+    internal static bool PrimaryWasPasskey(PendingMfaContext pending) =>
+        pending.AuthenticationMethods.Any(method =>
+            string.Equals(method, "passkey", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(method, "webauthn", StringComparison.OrdinalIgnoreCase));
 
     private PendingMfaCookieState? ReadPendingMfaCookie(HttpContext context)
     {
@@ -399,12 +419,14 @@ public sealed class OidcLoginCompletionService(
         }
     }
 
-    private async Task SignInAsync(User user, IReadOnlyCollection<string> authenticationMethods)
+    private async Task SignInAsync(
+        HttpContext context, User user, IReadOnlyCollection<string> authenticationMethods, CancellationToken cancellationToken)
     {
         var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
             userManager,
             identityService,
             user);
+        var zeroTrustClaims = await ResolveZeroTrustClaimsAsync(context, user.Id, cancellationToken);
 
         var claims = authenticationMethods
             .Where(value => !string.IsNullOrWhiteSpace(value))
@@ -419,9 +441,27 @@ public sealed class OidcLoginCompletionService(
                 AuthorizationConstants.PrincipalTypes.Human))
             .Concat(permissions.Select(permission => new Claim(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Permissions, permission)))
             .Concat(tenantClaims)
+            .Concat(zeroTrustClaims)
             .ToArray();
 
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, additionalClaims: claims);
+    }
+
+    /// <summary>
+    /// Zero Trust 2.2: privileged_account=true for super admins and openship-ops-* members, so
+    /// the step-up guard can demand a passkey from them in Enforce mode. Zero Trust 2.3:
+    /// device_posture_fresh=true only in Enforce mode and only with an enabled device that has a
+    /// fresh passing posture report (Warn logs the result).
+    /// </summary>
+    private async Task<IReadOnlyList<Claim>> ResolveZeroTrustClaimsAsync(HttpContext context, Guid userId, CancellationToken cancellationToken)
+    {
+        var claims = new List<Claim>();
+        if (await passkeyPolicy.IsPrivilegedAsync(userId, cancellationToken))
+            claims.Add(new Claim(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount, "true"));
+        if (context.RequestServices?.GetService<His.Hope.IdentityService.Api.Authorization.OperatorDevicePostureGate>() is { } gate &&
+            await gate.ShouldIssueFreshPostureClaimAsync(userId, cancellationToken))
+            claims.Add(new Claim(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.DevicePostureFresh, "true"));
+        return claims;
     }
 
     private async Task<string> CompletePendingMfaAsync(
@@ -436,7 +476,7 @@ public sealed class OidcLoginCompletionService(
             .Append(authenticationMethod)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        await SignInAsync(user, methods);
+        await SignInAsync(context, user, methods, context.RequestAborted);
         var riskRecorder = RiskRecorder(context);
         if (riskRecorder is not null)
             await riskRecorder.RecordAsync(SignInRiskOrigin.From(context), user, new(

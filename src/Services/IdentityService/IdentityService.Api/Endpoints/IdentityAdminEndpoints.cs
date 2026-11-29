@@ -25,6 +25,7 @@ public static class IdentityAdminEndpoints
         app.MapOpenShipClientProvisioningEndpoints();
         app.MapOpenShipConsoleAccessEndpoints();
         app.MapAgentRootCertificateEndpoint();
+        app.MapOperatorDeviceEndpoints();
         app.MapHostIntegrityApprovalPullEndpoint();
         var auth = app.MapGroup(IdentityApiRoutes.Auth).RequireCors();
 

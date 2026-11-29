@@ -69,16 +69,23 @@ public static class OpenShipConsoleAccessEndpoints
             access.Groups,
             access.WriteUntil is { } writeUntil
                 ? DateTime.SpecifyKind(writeUntil, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
-                : null));
+                : null,
+            access.DeniedReason));
     }
 
     private static IResult Problem(int status, string code, string detail) =>
         Results.Problem(statusCode: status, detail: detail, extensions: new Dictionary<string, object?> { ["errorCode"] = code });
 
     /// <summary>Only the console decision is returned; no other user attributes.</summary>
+    /// <param name="DeniedReason">
+    /// Present only when the Zero Trust device posture gate (Enforce) removed the console groups,
+    /// e.g. no_enrolled_device or no_passing_fresh_device.
+    /// </param>
     public sealed record OpenShipConsoleAccessResponse(
         string Email,
         bool Active,
         IReadOnlyList<string> Groups,
-        string? WriteUntil);
+        string? WriteUntil,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? DeniedReason = null);
 }

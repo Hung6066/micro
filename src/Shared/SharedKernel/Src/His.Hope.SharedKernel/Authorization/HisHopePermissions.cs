@@ -215,6 +215,22 @@ public static class HisHopePermissions
     }
 
     // ──────────────────────────────────────────────
+    // Zero Trust exceptions (break-glass only)
+    // ──────────────────────────────────────────────
+    public static class ZeroTrust
+    {
+        /// <summary>
+        /// Exempts the subject from the operator device posture gate on OpenShip console
+        /// access while an approved break-glass request for it is active (incident response).
+        /// </summary>
+        public const string DeviceExempt = "zerotrust.device.exempt";
+
+        /// <summary>Permissions that may only ever be granted through break-glass.</summary>
+        public static readonly IReadOnlySet<string> BreakGlassOnly =
+            new HashSet<string>(StringComparer.Ordinal) { DeviceExempt };
+    }
+
+    // ──────────────────────────────────────────────
     // All Permissions - for enumeration and seeding
     // ──────────────────────────────────────────────
 
@@ -284,6 +300,9 @@ public static class HisHopePermissions
         OpenShip.ConsoleWrite,
         OpenShip.NodeRoot,
         OpenShip.ClusterAdmin,
+
+        // Zero Trust exceptions (break-glass only)
+        ZeroTrust.DeviceExempt,
     }.ToFrozenSet();
 
     /// <summary>
@@ -405,6 +424,9 @@ public static class HisHopePermissions
         new(OpenShip.ConsoleWrite, "Ghi trên console OpenShip", "OpenShip", "Quyền ghi tạm thời trên console tailnet OpenShip, chỉ cấp qua break-glass"),
         new(OpenShip.NodeRoot, "Root trên node OpenShip", "OpenShip", "Quyền SSH root tạm thời trên node K3s OpenShip, chỉ cấp qua break-glass"),
         new(OpenShip.ClusterAdmin, "Cluster-admin K3s OpenShip", "OpenShip", "Quyền cluster-admin Kubernetes tạm thời trên cluster OpenShip, chỉ cấp qua break-glass"),
+
+        // Zero Trust exceptions
+        new(ZeroTrust.DeviceExempt, "Miễn kiểm tra thiết bị", "Zero Trust", "Tạm miễn yêu cầu thiết bị đạt chuẩn khi truy cập console OpenShip, chỉ cấp qua break-glass"),
     }.ToFrozenSet();
 
     /// <summary>

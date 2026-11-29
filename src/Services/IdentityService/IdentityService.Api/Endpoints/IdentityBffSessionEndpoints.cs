@@ -97,14 +97,24 @@ public static class IdentityBffSessionEndpoints
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             var sessionAuthTime = httpContext.User.FindFirst("auth_time")?.Value;
+            // Zero Trust 2.2 / 2.3: the sign-in decisions recorded on the cookie (privileged
+            // account, fresh device posture) travel into the session token.
+            var zeroTrustClaims = new[]
+                {
+                    His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount,
+                    His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.DevicePostureFresh
+                }
+                .Where(type => string.Equals(httpContext.User.FindFirst(type)?.Value, "true", StringComparison.OrdinalIgnoreCase))
+                .Select(type => new Claim(type, "true"));
             var (jwt, expiresAt) = tokenGenerator.GenerateAccessToken(
                 user,
                 roles,
                 permissionList,
                 amrValues: sessionAuthMethods,
-                additionalClaims: string.IsNullOrWhiteSpace(sessionAuthTime)
+                additionalClaims: (string.IsNullOrWhiteSpace(sessionAuthTime)
                     ? tenantClaims
-                    : tenantClaims.Append(new Claim("auth_time", sessionAuthTime, ClaimValueTypes.Integer64)));
+                    : tenantClaims.Append(new Claim("auth_time", sessionAuthTime, ClaimValueTypes.Integer64)))
+                    .Concat(zeroTrustClaims));
             var sessionId = Guid.NewGuid().ToString("N");
             var csrfToken = Guid.NewGuid().ToString("N");
             var sessionIssuedAt = DateTimeOffset.UtcNow;

@@ -26,7 +26,8 @@ public static class IdentityAuthenticationEndpoints
             UserManager<User> userManager, SignInManager<User> signInManager,
             JwtTokenGenerator tokenGenerator, IConnectionMultiplexer redis, SessionTokenProtector tokenProtector,
             IUserSessionTracker sessionTracker,
-            IConfiguration configuration, HttpContext httpContext, CancellationToken ct) =>
+            IConfiguration configuration, HttpContext httpContext,
+            His.Hope.IdentityService.Infrastructure.Persistence.IdentityDbContext db, CancellationToken ct) =>
         {
             try
             {
@@ -48,6 +49,12 @@ public static class IdentityAuthenticationEndpoints
                 var roles = await userManager.GetRolesAsync(identityUser);
                 var (effectivePermissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
                     userManager, identityService, identityUser, ct);
+                // Zero Trust 2.2: privileged accounts are marked so step-up can demand a passkey.
+                if (await new His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy(db, configuration)
+                        .IsPrivilegedAsync(identityUser.Id, ct))
+                    tenantClaims = tenantClaims
+                        .Append(new System.Security.Claims.Claim(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount, "true"))
+                        .ToArray();
                 var permissions = effectivePermissions.ToArray();
                 var legacyAuthTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);

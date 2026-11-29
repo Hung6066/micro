@@ -205,6 +205,18 @@ public static class IdentityOidcAuthorizeEndpoints
                 principal.SetClaim("auth_time", authenticationTimeValue);
             }
 
+            // Zero Trust 2.2 / 2.3: carry the sign-in decisions of OidcLoginCompletionService
+            // (privileged account, fresh device posture) into the tokens.
+            foreach (var zeroTrustClaim in new[]
+                     {
+                         His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount,
+                         His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.DevicePostureFresh
+                     })
+            {
+                if (string.Equals(context.User.FindFirst(zeroTrustClaim)?.Value, "true", StringComparison.OrdinalIgnoreCase))
+                    principal.SetClaim(zeroTrustClaim, "true");
+            }
+
             // Preserve the authentication methods completed in the interactive
             // cookie. CreateUserPrincipalAsync builds a fresh principal from the
             // user record and otherwise drops amr=otp/passkey, causing Angular/mobile

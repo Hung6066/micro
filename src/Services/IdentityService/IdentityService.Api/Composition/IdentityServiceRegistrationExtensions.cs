@@ -705,6 +705,13 @@ public static class IdentityServiceRegistrationExtensions
             builder.Services.AddHostedService<OpenShipManagedClientTransitionExpiryWorker>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<AccessReviewExpiryWorker>();
+        // Zero Trust 3.6: quarterly review campaign (inactive unless AccessReviews:Quarterly:Enabled).
+        if (!builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddHostedService<AccessReviewQuarterlyCampaignWorker>();
+        // Zero Trust 2.3: device posture gate (Security:DevicePosture:Mode, default Warn).
+        builder.Services.AddScoped<His.Hope.IdentityService.Api.Authorization.OperatorDevicePostureGate>();
+        builder.Services.AddScoped<His.Hope.IdentityService.Application.DevicePosture.IOperatorDevicePostureGate>(services =>
+            services.GetRequiredService<His.Hope.IdentityService.Api.Authorization.OperatorDevicePostureGate>());
         if (builder.Configuration.GetValue("AUTHZ_OPENFGA_PERMISSION_SYNC_ENABLED", false))
         {
             builder.Services.AddHttpClient(OpenFgaPermissionProjection.HttpClientName);
