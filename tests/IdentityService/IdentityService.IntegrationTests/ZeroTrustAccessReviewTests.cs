@@ -195,7 +195,7 @@ public sealed class ZeroTrustAccessReviewTests(IdentityServiceTestFixture fixtur
         var user = new User { UserName = $"quarterly-{suffix}@example.test", Email = $"quarterly-{suffix}@example.test", EmailConfirmed = true, IsActive = true };
         Assert.True((await userManager.CreateAsync(user, "Quarterly!12345")).Succeeded);
         Assert.True((await userManager.AddToRoleAsync(user, roleName)).Succeeded);
-        var scopeId = await db.IamScopes.Select(item => item.Id).FirstAsync();
+        var scopeId = await ZeroTrustTestScopes.AnyScopeIdAsync(db);
         var group = new IamGroup { Key = $"openship-ops-quarterly-{suffix}", DisplayName = "Quarterly ops", ScopeId = scopeId };
         db.IamGroups.Add(group);
         db.IamGroupMemberships.Add(new IamGroupMembership { GroupId = group.Id, UserId = user.Id });

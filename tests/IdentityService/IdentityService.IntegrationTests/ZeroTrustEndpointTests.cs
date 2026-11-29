@@ -61,7 +61,7 @@ public sealed class ZeroTrustEndpointTests(IdentityServiceTestFixture fixture)
         user.Email = user.UserName;
         user.NormalizedEmail = user.Email.ToUpperInvariant();
         user.NormalizedUserName = user.Email.ToUpperInvariant();
-        var scopeId = await db.IamScopes.Select(item => item.Id).FirstAsync();
+        var scopeId = await ZeroTrustTestScopes.AnyScopeIdAsync(db);
         var group = new IamGroup { Key = $"openship-ops-test-{Guid.NewGuid():N}", DisplayName = "Ops test", ScopeId = scopeId };
         db.Users.Add(user);
         db.IamGroups.Add(group);

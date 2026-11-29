@@ -708,6 +708,10 @@ public static class IdentityServiceRegistrationExtensions
         // Zero Trust 3.6: quarterly review campaign (inactive unless AccessReviews:Quarterly:Enabled).
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<AccessReviewQuarterlyCampaignWorker>();
+        // Zero Trust 3.7: scorecard as Prometheus gauges (ZeroTrust:Scorecard:MetricsEnabled, MetricsRefreshMinutes).
+        builder.Services.AddSingleton<His.Hope.IdentityService.Api.Metrics.ZeroTrustScorecardMetrics>();
+        if (!builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddHostedService<His.Hope.IdentityService.Api.Metrics.ZeroTrustScorecardMetricsService>();
         // Zero Trust 2.3: device posture gate (Security:DevicePosture:Mode, default Warn).
         builder.Services.AddScoped<His.Hope.IdentityService.Api.Authorization.OperatorDevicePostureGate>();
         builder.Services.AddScoped<His.Hope.IdentityService.Application.DevicePosture.IOperatorDevicePostureGate>(services =>

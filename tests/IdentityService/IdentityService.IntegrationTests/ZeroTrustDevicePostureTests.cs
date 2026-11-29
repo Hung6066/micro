@@ -328,7 +328,7 @@ public sealed class ZeroTrustDevicePostureTests(IdentityServiceTestFixture fixtu
             var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
             var user = new User { UserName = email, Email = email, EmailConfirmed = true, FirstName = "Ops", LastName = "SignIn", IsActive = true };
             Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
-            var scopeId = await db.IamScopes.Select(item => item.Id).FirstAsync();
+            var scopeId = await ZeroTrustTestScopes.AnyScopeIdAsync(db);
             var group = new IamGroup { Key = $"openship-ops-signin-{Guid.NewGuid():N}", DisplayName = "Ops sign-in", ScopeId = scopeId };
             db.IamGroups.Add(group);
             db.IamGroupMemberships.Add(new IamGroupMembership { GroupId = group.Id, UserId = user.Id });
@@ -428,7 +428,7 @@ public sealed class ZeroTrustDevicePostureTests(IdentityServiceTestFixture fixtu
         };
         user.NormalizedEmail = user.Email.ToUpperInvariant();
         user.NormalizedUserName = user.UserName.ToUpperInvariant();
-        var scopeId = await db.IamScopes.Select(item => item.Id).FirstAsync();
+        var scopeId = await ZeroTrustTestScopes.AnyScopeIdAsync(db);
         var ops = new IamGroup { Key = $"openship-ops-posture-{suffix}", DisplayName = "Ops", ScopeId = scopeId };
         var console = new IamGroup { Key = $"openship-console-read-{suffix}", DisplayName = "Console read", ScopeId = scopeId };
         db.Users.Add(user);
