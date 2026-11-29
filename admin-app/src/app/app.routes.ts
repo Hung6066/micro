@@ -266,6 +266,33 @@ const iamWorkbenchRoutes: Routes = [
       import("./features/risk/risk-page.component").then((m) => m.RiskPageComponent),
   },
   {
+    // Super-admin only (server-enforced): Zero Trust scorecard, read-only.
+    path: "iam/zero-trust",
+    canActivate: [...protectedRoute],
+    loadComponent: () =>
+      import("./features/zero-trust/zero-trust-scorecard-page.component").then(
+        (m) => m.ZeroTrustScorecardPageComponent,
+      ),
+  },
+  {
+    // Super-admin only (server-enforced): quarterly access review inventory, read-only.
+    path: "iam/zero-trust/access-review",
+    canActivate: [...protectedRoute],
+    loadComponent: () =>
+      import("./features/zero-trust/access-review-inventory-page.component").then(
+        (m) => m.AccessReviewInventoryPageComponent,
+      ),
+  },
+  {
+    // Super-admin only (server-enforced): operator device inventory; disable / enable needs fresh MFA.
+    path: "iam/zero-trust/devices",
+    canActivate: [...protectedRoute],
+    loadComponent: () =>
+      import("./features/zero-trust/operator-devices-page.component").then(
+        (m) => m.OperatorDevicesPageComponent,
+      ),
+  },
+  {
     // Super-admin only (server-enforced): four-eyes root SSH grants for the automation agent.
     path: "iam/agent-root",
     canActivate: [...protectedRoute],
