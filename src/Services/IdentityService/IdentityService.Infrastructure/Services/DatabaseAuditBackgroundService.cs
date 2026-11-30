@@ -168,15 +168,15 @@ public class DatabaseAuditBackgroundService : BackgroundService
                             var auditLog = new Domain.Entities.AuditLog
                             {
                                 Id = Guid.NewGuid(),
-                                UserId = entry.UserId,
+                                // Column limits of audit_logs: an oversized value must not cost the record.
+                                UserId = DatabaseAuditService.Fit(entry.UserId, 100) ?? string.Empty,
                                 UserName = null,
-                                Action = entry.Action,
-                                ResourceType = entry.ResourceType,
-                                ResourceId = entry.ResourceId,
-                                Details = $"{entry.HttpMethod} {entry.Path}",
-                                IpAddress = entry.ClientIp,
-                                // Column limit: an oversized header must not cost the record.
-                                UserAgent = entry.UserAgent is { Length: > 500 } userAgent ? userAgent[..500] : entry.UserAgent,
+                                Action = DatabaseAuditService.Fit(entry.Action, 50) ?? string.Empty,
+                                ResourceType = DatabaseAuditService.Fit(entry.ResourceType, 100) ?? string.Empty,
+                                ResourceId = DatabaseAuditService.Fit(entry.ResourceId, 100),
+                                Details = DatabaseAuditService.Fit($"{entry.HttpMethod} {entry.Path}", 2000),
+                                IpAddress = DatabaseAuditService.Fit(entry.ClientIp, 50),
+                                UserAgent = DatabaseAuditService.Fit(entry.UserAgent, 500),
                                 Timestamp = entry.Timestamp
                             };
 
@@ -265,13 +265,13 @@ public class DatabaseAuditBackgroundService : BackgroundService
                     db.AuditLogs.Add(new Domain.Entities.AuditLog
                     {
                         Id = Guid.NewGuid(),
-                        UserId = entry.UserId,
-                        Action = entry.Action,
-                        ResourceType = entry.ResourceType,
-                        ResourceId = entry.ResourceId,
-                        Details = $"{entry.HttpMethod} {entry.Path}",
-                        IpAddress = entry.ClientIp,
-                        UserAgent = entry.UserAgent,
+                        UserId = DatabaseAuditService.Fit(entry.UserId, 100) ?? string.Empty,
+                        Action = DatabaseAuditService.Fit(entry.Action, 50) ?? string.Empty,
+                        ResourceType = DatabaseAuditService.Fit(entry.ResourceType, 100) ?? string.Empty,
+                        ResourceId = DatabaseAuditService.Fit(entry.ResourceId, 100),
+                        Details = DatabaseAuditService.Fit($"{entry.HttpMethod} {entry.Path}", 2000),
+                        IpAddress = DatabaseAuditService.Fit(entry.ClientIp, 50),
+                        UserAgent = DatabaseAuditService.Fit(entry.UserAgent, 500),
                         Timestamp = entry.Timestamp
                     });
                 }
