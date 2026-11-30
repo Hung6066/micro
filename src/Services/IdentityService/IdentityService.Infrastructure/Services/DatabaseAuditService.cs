@@ -57,17 +57,23 @@ public class DatabaseAuditService : IAuditService
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
-            UserId = entry.UserId,
+            // Column limits of audit_logs (IdentityDbContext): a long request path or
+            // user agent must not make the insert fail and lose the audit record.
+            UserId = Fit(entry.UserId, 100) ?? string.Empty,
             UserName = null,
-            Action = entry.Action,
-            ResourceType = entry.ResourceType,
-            ResourceId = entry.ResourceId,
-            Details = $"{entry.HttpMethod} {entry.Path}",
-            IpAddress = entry.ClientIp,
-            UserAgent = entry.UserAgent,
+            Action = Fit(entry.Action, 50) ?? string.Empty,
+            ResourceType = Fit(entry.ResourceType, 100) ?? string.Empty,
+            ResourceId = Fit(entry.ResourceId, 100),
+            Details = Fit($"{entry.HttpMethod} {entry.Path}", 2000),
+            IpAddress = Fit(entry.ClientIp, 50),
+            UserAgent = Fit(entry.UserAgent, 500),
             Timestamp = entry.Timestamp
         });
 
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Cuts a value to the column length; a cut value ends with "…" so it is visibly shortened.</summary>
+    internal static string? Fit(string? value, int maxLength) =>
+        value is null || value.Length <= maxLength ? value : string.Concat(value.AsSpan(0, maxLength - 1), "…");
 }

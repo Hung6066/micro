@@ -47,7 +47,8 @@
       const messages = {
         invalid_recovery_code: 'That recovery code is invalid or has already been used.',
         invalid_totp_code: 'That authenticator code is invalid or has expired.',
-        invalid_mfa_state: 'Submit exactly one verification method.'
+        invalid_mfa_state: 'Submit exactly one verification method.',
+        passkey_required: 'This account must finish sign-in with its passkey or a recovery code.'
       };
       return body.detail || body.errorDescription || body.error || messages[body.errorCode] || body.title || fallback;
     } catch {

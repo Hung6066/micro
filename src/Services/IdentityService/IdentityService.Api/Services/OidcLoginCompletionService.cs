@@ -35,7 +35,9 @@ public enum PendingMfaCompletionStatus
     Success,
     Unauthorized,
     InvalidCode,
-    InvalidRecoveryCode
+    InvalidRecoveryCode,
+    /// <summary>A privileged account with a passkey offered a one-time code while passkeys are enforced.</summary>
+    PasskeyRequired
 }
 public sealed record PendingMfaCompletionResult(PendingMfaCompletionStatus Status, string? RedirectUrl);
 public sealed record PendingMfaContext(
@@ -208,6 +210,12 @@ public sealed class OidcLoginCompletionService(
         var hasTotp = await db.UserMfas
             .AsNoTracking()
             .AnyAsync(item => item.UserId == pending.UserId && item.IsEnabled, cancellationToken);
+        // Zero Trust 2.2: CompletePendingTotpAsync refuses a one-time code from a privileged
+        // account that has a passkey while passkeys are enforced, so do not offer it.
+        if (hasTotp && hasPasskey &&
+            passkeyPolicy.Mode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce &&
+            await passkeyPolicy.IsPrivilegedAsync(pending.UserId, cancellationToken))
+            hasTotp = false;
         var methods = AdaptiveMfaMethodPolicy.Resolve(
             hasPasskey,
             hasMobileApproval: hasPasskey,
@@ -336,7 +344,7 @@ public sealed class OidcLoginCompletionService(
             if (hasPasskey && !passkeyWasPrimary && passkeyMode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce)
             {
                 logger?.LogWarning("Privileged account {UserId} tried a one-time code although it has a passkey; refused.", pending.UserId);
-                return new(PendingMfaCompletionStatus.Unauthorized, null);
+                return new(PendingMfaCompletionStatus.PasskeyRequired, null);
             }
             logger?.LogWarning(
                 "Privileged account {UserId} is completing sign-in with a one-time code (passkey enrolled: {HasPasskey}, policy: {Mode}).",

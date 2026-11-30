@@ -239,6 +239,46 @@ public sealed class KnownDeviceEndpointTests(IdentityServiceTestFixture fixture)
     }
 
     [Fact]
+    public async Task Privileged_account_with_a_passkey_is_not_offered_totp_and_gets_a_clear_refusal_when_enforced()
+    {
+        var user = await CreateUserAsync(privileged: true);
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.PasskeyCredentials.Add(new PasskeyCredential
+            {
+                UserId = user.Id.ToString(), CredentialId = Convert.ToBase64String(Guid.NewGuid().ToByteArray()), PublicKey = "test"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var configuration = fixture.Services.GetRequiredService<IConfiguration>();
+        try
+        {
+            using var warn = await StartSignInAsync(user, FirefoxLinux);
+            Assert.Contains("totp", await AvailableMethodsAsync(warn));
+
+            configuration[PrivilegedPasskeyPolicy.ModeKey] = "Enforce";
+            using var enforced = await StartSignInAsync(user, SafariIphone);
+            var methods = await AvailableMethodsAsync(enforced);
+            Assert.DoesNotContain("totp", methods);
+            Assert.Contains("passkey", methods);
+
+            Isolate(enforced);
+            var refused = await enforced.PostWithCookiesAsync(IdentityApiRoutes.MfaVerify, new { code = "000000" });
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("passkey_required", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+
+            // A recovery code still finishes the sign-in (lost-passkey path).
+            await CompleteMfaAsync(enforced, user);
+        }
+        finally
+        {
+            configuration[PrivilegedPasskeyPolicy.ModeKey] = null;
+        }
+    }
+
+    [Fact]
     public async Task New_device_notification_is_queued_once_and_not_for_a_trusted_device()
     {
         var user = await CreateUserAsync(withPushToken: true);

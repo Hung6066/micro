@@ -159,6 +159,10 @@ public static class MfaEndpoints
                     }),
                     PendingMfaCompletionStatus.InvalidCode => Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidTotpCode }),
                     PendingMfaCompletionStatus.InvalidRecoveryCode => Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidRecoveryCode }),
+                    PendingMfaCompletionStatus.PasskeyRequired => Results.Problem(
+                        detail: "This privileged account must finish sign-in with its passkey (or a recovery code). Authenticator codes are not accepted for it.",
+                        statusCode: 403,
+                        extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "passkey_required" }),
                     _ => Results.Unauthorized()
                 };
             }
