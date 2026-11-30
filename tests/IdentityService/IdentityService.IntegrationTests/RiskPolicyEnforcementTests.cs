@@ -319,11 +319,69 @@ public sealed class RiskPolicyEnforcementTests(IdentityServiceTestFixture fixtur
         Assert.Equal(details.Risk.Band, risk.Band);
     }
 
-    private async Task<HttpResponseMessage> PostAdminWriteAsync(long authTime)
+    [Fact]
+    public async Task Privileged_account_completes_the_step_up_with_a_passkey_when_both_policies_are_enforced()
+    {
+        var admin = await AdminAsync(); // the configured super admin: a privileged account
+        await ResetAdminRiskStateAsync(admin.Id);
+        var store = fixture.Services.GetRequiredService<ISessionRiskStore>();
+        var configuration = fixture.Services.GetRequiredService<IConfiguration>();
+        var passkeyModeKey = His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy.ModeKey;
+        var previousPasskeyMode = configuration[passkeyModeKey];
+        configuration[passkeyModeKey] = "Enforce";
+        try
+        {
+            using var _ = Mode("Enforce");
+
+            // A medium session is challenged.
+            var challenged = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 200;
+            await ScoreSignInAsync(admin, challenged, failedPasswords: 1);
+            var refused = await PostAdminWriteAsync(challenged, "passkey");
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("step_up_required", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+
+            // The step-up: a passkey sign-in after the demand, scored by the sign-in hook. Even
+            // when it is still medium (40 after the passkey reduction) the admin gets through.
+            var steppedUp = (await store.GetStepUpDemandAsync(admin.Id))!.Value + 1;
+            admin.LockoutEnd = null;
+            await fixture.Services.GetRequiredService<ISignInRiskRecorder>().RecordAsync(
+                new SignInRiskOrigin(null, "risk-policy-test"), admin,
+                new(RiskEventTypes.LoginSuccess, ["passkey"], FailedPasswordAttempts: 4, FailedMfaAttempts: 0,
+                    UnfamiliarDevice: true, AuthTime: steppedUp));
+            var risk = (await store.GetAsync(admin.Id, steppedUp))!;
+            Assert.Equal(RiskBands.Medium, risk.Band);
+            Assert.Contains(risk.Reasons, reason => reason.Code == RiskReasonCodes.Passkey);
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostAdminWriteAsync(steppedUp, "passkey")).StatusCode);
+        }
+        finally
+        {
+            configuration[passkeyModeKey] = previousPasskeyMode;
+        }
+    }
+
+    [Fact]
+    public void Production_configuration_enforces_the_risk_policy()
+    {
+        var production = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("IdentityService.appsettings.json", optional: false)
+            .AddJsonFile("IdentityService.appsettings.Production.json", optional: false)
+            .Build();
+        Assert.True(RiskPolicyOptions.IsValidMode(production[RiskPolicyOptions.ModeKey]));
+        Assert.Equal(RiskPolicyMode.Enforce, RiskPolicyOptions.ResolveMode(production));
+        // Without the production overlay the default stays Report.
+        var defaults = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("IdentityService.appsettings.json", optional: false)
+            .Build();
+        Assert.Equal(RiskPolicyMode.Report, RiskPolicyOptions.ResolveMode(defaults));
+    }
+
+    private async Task<HttpResponseMessage> PostAdminWriteAsync(long authTime, params string[] methods)
     {
         using var session = fixture.CreateSessionClient();
         session.RateLimitKey = $"risk-policy-{Guid.NewGuid():N}";
-        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(authTime: authTime));
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(methods.Length == 0 ? null : methods, authTime));
         return await session.PostWithCookiesAsync(IdentityApiRoutes.AdminClients, InvalidClient);
     }
 
