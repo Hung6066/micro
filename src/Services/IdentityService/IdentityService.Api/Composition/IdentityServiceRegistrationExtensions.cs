@@ -124,6 +124,13 @@ public static class IdentityServiceRegistrationExtensions
         builder.Services.AddScoped<LoginAttemptGuard>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<PushNotificationOutboxWorker>();
+        // Unfamiliar-device sign-in: approximate location (Cloudflare headers behind a trusted
+        // proxy; a GeoIP resolver can replace it) and the queued security e-mails.
+        builder.Services.AddSingleton<His.Hope.IdentityService.Application.KnownDevices.IApproximateLocationResolver,
+            His.Hope.IdentityService.Application.KnownDevices.CloudflareApproximateLocationResolver>();
+        builder.Services.AddSingleton<His.Hope.IdentityService.Api.KnownDevices.IdentityEmailDeliveryStatus>();
+        if (!builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddHostedService<His.Hope.IdentityService.Api.KnownDevices.IdentityEmailOutboxWorker>();
         builder.Services.BindConfig<Saml2Configuration>(builder.Configuration, "Saml2", (services, configuration) =>
         {
             configuration.DetectReplayedTokens = true;
@@ -809,7 +816,9 @@ public static class IdentityServiceRegistrationExtensions
         builder.Services.AddHealthChecks()
             .AddCheck<VaultHealthCheck>("vault-transit", tags: new[] { "ready" })
             .AddCheck<DbHealthCheck>("identity-db", tags: new[] { "ready" })
-            .AddCheck<RedisHealthCheck>("redis", tags: new[] { "ready" });
+            .AddCheck<RedisHealthCheck>("redis", tags: new[] { "ready" })
+            // Degraded (never Unhealthy, never "ready") while security e-mail is not delivered.
+            .AddCheck<His.Hope.IdentityService.Api.KnownDevices.IdentityEmailHealthCheck>("identity-email", tags: new[] { "email" });
 
         // Persist the DataProtection key ring in Redis so cookies, BFF session protection,
         // and MFA encryption survive container replacement and work across replicas.

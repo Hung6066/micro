@@ -21,6 +21,7 @@ public interface IApplicationDbContext
     DbSet<IdentityUserClaim<Guid>> UserClaims { get; }
     DbSet<TableView> TableViews { get; }
     DbSet<MobileDeviceRegistration> MobileDeviceRegistrations { get; }
+    DbSet<KnownDevice> KnownDevices { get; }
     DbSet<MobileTelemetryEvent> MobileTelemetryEvents { get; }
     DbSet<PushNotificationOutbox> PushNotificationOutbox { get; }
     DbSet<InAppNotification> InAppNotifications { get; }

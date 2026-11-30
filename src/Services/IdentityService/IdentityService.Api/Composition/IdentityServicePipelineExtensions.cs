@@ -61,6 +61,14 @@ public static class IdentityServicePipelineExtensions
     public static void UseIdentityServicePipeline(this WebApplication app)
     {
 
+        // Keep the TCP peer before forwarded headers replace it: approximate sign-in location
+        // headers are only believed when this peer is a trusted proxy (KnownDeviceRegistry).
+        app.Use((context, next) =>
+        {
+            context.Items[His.Hope.IdentityService.Api.KnownDevices.KnownDeviceRegistry.PeerAddressItem] = context.Connection.RemoteIpAddress;
+            return next(context);
+        });
+
         // SECURITY: resolve the real client address and scheme only from proxies
         // that are explicitly trusted. Without this, rate limits are keyed on the
         // proxy address (one bucket for everybody) and cookies issued behind a
@@ -87,6 +95,11 @@ public static class IdentityServicePipelineExtensions
                 forwarded.KnownProxies.Add(IPAddress.Parse(proxy.Trim()));
             app.UseForwardedHeaders(forwarded);
         }
+
+        // Behind Cloudflare, X-Forwarded-For resolves the edge, not the visitor. Opt-in:
+        // CF-Connecting-IP from a trusted proxy becomes the client address for everything below.
+        if (app.Configuration.GetValue(CloudflareConnectingIpMiddleware.EnabledKey, false))
+            app.UseMiddleware<CloudflareConnectingIpMiddleware>();
 
         if (app.Environment.IsProduction())
             app.Services.RequireDurableAuditSink();
@@ -272,11 +285,15 @@ public static class IdentityServicePipelineExtensions
                                         identityService,
                                         user);
                                     var permissionList = permissions.ToList();
+                                    // Keep the session's known device on the migrated token.
+                                    var migratedClaims = tokenPrincipal.FindFirst(His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim) is { } migratedDevice
+                                        ? tenantClaims.Append(new Claim(migratedDevice.Type, migratedDevice.Value)).ToArray()
+                                        : tenantClaims;
                                     var (migratedJwt, migratedExpiry) = tokenGenerator.GenerateAccessToken(
                                         user,
                                         roles,
                                         permissionList,
-                                        additionalClaims: tenantClaims);
+                                        additionalClaims: migratedClaims);
                                     jwt = migratedJwt;
                                     if (sessionData is not null)
                                     {

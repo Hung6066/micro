@@ -21,6 +21,13 @@ public interface ITokenBlacklistService
     Task<bool> IsBlacklistedAsync(string jti, CancellationToken ct = default);
     Task RevokeAllUserTokensAsync(string userId, CancellationToken ct = default);
     Task<DateTime?> GetUserRevocationTimestampAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Revokes every token that carries <c>known_device_id</c> = <paramref name="deviceId"/> and
+    /// was issued before now (a remote sign-out of one device). Other devices are unaffected.
+    /// </summary>
+    Task RevokeDeviceTokensAsync(string deviceId, CancellationToken ct = default);
+    Task<DateTime?> GetDeviceRevocationTimestampAsync(string deviceId, CancellationToken ct = default);
 }
 
 public sealed class TokenBlacklistService : ITokenBlacklistService
@@ -103,6 +110,34 @@ public sealed class TokenBlacklistService : ITokenBlacklistService
             return timestamp;
         return null;
     }
+
+    public async Task RevokeDeviceTokensAsync(string deviceId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            throw new ArgumentException("deviceId cannot be null or empty", nameof(deviceId));
+
+        var revokedAt = DateTime.UtcNow;
+        await _cache.SetStringAsync(
+            DeviceRevocationPrefix + deviceId.Trim().ToLowerInvariant(),
+            revokedAt.ToString("O"),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7) },
+            ct);
+        _logger.LogWarning("Tokens revoked for known device: DeviceId={DeviceId}, RevokedAt={RevokedAt}", deviceId, revokedAt);
+    }
+
+    public async Task<DateTime?> GetDeviceRevocationTimestampAsync(string deviceId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return null;
+        var value = await _cache.GetStringAsync(DeviceRevocationPrefix + deviceId.Trim().ToLowerInvariant(), ct);
+        return value is not null &&
+               DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                   System.Globalization.DateTimeStyles.RoundtripKind, out var timestamp)
+            ? timestamp.ToUniversalTime()
+            : null;
+    }
+
+    private const string DeviceRevocationPrefix = "HisHope:device_revocation:";
 
     private static string BuildBlacklistKey(string jti) => BlacklistKeyPrefix + jti;
     private static string BuildUserRevocationKey(string userId) => UserRevocationPrefix + userId;

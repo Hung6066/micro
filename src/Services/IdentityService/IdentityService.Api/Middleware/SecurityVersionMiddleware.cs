@@ -42,6 +42,16 @@ public sealed class SecurityVersionMiddleware(RequestDelegate next)
             return;
         }
 
+        // A bearer token (OpenIddict access token or BFF session token) issued to a device
+        // that was signed out remotely is refused from the sign-out on, not at its expiry.
+        // One Redis read, only for tokens that carry known_device_id.
+        if (await His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.IsTokenOfSignedOutDeviceAsync(
+                context.RequestServices.GetRequiredService<IConnectionMultiplexer>().GetDatabase(), context.User))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
         await next(context);
     }
 
@@ -57,7 +67,11 @@ public sealed class SecurityVersionMiddleware(RequestDelegate next)
         var current = Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
             ? await ResolveCurrentStampAsync(context.HttpContext, userId)
             : null;
-        if (current is not null && string.Equals(current, presented, StringComparison.Ordinal))
+        // A device signed out from the known-device list loses its sign-in cookie too; the
+        // other devices of the user keep theirs.
+        if (current is not null && string.Equals(current, presented, StringComparison.Ordinal) &&
+            !await His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.IsSignedOutAsync(
+                context.HttpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>().GetDatabase(), principal!))
             return;
 
         context.RejectPrincipal();

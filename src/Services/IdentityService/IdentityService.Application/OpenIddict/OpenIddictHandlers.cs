@@ -572,6 +572,15 @@ public class CustomPopulateTokenClaims :
             return;
         }
 
+        // SECURITY: a code or refresh token issued to a known device that was later signed
+        // out remotely or forgotten must not mint new tokens for that device.
+        if (await IsSignedOutDeviceAsync(principal, user.Id, context.CancellationToken))
+        {
+            _logger.LogWarning("Refused token request for user {UserId}: the known device was signed out.", user.Id);
+            context.Reject(OpenIddictConstants.Errors.InvalidGrant, "This device was signed out. Sign in again.");
+            return;
+        }
+
         // SECURITY: the authorization code and refresh token carry every claim of
         // the previous principal. Everything this handler recomputes is removed
         // first, so a removed role, revoked permission set, expired break-glass
@@ -790,6 +799,29 @@ public class CustomPopulateTokenClaims :
 
         if (!await TryIssueTenantClaimsAsync(context, identity, user, context.CancellationToken))
             return;
+    }
+
+    /// <summary>
+    /// The principal carries <c>known_device_id</c> and that device was forgotten, deleted, or
+    /// signed out at or after the interactive sign-in (<c>auth_time</c>) the grant came from.
+    /// </summary>
+    private async Task<bool> IsSignedOutDeviceAsync(ClaimsPrincipal principal, Guid userId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(principal.FindFirst(KnownDevices.UnfamiliarDevicePolicy.DeviceClaim)?.Value, out var deviceId))
+            return false;
+        var device = await _dbContext.KnownDevices.AsNoTracking()
+            .TagWith("Identity.Oidc.ResolveKnownDevice")
+            .Where(item => item.Id == deviceId && item.UserId == userId)
+            .Select(item => new { item.RevokedAt, item.SignedOutAt })
+            .SingleOrDefaultAsync(ct);
+        if (device is null || device.RevokedAt is not null)
+            return true;
+        if (device.SignedOutAt is not { } signedOutAt)
+            return false;
+        var signedOutUnix = new DateTimeOffset(DateTime.SpecifyKind(signedOutAt, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        return !long.TryParse(principal.FindFirst("auth_time")?.Value, System.Globalization.NumberStyles.Integer,
+                   System.Globalization.CultureInfo.InvariantCulture, out var authTime) ||
+               authTime <= signedOutUnix;
     }
 
     /// <summary>

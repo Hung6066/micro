@@ -30,8 +30,15 @@ public class User : IdentityUser<Guid>
     // SECURITY: Password policy
     public DateTime? LastPasswordChangedAt { get; set; }
 
-    // SECURITY: Trusted devices for MFA skip
+    // SECURITY: legacy single trusted-device token. Read once to move a matching
+    // browser into the known_devices registry, then cleared.
     public string? TrustedDeviceToken { get; set; }
+
+    /// <summary>
+    /// Set by "Không phải tôi": password sign-in issues no session until the password is
+    /// reset or changed.
+    /// </summary>
+    public bool PasswordChangeRequired { get; set; }
 
     public ICollection<UserPasswordHistory> PasswordHistory { get; set; } = new List<UserPasswordHistory>();
 

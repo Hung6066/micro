@@ -38,6 +38,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
     public DbSet<AccessReviewSignOff> AccessReviewSignOffs => Set<AccessReviewSignOff>();
     public DbSet<OperatorDevice> OperatorDevices => Set<OperatorDevice>();
     public DbSet<OperatorDevicePostureReport> OperatorDevicePostureReports => Set<OperatorDevicePostureReport>();
+    public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
     public DbSet<SupportElevation> SupportElevations => Set<SupportElevation>();
     public DbSet<RoleTemplateVersion> RoleTemplateVersions => Set<RoleTemplateVersion>();
     public DbSet<AuthorizationPolicyDefinition> AuthorizationPolicies => Set<AuthorizationPolicyDefinition>();
@@ -400,6 +401,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(u => u.LockoutEnd);
             entity.Property(u => u.LastPasswordChangedAt);
             entity.Property(u => u.TrustedDeviceToken).HasMaxLength(256);
+            entity.Property(u => u.PasswordChangeRequired).IsRequired().HasDefaultValue(false);
             // Stable, bounded admin listing order. Keep the primary key as a
             // tie-breaker so concurrent inserts cannot duplicate or skip rows.
             entity.HasIndex(u => new { u.CreatedAt, u.Id })
@@ -827,6 +829,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(device => device.TokenCiphertext).HasMaxLength(8192).IsRequired();
             entity.HasIndex(device => new { device.UserId, device.Platform, device.TokenHash }).IsUnique();
             entity.HasIndex(device => new { device.UserId, device.RevokedAt });
+            entity.HasIndex(device => device.KnownDeviceId);
         });
 
         builder.Entity<MobileTelemetryEvent>(entity =>
@@ -852,6 +855,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.UserId).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Title).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Body).HasMaxLength(4000).IsRequired();
+            entity.Property(item => item.DataJson).HasMaxLength(8000);
             entity.Property(item => item.LastError).HasMaxLength(2000);
             entity.HasIndex(item => new { item.ProcessedAt, item.AvailableAt });
             entity.HasIndex(item => item.UserId);
@@ -968,6 +972,25 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Status).HasMaxLength(16).IsRequired();
             entity.Property(item => item.Reasons).HasMaxLength(1000).IsRequired();
             entity.HasIndex(item => new { item.DeviceId, item.ReceivedAt });
+        });
+
+        builder.Entity<KnownDevice>(entity =>
+        {
+            entity.ToTable("known_devices");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.DeviceTokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Name).HasMaxLength(KnownDevice.NameMaxLength).IsRequired();
+            entity.Property(item => item.Browser).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Os).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.DeviceType).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.LastIpMasked).HasMaxLength(64);
+            entity.Property(item => item.LastLocation).HasMaxLength(120);
+            entity.Ignore(item => item.IsTrusted);
+            entity.HasIndex(item => new { item.UserId, item.DeviceTokenHash }).IsUnique();
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<SupportElevation>(entity =>

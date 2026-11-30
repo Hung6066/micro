@@ -116,6 +116,8 @@ public static class IdentityServiceEndpointExtensions
         // MFA endpoints
         auth.MapMfaEndpoints();
         auth.MapAccountRecoveryEndpoints();
+        // Known devices and "Có phải bạn không?" prompts share the /sessions route group.
+        auth.MapKnownDeviceEndpoints();
 
         // Account linking endpoints
         auth.MapGroup("/account").MapAccountLinkingEndpoints();
@@ -400,6 +402,7 @@ public static class IdentityServiceEndpointExtensions
                 "invalid_credentials" => "Invalid email or password.",
                 "invalid_directory_credentials" => "Invalid hospital directory username or password.",
                 "directory_unavailable" => "Hospital directory sign-in is not configured in this environment.",
+                "password_reset_required" => "For your security, reset your password before signing in. Use the password reset e-mail we sent you or the forgot-password option.",
                 _ => error ?? ""
             };
             var hasError = !string.IsNullOrEmpty(error);
@@ -508,6 +511,9 @@ public static class IdentityServiceEndpointExtensions
         })
         .AllowAnonymous()
         .RequireRateLimiting("mfa");
+
+        app.MapNotMeEndpoints();
+        app.MapAccountDevicesPage();
 
         // Logout confirmation page
         app.MapGet("/Account/Logout", (HttpContext httpContext) =>
@@ -725,6 +731,7 @@ public static class IdentityServiceEndpointExtensions
             var hasPasskey = availableMethods.Contains("passkey", StringComparer.Ordinal);
             var hasMobileApproval = availableMethods.Contains("mobileApproval", StringComparer.Ordinal);
             var hasTotp = availableMethods.Contains("totp", StringComparer.Ordinal);
+            var hasDeviceApproval = availableMethods.Contains("deviceApproval", StringComparer.Ordinal);
             var preferredMethod = methods?.PreferredMethod ?? string.Empty;
             var mobilePrimary = string.Equals(preferredMethod, "mobileApproval", StringComparison.Ordinal) && hasMobileApproval;
             var alternateMethodsAvailable = (hasMobileApproval && !mobilePrimary) || hasTotp;
@@ -741,6 +748,7 @@ public static class IdentityServiceEndpointExtensions
                 : $"""<p class="inline-alert" role="alert">{System.Net.WebUtility.HtmlEncode(alertMessage)}</p>""";
 
             var passkeyButtonHidden = hasPasskey ? string.Empty : " hidden";
+            var deviceApprovalHidden = hasDeviceApproval ? string.Empty : " hidden";
             var nativeButtonHidden = hasMobileApproval ? string.Empty : " hidden";
             var alternateToggleHidden = alternateMethodsAvailable ? string.Empty : " hidden";
             var totpDisabled = hasTotp ? string.Empty : " disabled";
@@ -792,6 +800,9 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
 .totp-form input{min-height:48px;padding:0 14px;border:1px solid #b9c9bf;border-radius:12px;font:inherit;letter-spacing:.12em}
 .totp-form input:focus,.btn:focus-visible{outline:3px solid rgba(47,125,85,.18);outline-offset:2px}
 .support{margin-top:18px;font-size:13px;color:#607067;line-height:1.5}
+.number-panel{padding:16px;border:1px solid #dbe6df;border-radius:14px;background:#f6faf7;text-align:center}
+.number-panel p{margin:0 0 8px;color:#325744;line-height:1.5}
+.number-match{font-size:44px;font-weight:800;letter-spacing:.08em;color:#174b38}
 @media (max-width:640px){
   body{padding:0}
   .page{max-width:none}
@@ -821,6 +832,11 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
       <div id="primary-actions" class="action-stack">
         {{topLevelMobileButton}}
         <button id="passkey-mfa" class="btn" type="button" aria-describedby="mfa-status"{{passkeyButtonHidden}}>Continue with device passkey</button>
+        <button id="device-approval-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{{deviceApprovalHidden}}>Approve on another signed-in device</button>
+        <div id="device-approval-panel" class="number-panel" hidden aria-live="polite">
+          <p>Open His.Hope on a device you already trust and choose this number:</p>
+          <p id="device-approval-number" class="number-match"></p>
+        </div>
         <button id="alternate-methods" class="btn btn-link" type="button" aria-controls="alternate-method-panel" aria-expanded="false"{{alternateToggleHidden}}>{{alternateToggleLabel}}</button>
       </div>
       <section id="alternate-method-panel" class="alternate-panel" hidden aria-label="Alternate verification methods">
@@ -1408,7 +1424,7 @@ body{{
         return origin.IndexOfAny([';', ',', ' ', '\'', '"', '*']) >= 0 ? null : origin;
     }
 
-    private static void SetIdentityHtmlSecurityHeaders(HttpContext context, string? additionalFormActionOrigin = null)
+    internal static void SetIdentityHtmlSecurityHeaders(HttpContext context, string? additionalFormActionOrigin = null)
     {
         var formAction = additionalFormActionOrigin is null
             ? "form-action 'self'; "

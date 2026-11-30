@@ -89,6 +89,36 @@ public sealed class ExternalProviderBindingTests
         Assert.Equal("Bearer firebase-access", handler.Requests[1].Authorization?.ToString());
     }
 
+    [Fact]
+    public async Task FirebaseBinding_SendsTheDataMap_WhenOneIsGiven()
+    {
+        using var rsa = RSA.Create(2048);
+        var credentials = JsonSerializer.Serialize(new
+        {
+            project_id = "his-hope-test",
+            client_email = "firebase-test@his-hope.test",
+            private_key = rsa.ExportPkcs8PrivateKeyPem()
+        });
+        var handler = new RecordingHandler();
+        using var provider = BuildProvider(new Dictionary<string, string?>
+        {
+            ["ExternalProviders:Firebase:Enabled"] = "true",
+            ["ExternalProviders:Firebase:CredentialsJson"] = credentials
+        }, handler);
+        var sender = provider.GetRequiredService<IFirebasePushSender>();
+
+        await sender.SendAsync("device-token", "title", "body",
+            new Dictionary<string, string> { ["type"] = "sign_in_prompt", ["promptId"] = "p-1" });
+        await sender.SendAsync("device-token", "title", "body");
+
+        using var withData = JsonDocument.Parse(handler.Requests[1].Body);
+        var data = withData.RootElement.GetProperty("message").GetProperty("data");
+        Assert.Equal("sign_in_prompt", data.GetProperty("type").GetString());
+        Assert.Equal("p-1", data.GetProperty("promptId").GetString());
+        using var withoutData = JsonDocument.Parse(handler.Requests[3].Body);
+        Assert.False(withoutData.RootElement.GetProperty("message").TryGetProperty("data", out _));
+    }
+
     private static ServiceProvider BuildProvider(
         Dictionary<string, string?> values,
         RecordingHandler handler,

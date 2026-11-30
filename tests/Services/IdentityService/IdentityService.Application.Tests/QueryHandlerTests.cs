@@ -385,6 +385,7 @@ internal sealed class TestApplicationDbContext : DbContext, IApplicationDbContex
         modelBuilder.Entity<SystemSetting>().HasKey(x => new { x.Key, x.ScopeId });
         modelBuilder.Entity<UserMfa>().HasKey(x => x.UserId);
         modelBuilder.Entity<UserFacility>().HasKey(x => new { x.UserId, x.FacilityId });
+        modelBuilder.Entity<KnownDevice>().Ignore(x => x.IsTrusted);
     }
 
     public DbSet<Permission> Permissions => Set<Permission>();
@@ -398,6 +399,7 @@ internal sealed class TestApplicationDbContext : DbContext, IApplicationDbContex
     public DbSet<IdentityUserClaim<Guid>> UserClaims => Set<IdentityUserClaim<Guid>>();
     public DbSet<TableView> TableViews => Set<TableView>();
     public DbSet<MobileDeviceRegistration> MobileDeviceRegistrations => Set<MobileDeviceRegistration>();
+    public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
     public DbSet<MobileTelemetryEvent> MobileTelemetryEvents => Set<MobileTelemetryEvent>();
     public DbSet<PushNotificationOutbox> PushNotificationOutbox => Set<PushNotificationOutbox>();
     public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();

@@ -605,6 +605,52 @@ public sealed class OpenIddictPopulateTokenClaimsTests
         identity.FindFirst(AuthorizationConstants.Claims.PrincipalType).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("signed_out_after_sign_in", true)]
+    [InlineData("signed_out_before_sign_in", false)]
+    [InlineData("forgotten", true)]
+    [InlineData("missing", true)]
+    [InlineData("never_signed_out", false)]
+    public async Task Refresh_of_a_signed_out_known_device_is_rejected(string state, bool rejected)
+    {
+        await using var db = TestApplicationDbContext.Create();
+        var user = new User { Id = Guid.NewGuid(), Email = "device@example.test", UserName = "device@example.test", IsActive = true };
+        var signInAt = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var device = new KnownDevice
+        {
+            UserId = user.Id,
+            DeviceTokenHash = new string('a', 64),
+            Name = "Chrome trên Windows",
+            Browser = "Chrome",
+            Os = "Windows",
+            DeviceType = "desktop",
+            SignedOutAt = state switch
+            {
+                "signed_out_after_sign_in" => signInAt.AddMinutes(10).UtcDateTime,
+                "signed_out_before_sign_in" => signInAt.AddMinutes(-10).UtcDateTime,
+                _ => null
+            },
+            RevokedAt = state == "forgotten" ? DateTime.UtcNow : null
+        };
+        if (state != "missing")
+        {
+            db.KnownDevices.Add(device);
+            await db.SaveChangesAsync();
+        }
+        var identity = SubjectIdentity(user.Id);
+        identity.AddClaim(new Claim("known_device_id", device.Id.ToString()));
+        identity.AddClaim(new Claim("auth_time", signInAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var context = Context(OpenIddictConstants.GrantTypes.RefreshToken, new ClaimsPrincipal(identity), "his-hope-admin");
+
+        await Handler(db, new DisabledConglomerateTenantRegistry(), MockManager(user, []).Object).HandleAsync(context);
+
+        context.IsRejected.Should().Be(rejected);
+        if (rejected)
+            context.Error.Should().Be(OpenIddictConstants.Errors.InvalidGrant);
+        else
+            identity.FindFirst("known_device_id")!.Value.Should().Be(device.Id.ToString(), "the device claim survives refresh");
+    }
+
     private sealed class TestConglomerateTenantRegistry : IConglomerateTenantRegistry
     {
         private readonly Dictionary<string, string> _clientTenants;

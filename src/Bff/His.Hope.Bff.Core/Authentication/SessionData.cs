@@ -15,6 +15,8 @@ public sealed record SessionData
     public DateTimeOffset? IdleExpiresAt { get; init; }
     public DateTimeOffset? AbsoluteExpiresAt { get; init; }
     public bool IsPrivileged { get; init; }
+    /// <summary>IdentityService known device (browser) this session was issued to, when known.</summary>
+    public Guid? KnownDeviceId { get; init; }
 
     public bool IsExpired => DateTimeOffset.UtcNow >= ExpiresAt ||
         (IdleExpiresAt is not null && DateTimeOffset.UtcNow >= IdleExpiresAt) ||

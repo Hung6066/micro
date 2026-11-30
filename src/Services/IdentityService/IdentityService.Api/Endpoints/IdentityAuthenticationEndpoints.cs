@@ -58,6 +58,15 @@ public static class IdentityAuthenticationEndpoints
                 var permissions = effectivePermissions.ToArray();
                 var legacyAuthTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // The browser's known device (password only, so not trusted): device sign-out
+                // ends this session, its cookie and its token like any other sign-in.
+                var knownDevice = await His.Hope.IdentityService.Api.KnownDevices.KnownDeviceRegistry.TryRecordSignInAsync(
+                    httpContext, identityUser, trust: false, ct);
+                if (knownDevice is not null)
+                    tenantClaims = tenantClaims
+                        .Append(new System.Security.Claims.Claim(
+                            His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim, knownDevice.Id.ToString()))
+                        .ToArray();
                 var (sessionJwt, sessionExpiresAt) = tokenGenerator.GenerateAccessToken(
                     identityUser,
                     roles,
@@ -102,7 +111,8 @@ public static class IdentityAuthenticationEndpoints
                     ExpiresAt = sessionExpiresAt,
                     IsPrivileged = isPrivileged,
                     IdleExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(30)),
-                    AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8))
+                    AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8)),
+                    KnownDeviceId = knownDevice?.Id
                 };
 
                 await redis.GetDatabase().StringSetAsync(

@@ -224,6 +224,11 @@ public partial class IdentityService : IIdentityService
             throw new UnauthorizedAccessException("Account is deactivated.");
         }
 
+        // SECURITY: after "Không phải tôi" the password is treated as compromised; no
+        // session is issued until it has been reset. The caller sees the generic rejection.
+        if (user.PasswordChangeRequired)
+            throw new UnauthorizedAccessException("Password reset is required.");
+
         // SECURITY: Check if password change is required
         var passwordMaxAgeDays = _configuration.GetValue("Security:PasswordMaxAgeDays", 90);
         if (user.LastPasswordChangedAt.HasValue &&
@@ -351,6 +356,28 @@ public partial class IdentityService : IIdentityService
         return new TokenResponse(accessToken, refreshTokenValue, expiresAt, MapToDto(user, roles, permissions));
     }
 
+    /// <summary>
+    /// The token carries <c>known_device_id</c> and that device is gone, forgotten, or was
+    /// signed out at or after the token's sign-in (auth_time, else iat).
+    /// </summary>
+    private async Task<bool> IsSignedOutDeviceAsync(System.Security.Claims.ClaimsPrincipal principal, Guid userId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(principal.FindFirst(His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim)?.Value, out var deviceId))
+            return false;
+        var device = await _context.KnownDevices.AsNoTracking()
+            .Where(item => item.Id == deviceId && item.UserId == userId)
+            .Select(item => new { item.RevokedAt, item.SignedOutAt })
+            .SingleOrDefaultAsync(ct);
+        if (device is null || device.RevokedAt is not null)
+            return true;
+        if (device.SignedOutAt is not { } signedOutAt)
+            return false;
+        var signedOutUnix = new DateTimeOffset(DateTime.SpecifyKind(signedOutAt, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        var issued = principal.FindFirst("auth_time")?.Value ?? principal.FindFirst("iat")?.Value;
+        return !long.TryParse(issued, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var issuedAt) ||
+               issuedAt <= signedOutUnix;
+    }
+
     public async Task<TokenResponse> RefreshTokenAsync(RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -414,10 +441,25 @@ public partial class IdentityService : IIdentityService
             throw new UnauthorizedAccessException("Credentials changed. Please login again.");
         }
 
+        // SECURITY: the session's known device was signed out remotely or forgotten.
+        if (await IsSignedOutDeviceAsync(principal, user.Id, cancellationToken))
+        {
+            if (familyId is not null)
+                await _refreshTokenStore.RevokeFamilyAsync(familyId, cancellationToken);
+            throw new UnauthorizedAccessException("This device was signed out. Please login again.");
+        }
+
         // Token rotation: the old token was atomically consumed above; issue a new one.
         var roles = await _userManager.GetRolesAsync(user);
         var permissions = await GetPermissionsForRolesAsync(roles, user.Id, cancellationToken);
-        var (accessToken, expiresAt) = _tokenGenerator.GenerateAccessToken(user, roles, permissions);
+        // A refreshed token keeps the known device of the session it renews, so a remote
+        // sign-out of that device still reaches it.
+        var deviceClaim = principal.FindFirst(His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim);
+        var (accessToken, expiresAt) = _tokenGenerator.GenerateAccessToken(
+            user, roles, permissions,
+            additionalClaims: deviceClaim is null
+                ? null
+                : [new System.Security.Claims.Claim(deviceClaim.Type, deviceClaim.Value)]);
         var newRefreshTokenValue = _tokenGenerator.GenerateRefreshToken();
 
         var newRecord = new RefreshTokenRecord
@@ -510,6 +552,7 @@ public partial class IdentityService : IIdentityService
             }
 
             user.LastPasswordChangedAt = DateTime.UtcNow;
+            user.PasswordChangeRequired = false;
             if (!string.IsNullOrWhiteSpace(priorHash))
                 await RecordPasswordHistoryAsync(user.Id, priorHash, cancellationToken);
             var updateResult = await _userManager.UpdateAsync(user);
@@ -556,6 +599,7 @@ public partial class IdentityService : IIdentityService
             }
 
             user.LastPasswordChangedAt = DateTime.UtcNow;
+            user.PasswordChangeRequired = false;
             if (!string.IsNullOrWhiteSpace(priorHash))
                 await RecordPasswordHistoryAsync(user.Id, priorHash, cancellationToken);
             var updateResult = await _userManager.UpdateAsync(user);

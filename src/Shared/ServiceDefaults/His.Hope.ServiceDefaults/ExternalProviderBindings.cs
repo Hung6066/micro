@@ -22,6 +22,10 @@ public interface ISmsSender
 public interface IFirebasePushSender
 {
     Task SendAsync(string deviceToken, string title, string body, CancellationToken cancellationToken = default);
+
+    /// <summary>As <see cref="SendAsync(string,string,string,CancellationToken)"/> with an FCM data map (string values).</summary>
+    Task SendAsync(string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data, CancellationToken cancellationToken = default) =>
+        SendAsync(deviceToken, title, body, cancellationToken);
 }
 
 public interface IPaymentProvider
@@ -189,17 +193,58 @@ internal sealed class HttpShipmentProvider(
     }
 }
 
+/// <summary>Recipient addresses in logs: only the first character of the local part and the domain.</summary>
+public static class ExternalEmailAddress
+{
+    /// <summary>j***@example.com; never the full local part.</summary>
+    public static string Mask(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+            return "(none)";
+        var trimmed = address.Trim();
+        var at = trimmed.LastIndexOf('@');
+        return at <= 0 ? "***" : $"{trimmed[0]}***{trimmed[at..]}";
+    }
+}
+
+/// <summary>
+/// The provider cannot send yet: no Vault path, no secret in Vault, no account id. A caller
+/// with a durable queue keeps the message and tries again later instead of spending a retry.
+/// </summary>
+public sealed class ExternalProviderNotConfiguredException(string message) : InvalidOperationException(message);
+
+/// <summary>
+/// The provider refused this message for a reason a retry cannot fix (invalid sender or
+/// recipient, unverified domain, suppressed or bounced recipient). Do not retry it.
+/// </summary>
+public sealed class ExternalEmailPermanentFailureException(string code, string message) : Exception(message)
+{
+    /// <summary>Provider error code, or recipient_suppressed / recipient_bounced.</summary>
+    public string Code { get; } = code;
+}
+
 internal sealed class HttpExternalEmailSender(
     IHttpClientFactory clients,
     IVaultSecretProvider secrets,
     IOptions<EmailProviderOptions> settings,
     ILogger<HttpExternalEmailSender> logger) : IExternalEmailSender
 {
+    public const string CloudflareApiBase = "https://api.cloudflare.com/client/v4/accounts/";
+
+    // Cloudflare Email Sending errors that a retry cannot fix.
+    private static readonly HashSet<int> PermanentBadRequestCodes = [10001, 10200, 10201, 10202];
+    private static readonly HashSet<int> PermanentForbiddenCodes = [10102, 10105, 10203, 10207, 10208];
+
     public async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken = default)
     {
         var options = settings.Value;
-        if (!options.Enabled || options.Provider.Equals("noop", StringComparison.OrdinalIgnoreCase)) return;
-        if (!options.Provider.Equals("http", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint))
+        if (!options.DeliversMail) return;
+        if (options.Provider.Equals(EmailProviderOptions.CloudflareProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            await SendCloudflareAsync(options, to, subject, body, cancellationToken);
+            return;
+        }
+        if (!options.Provider.Equals(EmailProviderOptions.HttpProvider, StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint))
             throw new InvalidOperationException("External email provider is not configured with a valid HTTP endpoint.");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
@@ -214,12 +259,136 @@ internal sealed class HttpExternalEmailSender(
         }
     }
 
+    /// <summary>
+    /// Cloudflare Email Sending: POST {CloudflareApiBase}{AccountId}/email/sending/send with a
+    /// bearer API token from Vault and {from, to[], subject, text}. Non-2xx or success=false
+    /// throws: <see cref="ExternalEmailPermanentFailureException"/> for codes a retry cannot
+    /// fix, <see cref="HttpRequestException"/> otherwise (429, 5xx). A recipient reported as
+    /// bounced or suppressed is a permanent failure too.
+    /// </summary>
+    private async Task SendCloudflareAsync(EmailProviderOptions options, string to, string subject, string body, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(options.From))
+            throw new ExternalProviderNotConfiguredException("Cloudflare e-mail provider requires ExternalProviders:Email:From.");
+        Uri endpoint;
+        if (!string.IsNullOrWhiteSpace(options.Endpoint))
+        {
+            if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out endpoint!))
+                throw new ExternalProviderNotConfiguredException("ExternalProviders:Email:Endpoint is not an absolute URL.");
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(options.AccountId))
+                throw new ExternalProviderNotConfiguredException("Cloudflare e-mail provider requires ExternalProviders:Email:AccountId.");
+            endpoint = new Uri($"{CloudflareApiBase}{Uri.EscapeDataString(options.AccountId.Trim())}/email/sending/send");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = JsonContent.Create(new { from = options.From, to = new[] { to }, subject, text = body })
+        };
+        await AddApiKeyAsync(request, options.ApiKeySecretPath, options.ApiKeySecretKey, secrets, ct);
+        using var response = await clients.CreateClient("external-email").SendAsync(request, ct);
+        var result = await ReadCloudflareResponseAsync(response, ct);
+        var status = (int)response.StatusCode;
+
+        if (!response.IsSuccessStatusCode || result?.Success != true)
+        {
+            var code = result?.Errors?.FirstOrDefault()?.Code;
+            if ((status == 400 && code is { } badRequest && PermanentBadRequestCodes.Contains(badRequest)) ||
+                (status == 403 && code is { } forbidden && PermanentForbiddenCodes.Contains(forbidden)))
+            {
+                logger.LogWarning("Cloudflare e-mail to {Recipient} refused permanently: status {StatusCode}, code {Code}.",
+                    MaskAddress(to), status, code);
+                throw new ExternalEmailPermanentFailureException(
+                    code.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    $"Cloudflare e-mail refused with code {code}.");
+            }
+            if (status is 401 or 403)
+            {
+                // A wrong, expired or under-privileged token: the queue keeps the mail
+                // until the token in Vault is fixed.
+                logger.LogWarning("Cloudflare e-mail token was rejected: status {StatusCode}, code {Code}.", status, code);
+                throw new ExternalProviderNotConfiguredException($"Cloudflare rejected the e-mail API token ({status}).");
+            }
+            logger.LogWarning("Cloudflare e-mail failed: status {StatusCode}, code {Code}; it will be retried.", status, code);
+            throw new HttpRequestException($"Cloudflare e-mail failed with {status} (code {code?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}).");
+        }
+
+        if (Lists(result.Result?.PermanentBounces, to))
+        {
+            logger.LogWarning("Cloudflare reported {Recipient} as a permanent bounce; not retried.", MaskAddress(to));
+            throw new ExternalEmailPermanentFailureException("recipient_bounced", "The recipient address bounced permanently.");
+        }
+        if (Lists(result.Result?.SuppressedRecipients, to))
+        {
+            logger.LogWarning("Cloudflare suppressed recipient {Recipient}; not retried.", MaskAddress(to));
+            throw new ExternalEmailPermanentFailureException("recipient_suppressed", "The recipient is on the suppression list.");
+        }
+    }
+
+    private static async Task<CloudflareSendResponse?> ReadCloudflareResponseAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<CloudflareSendResponse>(cancellationToken: ct);
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Lists(IEnumerable<string>? recipients, string to) =>
+        recipients?.Any(item => string.Equals(item?.Trim(), to.Trim(), StringComparison.OrdinalIgnoreCase)) == true;
+
+    private static string MaskAddress(string? address) => ExternalEmailAddress.Mask(address);
+
     internal static async Task AddApiKeyAsync(HttpRequestMessage request, string path, string key, IVaultSecretProvider secrets, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("External provider API key Vault path is required.");
+        if (string.IsNullOrWhiteSpace(path)) throw new ExternalProviderNotConfiguredException("External provider API key Vault path is required.");
         var secret = await secrets.GetAsync(path, key, ct);
-        if (string.IsNullOrWhiteSpace(secret)) throw new InvalidOperationException("External provider API key is missing from Vault.");
+        if (string.IsNullOrWhiteSpace(secret)) throw new ExternalProviderNotConfiguredException("External provider API key is missing from Vault.");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+    }
+
+    private sealed class CloudflareSendResponse
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("success")]
+        public bool Success { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("errors")]
+        public List<CloudflareError>? Errors { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("result")]
+        public CloudflareSendResult? Result { get; set; }
+    }
+
+    private sealed class CloudflareError
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        public int Code { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("message")]
+        public string? Message { get; set; }
+    }
+
+    private sealed class CloudflareSendResult
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        public string? MessageId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("delivered")]
+        public List<string>? Delivered { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("permanent_bounces")]
+        public List<string>? PermanentBounces { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("queued")]
+        public List<string>? Queued { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("suppressed_recipients")]
+        public List<string>? SuppressedRecipients { get; set; }
     }
 }
 
@@ -254,7 +423,10 @@ internal sealed class FirebasePushSender(
     IVaultSecretProvider secrets,
     IOptions<FirebaseProviderOptions> settings) : IFirebasePushSender
 {
-    public async Task SendAsync(string deviceToken, string title, string body, CancellationToken cancellationToken = default)
+    public Task SendAsync(string deviceToken, string title, string body, CancellationToken cancellationToken = default) =>
+        SendAsync(deviceToken, title, body, null, cancellationToken);
+
+    public async Task SendAsync(string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data, CancellationToken cancellationToken = default)
     {
         var options = settings.Value;
         if (!options.Enabled) return;
@@ -274,7 +446,14 @@ internal sealed class FirebasePushSender(
         {
             new System.Security.Claims.Claim("scope", "https://www.googleapis.com/auth/firebase.messaging"),
             new System.Security.Claims.Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), System.Security.Claims.ClaimValueTypes.Integer64)
-        }, now, now.AddMinutes(5), new Microsoft.IdentityModel.Tokens.SigningCredentials(new Microsoft.IdentityModel.Tokens.RsaSecurityKey(rsa), Microsoft.IdentityModel.Tokens.SecurityAlgorithms.RsaSha256));
+        }, now, now.AddMinutes(5), new Microsoft.IdentityModel.Tokens.SigningCredentials(
+            // The RSA instance is disposed after this call; a cached signature provider for the
+            // same key would make the next push fail with ObjectDisposedException.
+            new Microsoft.IdentityModel.Tokens.RsaSecurityKey(rsa)
+            {
+                CryptoProviderFactory = new Microsoft.IdentityModel.Tokens.CryptoProviderFactory { CacheSignatureProviders = false }
+            },
+            Microsoft.IdentityModel.Tokens.SecurityAlgorithms.RsaSha256));
         using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "token") { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer", ["assertion"] = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(jwt) }) };
         using var tokenResponse = await clients.CreateClient("firebase-oauth").SendAsync(tokenRequest, cancellationToken);
         tokenResponse.EnsureSuccessStatusCode();
@@ -282,7 +461,9 @@ internal sealed class FirebasePushSender(
         var accessToken = tokenJson.RootElement.GetProperty("access_token").GetString()!;
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://fcm.googleapis.com/v1/projects/{Uri.EscapeDataString(projectId)}/messages:send");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Content = JsonContent.Create(new { message = new { token = deviceToken, notification = new { title, body }, android = new { notification = new { channel_id = "his_hope_default", sound = "default" } } } });
+        request.Content = data is { Count: > 0 }
+            ? JsonContent.Create(new { message = new { token = deviceToken, notification = new { title, body }, data, android = new { notification = new { channel_id = "his_hope_default", sound = "default" } } } })
+            : JsonContent.Create(new { message = new { token = deviceToken, notification = new { title, body }, android = new { notification = new { channel_id = "his_hope_default", sound = "default" } } } });
         using var response = await clients.CreateClient("firebase-messaging").SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
     }

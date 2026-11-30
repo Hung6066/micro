@@ -72,6 +72,9 @@ public static class MobilePlatformEndpoints
                 .Protect(request.Token);
             registration.LastSeenAt = DateTime.UtcNow;
             registration.RevokedAt = null;
+            // The app's session belongs to a known device (claim of its OIDC token): signing
+            // that device out also revokes this push registration.
+            registration.KnownDeviceId = His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.ReadDeviceClaim(context.User);
             await db.SaveChangesAsync(cancellationToken);
             return Results.NoContent();
         }).RequireAuthorization();

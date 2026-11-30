@@ -180,6 +180,9 @@
   const recoverySubmit = recoveryForm?.querySelector('button[type="submit"]');
   const status = document.getElementById('mfa-status');
   const error = document.getElementById('mfa-error');
+  const deviceApprovalButton = document.getElementById('device-approval-mfa');
+  const deviceApprovalPanel = document.getElementById('device-approval-panel');
+  const deviceApprovalNumber = document.getElementById('device-approval-number');
 
   if (!primaryActions || !alternateActions || !passkeyMfaButton || !nativeMfaButton || !alternateMethodsButton || !alternatePanel || !totpForm || !totpInput || !totpSubmit || !recoveryForm || !recoveryInput || !recoverySubmit)
     return;
@@ -233,6 +236,7 @@
     const passkeyAvailable = hasMethod('passkey');
     const mobileAvailable = hasMethod('mobileApproval');
     const totpAvailable = hasMethod('totp');
+    const deviceApprovalAvailable = hasMethod('deviceApproval');
     const mobilePrimary = state.preferredMethod === 'mobileApproval' && mobileAvailable;
     const hasAlternates = (mobileAvailable && !mobilePrimary) || totpAvailable;
 
@@ -264,8 +268,13 @@
     passkeyMfaButton.disabled = !passkeyAvailable || busy;
     nativeMfaButton.disabled = !mobileAvailable || busy;
     alternateMethodsButton.disabled = busy;
+    if (deviceApprovalButton) {
+      deviceApprovalButton.hidden = !deviceApprovalAvailable;
+      deviceApprovalButton.disabled = !deviceApprovalAvailable || busy;
+    }
+    if (deviceApprovalPanel) deviceApprovalPanel.hidden = state.busyMethod !== 'deviceApproval';
 
-    if (!passkeyAvailable && !mobileAvailable && !totpAvailable) {
+    if (!passkeyAvailable && !mobileAvailable && !totpAvailable && !deviceApprovalAvailable) {
       setError('This sign-in does not have an available verification method. Sign in again or contact support.');
     }
   };
@@ -420,6 +429,52 @@
     }
   };
 
+  // "Is it you?" number matching: this page shows one number, a trusted device of the
+  // same account must pick it among three. The prompt lives two minutes on the server.
+  const pollDeviceApproval = async (promptId, timeoutMs) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await wait(2000);
+      const response = await fetch(`/api/v1/auth/mfa/device-approval/poll?promptId=${encodeURIComponent(promptId)}`);
+      if (response.status === 202) continue;
+      if (response.status === 409) {
+        throw new Error(await readProblem(response, 'The sign-in was not approved on your other device.'));
+      }
+      if (response.status === 410) {
+        throw new Error(await readProblem(response, 'The approval request expired. Start it again from this page.'));
+      }
+      if (!response.ok) {
+        throw new Error(await readProblem(response, 'Unable to confirm the approval from your other device.'));
+      }
+      return response.json();
+    }
+    throw new Error('The approval request expired. Start it again from this page.');
+  };
+
+  const startDeviceApproval = async () => {
+    state.busyMethod = 'deviceApproval';
+    clearFeedback();
+    setStatus('Waiting for your other device. Choose the number shown below there.');
+    if (deviceApprovalNumber) deviceApprovalNumber.textContent = '';
+    render();
+
+    try {
+      const start = await fetch('/api/v1/auth/mfa/device-approval/start', { method: 'POST', headers: csrfHeaders() });
+      if (!start.ok) throw new Error(await readProblem(start, 'Unable to ask your other device for approval.'));
+      const payload = await start.json();
+      if (deviceApprovalNumber) deviceApprovalNumber.textContent = `${payload.number}`;
+
+      const result = await pollDeviceApproval(payload.promptId, Number(payload.expiresInMs) || 120000);
+      await establishBrowserSession();
+      window.location.assign(mfaReturnUrl || result.redirectUrl || '/');
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : String(exception));
+    } finally {
+      state.busyMethod = null;
+      render();
+    }
+  };
+
   const submitTotp = async event => {
     event.preventDefault();
     state.alternateOpen = true;
@@ -493,6 +548,7 @@
 
   passkeyMfaButton.addEventListener('click', submitPasskey);
   nativeMfaButton.addEventListener('click', startNativeApproval);
+  if (deviceApprovalButton) deviceApprovalButton.addEventListener('click', startDeviceApproval);
   recoveryForm.addEventListener('submit', submitRecoveryCode);
   alternateMethodsButton.addEventListener('click', () => {
     if (state.busyMethod !== null) return;

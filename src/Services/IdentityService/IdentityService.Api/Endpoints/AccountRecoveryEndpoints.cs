@@ -20,7 +20,8 @@ public static class AccountRecoveryEndpoints
         group.MapPost(IdentityApiRoutes.ForgotPasswordSegment, async (
             ForgotPasswordRequest request,
             IIdentityService identityService,
-            IEmailSender emailSender,
+            UserManager<User> userManager,
+            IConnectionMultiplexer redis,
             ILogger<Program> logger,
             CancellationToken ct) =>
         {
@@ -30,9 +31,14 @@ public static class AccountRecoveryEndpoints
             try
             {
                 var token = await identityService.GeneratePasswordResetTokenAsync(request.Email, ct);
-                await emailSender.SendAsync(request.Email, "Password Reset — His.Hope",
-                    $"Your password reset token: {token}", ct);
-                logger.LogInformation("Password reset email dispatch completed.");
+                // Through the durable outbox: a provider outage neither fails this request
+                // (which would reveal that the address exists) nor loses the e-mail.
+                var userId = (await userManager.FindByEmailAsync(request.Email))?.Id ?? Guid.Empty;
+                await His.Hope.IdentityService.Api.KnownDevices.IdentityEmailOutbox.EnqueueAsync(redis.GetDatabase(),
+                    new His.Hope.IdentityService.Api.KnownDevices.IdentityEmailMessage(
+                        request.Email, "Password Reset — His.Hope", $"Your password reset token: {token}",
+                        "password_reset", userId, DateTimeOffset.UtcNow));
+                logger.LogInformation("Password reset email queued.");
             }
             catch (KeyNotFoundException)
             {
@@ -136,7 +142,7 @@ public static class AccountRecoveryEndpoints
         group.MapPost("/send-email-verification", async (
             HttpContext httpContext,
             IIdentityService identityService,
-            IEmailSender emailSender,
+            IConnectionMultiplexer redis,
             ILogger<Program> logger,
             CancellationToken ct) =>
         {
@@ -149,9 +155,11 @@ public static class AccountRecoveryEndpoints
                 var email = httpContext.User.FindFirst(ClaimTypes.Email)?.Value;
                 if (!string.IsNullOrEmpty(email))
                 {
-                    await emailSender.SendAsync(email, "Verify Your Email — His.Hope",
-                        $"Your email verification token: {token}", ct);
-                    logger.LogInformation("Verification email dispatch completed.");
+                    await His.Hope.IdentityService.Api.KnownDevices.IdentityEmailOutbox.EnqueueAsync(redis.GetDatabase(),
+                        new His.Hope.IdentityService.Api.KnownDevices.IdentityEmailMessage(
+                            email, "Verify Your Email — His.Hope", $"Your email verification token: {token}",
+                            "email_verification", userId.Value, DateTimeOffset.UtcNow));
+                    logger.LogInformation("Verification email queued.");
                 }
                 return Results.Ok(new { message = "Verification email sent." });
             }

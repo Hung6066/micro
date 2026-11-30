@@ -174,6 +174,35 @@ public static class JwtAuthenticationExtensions
                         }
                     }
 
+                    // A remote sign-out of one known device revokes the tokens issued to that
+                    // device before the sign-out; the user's other devices keep working.
+                    var deviceId = context.Principal?.FindFirst(KnownDeviceClaim)?.Value;
+                    if (!string.IsNullOrEmpty(deviceId))
+                    {
+                        var blacklistService = context.HttpContext.RequestServices
+                            .GetService<ITokenBlacklistService>();
+                        if (blacklistService != null)
+                        {
+                            try
+                            {
+                                var revokedAt = blacklistService
+                                    .GetDeviceRevocationTimestampAsync(deviceId)
+                                    .GetAwaiter().GetResult();
+                                if (revokedAt.HasValue && IsIssuedAtOrBefore(context.Principal, revokedAt.Value))
+                                {
+                                    logger.LogWarning(
+                                        "Device token revoked: UserId={UserId}, DeviceId={DeviceId}", userId, deviceId);
+                                    context.Fail("Tokens of this device have been revoked.");
+                                    return Task.CompletedTask;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                logger.LogWarning(ex, "Device revocation check failed for DeviceId={DeviceId}", deviceId);
+                            }
+                        }
+                    }
+
                     logger.LogInformation(
                         "JWT token validated for user {UserId}, jti={Jti}", userId, jti);
                     return Task.CompletedTask;
@@ -201,6 +230,20 @@ public static class JwtAuthenticationExtensions
         services.AddAuthorization();
 
         return services;
+    }
+
+    /// <summary>Claim of IdentityService access tokens issued to a known (signed-in) device.</summary>
+    public const string KnownDeviceClaim = "known_device_id";
+
+    /// <summary>True when the token's iat is at or before <paramref name="revokedAtUtc"/> (whole seconds).</summary>
+    public static bool IsIssuedAtOrBefore(System.Security.Claims.ClaimsPrincipal? principal, DateTime revokedAtUtc)
+    {
+        var iatClaim = principal?.FindFirst("iat")?.Value;
+        if (!long.TryParse(iatClaim, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var iatUnix))
+            return true;
+        var revokedUnix = new DateTimeOffset(DateTime.SpecifyKind(revokedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        return iatUnix <= revokedUnix;
     }
 
     public static IServiceCollection AddHisHopeTokenBlacklist(

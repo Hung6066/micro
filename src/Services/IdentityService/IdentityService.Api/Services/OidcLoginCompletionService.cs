@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using His.Hope.Bff.Core.Authentication;
 using His.Hope.IdentityService.Api.Composition;
+using His.Hope.IdentityService.Api.KnownDevices;
 using His.Hope.IdentityService.Api.Risk;
+using His.Hope.IdentityService.Application.KnownDevices;
 using His.Hope.IdentityService.Application.Risk;
 using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Infrastructure.Persistence;
@@ -105,7 +107,6 @@ public sealed class OidcLoginCompletionService(
 {
     private const string CookieName = HisHopeProtocolConstants.Cookies.OidcMfa;
     private const string SessionCookieName = HisHopeProtocolConstants.Cookies.OidcMfaSession;
-    private const string TrustedDeviceCookieName = HisHopeProtocolConstants.Cookies.TrustedDevice;
     private const string BrowserSessionCookieName = HisHopeProtocolConstants.Cookies.BrowserSession;
     private const string BrowserCsrfCookieName = HisHopeProtocolConstants.Cookies.BrowserCsrf;
     private static readonly TimeSpan PendingMfaLifetime = TimeSpan.FromMinutes(5);
@@ -113,6 +114,7 @@ public sealed class OidcLoginCompletionService(
     private readonly IDatabase redisDb = redis.GetDatabase();
     private readonly MfaAttemptGuard mfaGuard = new(redis);
     private readonly His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy passkeyPolicy = new(db, configuration);
+    private readonly KnownDeviceRegistry deviceRegistry = new(db, configuration);
 
     public async Task<OidcLoginCompletionResult> CompletePrimaryAsync(
         HttpContext context,
@@ -132,6 +134,15 @@ public sealed class OidcLoginCompletionService(
             return new(false, "/Account/Login?error=invalid_credentials", Rejected: true);
         }
 
+        // "Không phải tôi" marked the password as compromised: a password sign-in issues no
+        // session until the password is reset. Only a caller who knew the password gets here.
+        if (user.PasswordChangeRequired &&
+            authenticationMethods.Any(method => string.Equals(method, "pwd", StringComparison.OrdinalIgnoreCase)))
+        {
+            await RecordRiskAsync(context, user, new(RiskEventTypes.LoginFailed, authenticationMethods, Outcome: "password_reset_required"));
+            return new(false, $"/Account/Login?error=password_reset_required&returnUrl={Uri.EscapeDataString(safeReturnUrl)}", Rejected: true);
+        }
+
         var mfaEnabled = user.TwoFactorEnabled || await db.UserMfas
             .AsNoTracking()
             .AnyAsync(item => item.UserId == user.Id && item.IsEnabled, cancellationToken);
@@ -143,7 +154,7 @@ public sealed class OidcLoginCompletionService(
                 pendingId,
                 user.Id,
                 safeReturnUrl,
-                IsUnfamiliarDevice(context, user, sessionBinding.IsRecognized),
+                await IsUnfamiliarDeviceAsync(context, user, sessionBinding.IsRecognized, cancellationToken),
                 authenticationMethods.ToArray(),
                 DateTimeOffset.UtcNow,
                 sessionBinding.SessionId,
@@ -166,7 +177,9 @@ public sealed class OidcLoginCompletionService(
             return new(true, $"/Account/Mfa?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
         }
 
-        var authTime = await SignInAsync(context, user, authenticationMethods, cancellationToken);
+        var unfamiliarDevice = RiskRecorder(context) is not null &&
+            await IsUnfamiliarDeviceAsync(context, user, await HasRecognizedBrowserSessionAsync(context, user), cancellationToken);
+        var authTime = await SignInAsync(context, user, authenticationMethods, mfaCompleted: false, cancellationToken);
         if (RiskRecorder(context) is { } recorder)
         {
             // The entity still holds the pre-reset failure count of this password sign-in.
@@ -174,7 +187,7 @@ public sealed class OidcLoginCompletionService(
                 RiskEventTypes.LoginSuccess,
                 authenticationMethods,
                 FailedPasswordAttempts: user.FailedLoginAttempts,
-                UnfamiliarDevice: IsUnfamiliarDevice(context, user, await HasRecognizedBrowserSessionAsync(context, user)),
+                UnfamiliarDevice: unfamiliarDevice,
                 AuthTime: authTime));
         }
         return new(false, safeReturnUrl);
@@ -200,9 +213,79 @@ public sealed class OidcLoginCompletionService(
             hasMobileApproval: hasPasskey,
             hasTotp,
             pending.IsUnfamiliarDevice);
+        if (await IsDeviceApprovalAvailableAsync(context, pending, cancellationToken))
+            methods = methods with { AvailableMethods = [.. methods.AvailableMethods, UnfamiliarDevicePolicy.DeviceApprovalMethod] };
 
         return methods with { RedirectHandle = CreateRedirectHandle(context, pending.ReturnUrl) };
     }
+
+    /// <summary>
+    /// "Có phải bạn không?" is offered only to a sign-in from an unfamiliar device of a user
+    /// who has another trusted, non-revoked device with a live session, while the method is
+    /// not blocked for this pending sign-in. A privileged account under the enforced passkey
+    /// policy never gets it: its sign-in must still end with a passkey.
+    /// </summary>
+    public async Task<bool> IsDeviceApprovalAvailableAsync(
+        HttpContext context, PendingMfaContext pending, CancellationToken cancellationToken)
+    {
+        if (deviceRegistry.Mode == UnfamiliarDeviceMode.Off || !pending.IsUnfamiliarDevice)
+            return false;
+        try
+        {
+            if (passkeyPolicy.Mode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce &&
+                await passkeyPolicy.IsPrivilegedAsync(pending.UserId, cancellationToken))
+                return false;
+            if (await DeviceApprovalPrompts.IsBlockedAsync(redisDb, pending.PendingId))
+                return false;
+
+            var requestingHash = KnownDeviceRegistry.ReadTokenHash(context);
+            var trusted = await db.KnownDevices.AsNoTracking()
+                .Where(device => device.UserId == pending.UserId && device.TrustedAt != null && device.RevokedAt == null)
+                .Select(device => new { device.Id, device.DeviceTokenHash })
+                .ToListAsync(cancellationToken);
+            var candidates = trusted
+                .Where(device => !string.Equals(device.DeviceTokenHash, requestingHash, StringComparison.Ordinal))
+                .Select(device => device.Id)
+                .ToHashSet();
+            if (candidates.Count == 0)
+                return false;
+
+            var live = await KnownDeviceSessions.CountLiveSessionsAsync(redisDb, new UserSessionTracker(redis), pending.UserId);
+            return live.Keys.Any(candidates.Contains);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger(context)?.LogWarning(exception, "Device approval availability could not be resolved for {UserId}.", pending.UserId);
+            return false;
+        }
+    }
+
+    /// <summary>Finishes a pending sign-in that a trusted device approved by number matching.</summary>
+    public async Task<string?> CompleteMfaWithDeviceApprovalAsync(
+        HttpContext context, Guid userId, CancellationToken cancellationToken)
+    {
+        var pending = TryGetPendingMfaContext(context);
+        if (pending is null || pending.UserId != userId)
+            return null;
+
+        // Defence in depth: the method is not offered to these accounts, and an approval
+        // that was started before the policy changed cannot finish their sign-in either.
+        if (passkeyPolicy.Mode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce &&
+            await passkeyPolicy.IsPrivilegedAsync(userId, cancellationToken))
+        {
+            Logger(context)?.LogWarning("Refused device approval as the second factor of privileged account {UserId}.", userId);
+            return null;
+        }
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null || !user.IsActive)
+            return null;
+
+        return await CompletePendingMfaAsync(context, pending, user, UnfamiliarDevicePolicy.DeviceApprovalAmr, extraMethods: ["mfa"]);
+    }
+
+    private static ILogger<OidcLoginCompletionService>? Logger(HttpContext context) =>
+        context.RequestServices?.GetService<ILogger<OidcLoginCompletionService>>();
 
     public async Task<string?> CompleteMfaAsync(HttpContext context, string code, CancellationToken cancellationToken)
     {
@@ -422,7 +505,7 @@ public sealed class OidcLoginCompletionService(
 
     /// <returns>The auth_time claim of the new session (the key of its risk record).</returns>
     private async Task<long> SignInAsync(
-        HttpContext context, User user, IReadOnlyCollection<string> authenticationMethods, CancellationToken cancellationToken)
+        HttpContext context, User user, IReadOnlyCollection<string> authenticationMethods, bool mfaCompleted, CancellationToken cancellationToken)
     {
         var authTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
@@ -430,6 +513,14 @@ public sealed class OidcLoginCompletionService(
             identityService,
             user);
         var zeroTrustClaims = await ResolveZeroTrustClaimsAsync(context, user.Id, cancellationToken);
+        var deviceSignIn = await RecordKnownDeviceAsync(context, user, mfaCompleted, cancellationToken);
+        if (deviceSignIn is not null)
+        {
+            zeroTrustClaims = [.. zeroTrustClaims, new Claim(UnfamiliarDevicePolicy.DeviceClaim, deviceSignIn.Device.Id.ToString())];
+            // The browser session opened on /Account/* for this sign-in (pending MFA) belongs
+            // to the same device, so prompts can be answered from it.
+            await KnownDeviceSessions.BindBrowserSessionAsync(context, redisDb, user.Id, deviceSignIn.Device.Id);
+        }
 
         var claims = authenticationMethods
             .Where(value => !string.IsNullOrWhiteSpace(value))
@@ -448,7 +539,43 @@ public sealed class OidcLoginCompletionService(
             .ToArray();
 
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, additionalClaims: claims);
+        if (deviceSignIn is { WasTrusted: false })
+            await NotifyNewDeviceAsync(context, user, deviceSignIn, cancellationToken);
         return authTime;
+    }
+
+    /// <summary>
+    /// Registry bookkeeping for a completed sign-in. Device tracking never decides whether the
+    /// sign-in succeeds, so a failure here is logged and the sign-in continues without a device.
+    /// </summary>
+    private async Task<KnownDeviceSignIn?> RecordKnownDeviceAsync(
+        HttpContext context, User user, bool trust, CancellationToken cancellationToken)
+    {
+        if (deviceRegistry.Mode == UnfamiliarDeviceMode.Off)
+            return null;
+        try
+        {
+            return await deviceRegistry.RecordSignInAsync(context, user, trust, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger(context)?.LogWarning(exception, "Known device could not be recorded for {UserId}.", user.Id);
+            return null;
+        }
+    }
+
+    private async Task NotifyNewDeviceAsync(
+        HttpContext context, User user, KnownDeviceSignIn deviceSignIn, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await NewDeviceSignInNotifier.EnqueueAsync(
+                context, db, redisDb, configuration, dataProtectionProvider, user, deviceSignIn.Device, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger(context)?.LogWarning(exception, "New sign-in notification could not be queued for {UserId}.", user.Id);
+        }
     }
 
     /// <summary>
@@ -473,14 +600,16 @@ public sealed class OidcLoginCompletionService(
         PendingMfaContext pending,
         User user,
         string authenticationMethod,
-        int? failedMfaAttempts = null)
+        int? failedMfaAttempts = null,
+        IReadOnlyCollection<string>? extraMethods = null)
     {
         await DeletePendingMfaAsync(context, pending.PendingId);
         var methods = pending.AuthenticationMethods
             .Append(authenticationMethod)
+            .Concat(extraMethods ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var authTime = await SignInAsync(context, user, methods, context.RequestAborted);
+        var authTime = await SignInAsync(context, user, methods, mfaCompleted: true, context.RequestAborted);
         var riskRecorder = RiskRecorder(context);
         if (riskRecorder is not null)
             await riskRecorder.RecordAsync(SignInRiskOrigin.From(context), user, new(
@@ -627,19 +756,29 @@ public sealed class OidcLoginCompletionService(
     private static string CreateOpaqueToken() =>
         WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
 
-    private static bool IsUnfamiliarDevice(
+    /// <summary>
+    /// A browser is familiar when its device cookie matches a trusted, non-revoked known
+    /// device (a browser holding the legacy single trusted-device token is migrated into the
+    /// registry). Off and Warn also accept a live browser session of the same user and user
+    /// agent, as before the registry existed; Enforce accepts only the registry.
+    /// </summary>
+    private async Task<bool> IsUnfamiliarDeviceAsync(
         HttpContext context,
         User user,
-        bool hasRecognizedBrowserSession)
+        bool hasRecognizedBrowserSession,
+        CancellationToken cancellationToken)
     {
-        var trustedDeviceToken = user.TrustedDeviceToken?.Trim();
-        if (!string.IsNullOrWhiteSpace(trustedDeviceToken))
+        try
         {
-            var presentedToken = context.Request.Cookies[TrustedDeviceCookieName];
-            return !string.Equals(presentedToken, trustedDeviceToken, StringComparison.Ordinal);
+            if (await deviceRegistry.IsTrustedAsync(context, user, cancellationToken))
+                return false;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger(context)?.LogWarning(exception, "Known device lookup failed for {UserId}; treating the browser as unfamiliar.", user.Id);
         }
 
-        return !hasRecognizedBrowserSession;
+        return deviceRegistry.Mode == UnfamiliarDeviceMode.Enforce || !hasRecognizedBrowserSession;
     }
 
     private async Task<SessionData?> TryGetLiveSessionAsync(string sessionId)

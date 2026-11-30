@@ -15,6 +15,28 @@ public interface IPushDeliveryService
 {
     Task<Guid> EnqueueAsync(string userId, string title, string body, string? dataJson = null, CancellationToken cancellationToken = default);
     Task<bool> DeliverAsync(string userId, string title, string body, Guid? outboxId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>As the overload without data, also sending a data map (FCM data, APNs custom keys).</summary>
+    Task<bool> DeliverAsync(string userId, string title, string body, IReadOnlyDictionary<string, string>? data, Guid? outboxId, CancellationToken cancellationToken) =>
+        DeliverAsync(userId, title, body, outboxId, cancellationToken);
+}
+
+public static class PushData
+{
+    /// <summary>Reads a stored data map; anything that is not a JSON object of strings yields null.</summary>
+    public static IReadOnlyDictionary<string, string>? Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 public sealed class PushDeliveryService(
@@ -39,6 +61,7 @@ public sealed class PushDeliveryService(
             UserId = userId,
             Title = title,
             Body = body,
+            DataJson = PushData.Parse(dataJson) is null ? null : dataJson
         };
         db.InAppNotifications.Add(new Domain.Entities.InAppNotification
         {
@@ -52,7 +75,10 @@ public sealed class PushDeliveryService(
         return item.Id;
     }
 
-    public async Task<bool> DeliverAsync(string userId, string title, string body, Guid? outboxId = null, CancellationToken cancellationToken = default)
+    public Task<bool> DeliverAsync(string userId, string title, string body, Guid? outboxId = null, CancellationToken cancellationToken = default) =>
+        DeliverAsync(userId, title, body, null, outboxId, cancellationToken);
+
+    public async Task<bool> DeliverAsync(string userId, string title, string body, IReadOnlyDictionary<string, string>? data, Guid? outboxId, CancellationToken cancellationToken)
     {
         var devices = await db.MobileDeviceRegistrations
             .Where(device => device.UserId == userId && device.RevokedAt == null)
@@ -82,7 +108,7 @@ public sealed class PushDeliveryService(
             {
                 var token = protector.Unprotect(device.TokenCiphertext);
                 if (device.Platform == "android")
-                    await firebasePushSender.SendAsync(token, title, body, cancellationToken);
+                    await firebasePushSender.SendAsync(token, title, body, data, cancellationToken);
                 else if (device.Platform == "ios")
                 {
                     if (!options.ApnsEnabled)
@@ -90,7 +116,7 @@ public sealed class PushDeliveryService(
                         logger.LogWarning("APNs delivery skipped because PushProviders:ApnsEnabled is false");
                         continue;
                     }
-                    await SendApnsAsync(token, title, body, cancellationToken);
+                    await SendApnsAsync(token, title, body, data, cancellationToken);
                 }
                 else
                     continue;
@@ -127,7 +153,7 @@ public sealed class PushDeliveryService(
         return delivered;
     }
 
-    private async Task SendApnsAsync(string deviceToken, string title, string body, CancellationToken ct)
+    private async Task SendApnsAsync(string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data, CancellationToken ct)
     {
         using var ecdsa = ECDsa.Create();
         ecdsa.ImportFromPem(options.ApnsPrivateKey);
@@ -145,7 +171,15 @@ public sealed class PushDeliveryService(
         request.Headers.TryAddWithoutValidation("apns-topic", options.ApnsBundleId);
         request.Headers.TryAddWithoutValidation("apns-push-type", "alert");
         request.Headers.TryAddWithoutValidation("apns-priority", "10");
-        request.Content = JsonContent.Create(new { aps = new { alert = new { title, body }, sound = "default" } });
+        // APNs custom keys sit next to "aps"; "aps" itself cannot be overridden by data.
+        var payload = new Dictionary<string, object?>
+        {
+            ["aps"] = new { alert = new { title, body }, sound = "default" }
+        };
+        foreach (var (key, value) in data ?? new Dictionary<string, string>())
+            if (!string.Equals(key, "aps", StringComparison.Ordinal))
+                payload[key] = value;
+        request.Content = JsonContent.Create(payload);
         using var response = await httpClientFactory.CreateClient("external-apns").SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
         {

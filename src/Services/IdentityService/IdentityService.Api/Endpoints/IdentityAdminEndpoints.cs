@@ -36,6 +36,7 @@ public static class IdentityAdminEndpoints
             .RestrictCustomerOperatorPaths();
         auth.MapIdentityPermissionEndpoints(admin);
         admin.MapUserEndpoints();
+        admin.MapAdminKnownDeviceEndpoints();
         admin.MapRoleEndpoints();
         admin.MapAccessGovernanceEndpoints();
         admin.MapAuthorizationChangeRequestEndpoints();
@@ -289,19 +290,23 @@ public static class IdentityAdminEndpoints
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminSettingsWrite);
     }
 
-    private static string ResolveIdentityLoginScriptPath(IWebHostEnvironment environment)
+    private static string ResolveIdentityLoginScriptPath(IWebHostEnvironment environment) =>
+        ResolveIdentityScriptPath(environment, "identity-login.js");
+
+    /// <summary>Locates a script under wwwroot/js (published output, content root or source tree).</summary>
+    internal static string ResolveIdentityScriptPath(IWebHostEnvironment environment, string fileName)
     {
         var candidates = new[]
         {
-            string.IsNullOrWhiteSpace(environment.WebRootPath) ? null : Path.Combine(environment.WebRootPath, "js", "identity-login.js"),
-            Path.Combine(environment.ContentRootPath, "wwwroot", "js", "identity-login.js"),
-            Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", "identity-login.js")
+            string.IsNullOrWhiteSpace(environment.WebRootPath) ? null : Path.Combine(environment.WebRootPath, "js", fileName),
+            Path.Combine(environment.ContentRootPath, "wwwroot", "js", fileName),
+            Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", fileName)
         }.Where(path => !string.IsNullOrWhiteSpace(path)).Cast<string>().ToList();
         foreach (var candidate in candidates)
             if (File.Exists(candidate)) return candidate;
         foreach (var root in EnumerateSearchRoots(environment.ContentRootPath).Concat(EnumerateSearchRoots(Directory.GetCurrentDirectory())).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var sourceCandidate = Path.Combine(root, "src", "Services", "IdentityService", "IdentityService.Api", "wwwroot", "js", "identity-login.js");
+            var sourceCandidate = Path.Combine(root, "src", "Services", "IdentityService", "IdentityService.Api", "wwwroot", "js", fileName);
             if (File.Exists(sourceCandidate)) return sourceCandidate;
         }
         return candidates[0];

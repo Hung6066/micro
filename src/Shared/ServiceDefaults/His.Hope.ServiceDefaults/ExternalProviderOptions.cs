@@ -3,12 +3,24 @@ namespace His.Hope.ServiceDefaults;
 public sealed class EmailProviderOptions
 {
     public const string SectionName = "ExternalProviders:Email";
+    public const string NoopProvider = "noop";
+    public const string HttpProvider = "http";
+    public const string CloudflareProvider = "cloudflare";
+
     public bool Enabled { get; set; }
-    public string Provider { get; set; } = "noop";
+    /// <summary>noop (default, drops nothing because nothing is sent), http or cloudflare.</summary>
+    public string Provider { get; set; } = NoopProvider;
+    /// <summary>http: the send URL. cloudflare: optional override of the Cloudflare API URL (tests).</summary>
     public string Endpoint { get; set; } = string.Empty;
     public string From { get; set; } = string.Empty;
+    /// <summary>cloudflare: the Cloudflare account id of the Email Sending zone.</summary>
+    public string AccountId { get; set; } = string.Empty;
     public string ApiKeySecretPath { get; set; } = string.Empty;
     public string ApiKeySecretKey { get; set; } = "api_key";
+
+    /// <summary>True when a real provider is selected; false means mail is not delivered.</summary>
+    public bool DeliversMail =>
+        Enabled && !string.Equals(Provider?.Trim(), NoopProvider, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class SmsProviderOptions

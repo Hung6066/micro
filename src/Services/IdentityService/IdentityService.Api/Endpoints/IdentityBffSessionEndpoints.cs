@@ -105,7 +105,13 @@ public static class IdentityBffSessionEndpoints
                     His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.DevicePostureFresh
                 }
                 .Where(type => string.Equals(httpContext.User.FindFirst(type)?.Value, "true", StringComparison.OrdinalIgnoreCase))
-                .Select(type => new Claim(type, "true"));
+                .Select(type => new Claim(type, "true"))
+                .ToList();
+            // The known device of the sign-in travels into the session and its token, so a
+            // single device can be listed and signed out (KnownDeviceSessions).
+            var knownDeviceId = His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.ReadDeviceClaim(httpContext.User);
+            if (knownDeviceId is { } deviceClaimValue)
+                zeroTrustClaims.Add(new Claim(His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim, deviceClaimValue.ToString()));
             var (jwt, expiresAt) = tokenGenerator.GenerateAccessToken(
                 user,
                 roles,
@@ -131,7 +137,8 @@ public static class IdentityBffSessionEndpoints
                 ExpiresAt = expiresAt,
                 IsPrivileged = isPrivileged,
                 IdleExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(30)),
-                AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8))
+                AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8)),
+                KnownDeviceId = knownDeviceId
             };
 
             var existingSessionId = httpContext.Request.Cookies[HisHopeProtocolConstants.Cookies.BrowserSession];

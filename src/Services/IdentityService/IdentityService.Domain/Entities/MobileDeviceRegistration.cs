@@ -11,4 +11,6 @@ public sealed class MobileDeviceRegistration
     public DateTime RegisteredAt { get; set; } = DateTime.UtcNow;
     public DateTime LastSeenAt { get; set; } = DateTime.UtcNow;
     public DateTime? RevokedAt { get; set; }
+    /// <summary>Known device of the session that registered this push token, when known; its sign-out revokes the registration.</summary>
+    public Guid? KnownDeviceId { get; set; }
 }

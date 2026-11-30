@@ -82,7 +82,10 @@ public sealed class PushNotificationOutboxWorker(
             .SingleAsync(notification => notification.Id == candidate.Id, cancellationToken);
 
         var delivery = scope.ServiceProvider.GetRequiredService<IPushDeliveryService>();
-        var delivered = await delivery.DeliverAsync(item.UserId, item.Title, item.Body, item.Id, cancellationToken);
+        var data = PushData.Parse(item.DataJson);
+        var delivered = data is null
+            ? await delivery.DeliverAsync(item.UserId, item.Title, item.Body, item.Id, cancellationToken)
+            : await delivery.DeliverAsync(item.UserId, item.Title, item.Body, data, item.Id, cancellationToken);
         if (delivered)
         {
             item.ProcessedAt = DateTime.UtcNow;

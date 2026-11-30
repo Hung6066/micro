@@ -214,6 +214,16 @@ public static class MfaEndpoints
                     .IsPrivilegedAsync(user.Id, ct)
                 ? new[] { new System.Security.Claims.Claim(His.Hope.IdentityService.Application.DevicePosture.ZeroTrustClaims.PrivilegedAccount, "true") }
                 : Array.Empty<System.Security.Claims.Claim>();
+            // The session belongs to the caller's known device (the one that just proved the
+            // authenticator), which becomes trusted; without a device claim this browser is
+            // recorded. Device sign-out then ends this session and its token.
+            var knownDevice = His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.ReadDeviceClaim(httpContext.User) is { } callerDeviceId
+                ? await His.Hope.IdentityService.Api.KnownDevices.KnownDeviceRegistry.TrustExistingAsync(httpContext, user.Id, callerDeviceId, ct)
+                : null;
+            knownDevice ??= await His.Hope.IdentityService.Api.KnownDevices.KnownDeviceRegistry.TryRecordSignInAsync(httpContext, user, trust: true, ct);
+            if (knownDevice is not null)
+                privilegedClaims = [.. privilegedClaims, new System.Security.Claims.Claim(
+                    His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim, knownDevice.Id.ToString())];
             var (accessToken, expiresAt) = tokenGenerator.GenerateAccessToken(
                 user, roles, permissions, amrValues: ["pwd", "otp"], additionalClaims: privilegedClaims);
 
@@ -238,7 +248,8 @@ public static class MfaEndpoints
                 ExpiresAt = expiresAt,
                 IsPrivileged = isPrivileged,
                 IdleExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(30)),
-                AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8))
+                AbsoluteExpiresAt = sessionIssuedAt.Add(isPrivileged ? TimeSpan.FromHours(4) : TimeSpan.FromHours(8)),
+                KnownDeviceId = knownDevice?.Id
             };
 
             var redis = services.GetRequiredService<IConnectionMultiplexer>();
@@ -247,6 +258,8 @@ public static class MfaEndpoints
                 $"session:{sessionId}",
                 JsonSerializer.Serialize(sessionData),
                 TimeSpan.FromHours(1));
+            // Tracked like every other BFF session, so device and "everywhere" sign-out find it.
+            await services.GetRequiredService<IUserSessionTracker>().AddSessionAsync(user.Id.ToString(), sessionId);
 
             httpContext.Response.Cookies.Append(HisHopeProtocolConstants.Cookies.BrowserSession, sessionId, new CookieOptions
             {
@@ -343,7 +356,8 @@ public static class MfaEndpoints
             .Any(value =>
                 string.Equals(value.Trim('"'), "otp", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(value.Trim('"'), "passkey", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(value.Trim('"'), "recovery_code", StringComparison.OrdinalIgnoreCase));
+                string.Equals(value.Trim('"'), "recovery_code", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(value.Trim('"'), "device_approval", StringComparison.OrdinalIgnoreCase));
 
     private static async Task<List<string>> GetPermissionsForRoles(
         IList<string> roleNames, IdentityDbContext db, Guid? userId, IConfiguration configuration, CancellationToken ct)

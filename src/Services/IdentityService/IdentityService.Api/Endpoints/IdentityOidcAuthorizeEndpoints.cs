@@ -217,6 +217,12 @@ public static class IdentityOidcAuthorizeEndpoints
                     principal.SetClaim(zeroTrustClaim, "true");
             }
 
+            // The known device of the sign-in goes into the access token (and, through the
+            // stored principal, every refreshed one): a remote sign-out of that device then
+            // refuses its tokens before expiry and its refresh tokens at the token endpoint.
+            if (His.Hope.IdentityService.Api.KnownDevices.KnownDeviceSessions.ReadDeviceClaim(context.User) is { } knownDeviceId)
+                principal.SetClaim(His.Hope.IdentityService.Application.KnownDevices.UnfamiliarDevicePolicy.DeviceClaim, knownDeviceId.ToString());
+
             // Preserve the authentication methods completed in the interactive
             // cookie. CreateUserPrincipalAsync builds a fresh principal from the
             // user record and otherwise drops amr=otp/passkey, causing Angular/mobile
@@ -330,5 +336,6 @@ public static class IdentityOidcAuthorizeEndpoints
             .Any(value =>
                 string.Equals(value.Trim('"'), "otp", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(value.Trim('"'), "passkey", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(value.Trim('"'), "recovery_code", StringComparison.OrdinalIgnoreCase));
+                string.Equals(value.Trim('"'), "recovery_code", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(value.Trim('"'), "device_approval", StringComparison.OrdinalIgnoreCase));
 }
