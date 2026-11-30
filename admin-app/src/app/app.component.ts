@@ -359,6 +359,14 @@ export class AppComponent {
           fallback: "Agent root access",
           permission: "admin.roles.read",
         },
+        {
+          // No menu permission: any operator may request; IdentityService enforces roles.
+          id: "db-access",
+          route: "/iam/db-access",
+          icon: "storage",
+          labelKey: "admin.dbAccess",
+          fallback: "Database access",
+        },
       ],
     },
     {

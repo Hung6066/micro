@@ -301,6 +301,23 @@ const iamWorkbenchRoutes: Routes = [
         (m) => m.AgentRootGrantsPageComponent,
       ),
   },
+  {
+    // Database access for people (roles checked by IdentityService per action).
+    path: "iam/db-access",
+    canActivate: [...protectedRoute],
+    loadComponent: () =>
+      import("./features/db-access/db-access-page.component").then(
+        (m) => m.DbAccessPageComponent,
+      ),
+  },
+  {
+    path: "iam/db-access/console/:grantId",
+    canActivate: [...protectedRoute],
+    loadComponent: () =>
+      import("./features/db-access/sql-console-page.component").then(
+        (m) => m.SqlConsolePageComponent,
+      ),
+  },
 ];
 
 export const routes: Routes = [
