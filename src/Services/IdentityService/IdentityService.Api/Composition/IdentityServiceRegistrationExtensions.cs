@@ -86,6 +86,7 @@ public static class IdentityServiceRegistrationExtensions
 
     public static void AddIdentityService(this WebApplicationBuilder builder)
     {
+        builder.AddPodAddressHostFiltering();
         builder.Services.AddOptions<PushProviderOptions>()
             .Bind(builder.Configuration.GetSection("PushProviders"))
             .PostConfigure<ILogger<PushProviderOptions>>((options, logger) =>
