@@ -84,6 +84,9 @@ public static class IdentityServiceRegistrationExtensions
     /// <summary>Authorization policy for <see cref="IdentityApiRoutes.OpenShipHostIntegrityApprovals"/>.</summary>
     public const string OpenShipHostIntegrityApprovalsPolicy = "OpenShipHostIntegrityApprovals";
 
+    /// <summary>Authorization policy for the db-access-gateway workload API (<see cref="IdentityApiRoutes.DbAccessGateway"/>).</summary>
+    public const string OpenShipDbAccessGatewayPolicy = "OpenShipDbAccessGateway";
+
     public static void AddIdentityService(this WebApplicationBuilder builder)
     {
         builder.AddPodAddressHostFiltering();
@@ -512,6 +515,26 @@ public static class IdentityServiceRegistrationExtensions
                         .Contains(IdentityApiRoutes.OpenShipAgentRootRevokeScope, StringComparer.Ordinal);
                     return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
                 }));
+        // db-access-gateway: a workload principal with a client id and the dedicated scope.
+        // Human tokens never qualify (they use the /api/v1/admin/db-access BFF instead).
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy(OpenShipDbAccessGatewayPolicy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                {
+                    var principal = context.User;
+                    var isWorkload = string.Equals(
+                        principal.FindFirst(AuthorizationConstants.Claims.PrincipalType)?.Value,
+                        AuthorizationConstants.PrincipalTypes.Workload,
+                        StringComparison.Ordinal);
+                    var clientId = principal.FindFirst(HisHopeProtocolConstants.Claims.ClientId)?.Value
+                        ?? principal.FindFirst(HisHopeProtocolConstants.Claims.AuthorizedParty)?.Value;
+                    var hasScope = principal.FindAll(HisHopeProtocolConstants.Claims.Scope)
+                        .Concat(principal.FindAll(HisHopeProtocolConstants.Claims.Scp))
+                        .SelectMany(claim => claim.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        .Contains(IdentityApiRoutes.DbAccessGatewayScope, StringComparer.Ordinal);
+                    return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
+                }));
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("ScimM2M", policy => policy
                 .RequireAuthenticatedUser()
@@ -782,6 +805,22 @@ public static class IdentityServiceRegistrationExtensions
         builder.Services.AddSingleton<His.Hope.IdentityService.Application.InfraAccess.IAgentRootCertificateSigner,
             VaultAgentRootCertificateSigner>();
 
+        // Database access for people (openship docs/security/db-access-design.md, part A).
+        builder.Services.AddOptions<His.Hope.IdentityService.Application.DbAccess.DbAccessOptions>()
+            .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Application.DbAccess.DbAccessOptions.SectionName))
+            .Validate(options => Uri.TryCreate(options.GatewayUrl, UriKind.Absolute, out _) &&
+                                 options.SessionTokenMinutes is >= 1 and <= 15 &&
+                                 options.TokenAudience == "db-access",
+                $"{His.Hope.IdentityService.Application.DbAccess.DbAccessOptions.SectionName} is invalid (gateway URL, token minutes 1-15, audience db-access).")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<His.Hope.IdentityService.Api.DbAccess.DbAccessSessionTokenIssuer>();
+        builder.Services.AddHttpClient(His.Hope.IdentityService.Api.Endpoints.DbAccessConsoleEndpoints.HttpClientName, (services, client) =>
+        {
+            var options = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<His.Hope.IdentityService.Application.DbAccess.DbAccessOptions>>().CurrentValue;
+            client.BaseAddress = new Uri(options.GatewayUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.GatewayTimeoutSeconds, 5, 120));
+        });
+
         // LDAP Sync service (disabled by default)
         builder.Services.AddScoped<ExternalIdentityProviderRuntime>();
         builder.Services.AddScoped<LdapSyncService>();
@@ -920,7 +959,9 @@ public static class IdentityServiceRegistrationExtensions
                     // Workload scope for the agent root SSH certificate fetcher.
                     IdentityApiRoutes.OpenShipAgentRootCertificateScope,
                     // Workload scope for automated agent root grant revocation (Zero Trust 3.4).
-                    IdentityApiRoutes.OpenShipAgentRootRevokeScope);
+                    IdentityApiRoutes.OpenShipAgentRootRevokeScope,
+                    // Workload scope of db-access-gateway (grant status, column rules, statement audit).
+                    IdentityApiRoutes.DbAccessGatewayScope);
 
                 options.SetAccessTokenLifetime(TimeSpan.Parse(oidcConfig["AccessTokenLifetime"]!));
                 options.SetRefreshTokenLifetime(TimeSpan.Parse(oidcConfig["RefreshTokenLifetime"]!));

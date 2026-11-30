@@ -33,6 +33,12 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
     public DbSet<AgentRootGrant> AgentRootGrants => Set<AgentRootGrant>();
     public DbSet<AgentRootDevice> AgentRootDevices => Set<AgentRootDevice>();
     public DbSet<AgentRootCertificate> AgentRootCertificates => Set<AgentRootCertificate>();
+    public DbSet<DbAccessDatabase> DbAccessDatabases => Set<DbAccessDatabase>();
+    public DbSet<DbAccessGrant> DbAccessGrants => Set<DbAccessGrant>();
+    public DbSet<DbAccessApproval> DbAccessApprovals => Set<DbAccessApproval>();
+    public DbSet<DbColumnClassification> DbColumnClassifications => Set<DbColumnClassification>();
+    public DbSet<DbColumnClassificationChange> DbColumnClassificationChanges => Set<DbColumnClassificationChange>();
+    public DbSet<DbAccessAuditRecord> DbAccessAuditRecords => Set<DbAccessAuditRecord>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<AccessReviewSignOff> AccessReviewSignOffs => Set<AccessReviewSignOff>();
@@ -914,6 +920,104 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Serial).HasMaxLength(128).IsRequired();
             entity.HasIndex(item => new { item.DeviceId, item.ValidBefore });
             entity.HasIndex(item => item.GrantId);
+        });
+
+        // Database access for people (openship docs/security/db-access-design.md).
+        builder.Entity<DbAccessDatabase>(entity =>
+        {
+            entity.ToTable("db_access_databases");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Name).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.DisplayName).HasMaxLength(128).IsRequired();
+            entity.Property(item => item.Service).HasMaxLength(128);
+            entity.Property(item => item.DataClass).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.ApproverGroupKey).HasMaxLength(128);
+            entity.Property(item => item.AddedByEmail).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.ChangedByEmail).HasMaxLength(256);
+            entity.HasIndex(item => item.Name).IsUnique();
+        });
+
+        builder.Entity<DbAccessGrant>(entity =>
+        {
+            entity.ToTable("db_access_grants");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.DbName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.DataClass).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Level).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.TicketRef).HasMaxLength(64);
+            entity.Property(item => item.ApproverGroupKey).HasMaxLength(128).IsRequired();
+            entity.Property(item => item.Status).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.RequestedByEmail).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.ClosedByEmail).HasMaxLength(256);
+            entity.Property(item => item.CloseReason).HasMaxLength(500);
+            entity.HasIndex(item => new { item.RequestedBy, item.DatabaseId, item.Status });
+            entity.HasIndex(item => new { item.Status, item.ExpiresAt });
+        });
+
+        builder.Entity<DbAccessApproval>(entity =>
+        {
+            entity.ToTable("db_access_approvals");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.ApproverEmail).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.Decision).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Comment).HasMaxLength(500);
+            entity.HasIndex(item => new { item.GrantId, item.ApproverId }).IsUnique();
+        });
+
+        builder.Entity<DbColumnClassification>(entity =>
+        {
+            entity.ToTable("db_column_classification");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Db).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.SchemaName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.TableName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.ColumnName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.Label).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Mask).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.ChangedByEmail).HasMaxLength(256).IsRequired();
+            entity.HasIndex(item => new { item.Db, item.SchemaName, item.TableName, item.ColumnName }).IsUnique();
+        });
+
+        builder.Entity<DbColumnClassificationChange>(entity =>
+        {
+            entity.ToTable("db_column_classification_changes");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Action).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Db).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.SchemaName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.TableName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.ColumnName).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.Label).HasMaxLength(16);
+            entity.Property(item => item.Mask).HasMaxLength(16);
+            entity.Property(item => item.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.Status).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.RequestedByEmail).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.DecidedByEmail).HasMaxLength(256);
+            entity.HasIndex(item => new { item.Status, item.RequestedAt });
+        });
+
+        builder.Entity<DbAccessAuditRecord>(entity =>
+        {
+            entity.ToTable("db_access_audit_records");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.GrantIdRaw).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.UserId).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Email).HasMaxLength(256);
+            entity.Property(item => item.Db).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.Level).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Source).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.SourceReason).HasMaxLength(500);
+            entity.Property(item => item.StatementFingerprint).HasMaxLength(64);
+            entity.Property(item => item.StatementNormalized).HasMaxLength(8000);
+            entity.Property(item => item.StatementSha256).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Outcome).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.BlockReason).HasMaxLength(500);
+            entity.Property(item => item.ExportSha256).HasMaxLength(64);
+            entity.Property(item => item.ClientId).HasMaxLength(128).IsRequired();
+            entity.HasIndex(item => item.Time);
+            entity.HasIndex(item => new { item.GrantId, item.Time });
+            entity.HasIndex(item => new { item.Db, item.Time });
         });
 
         builder.Entity<AccessRequest>(entity =>

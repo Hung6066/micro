@@ -63,6 +63,10 @@ public static class IdentityApiRoutes
     // approvals made in admin-app Security, workload callers only.
     public const string OpenShipHostIntegrityApprovals = ApiV1 + "/openship/host-integrity-approvals";
     public const string OpenShipHostIntegrityApprovalsScope = "openship.host.integrity.approvals";
+    // Database access for people (openship docs/security/db-access-design.md): db-access-gateway reads
+    // grant status and column masking rules and posts statement audit, workload callers only.
+    public const string DbAccessGateway = ApiV1 + "/db-access";
+    public const string DbAccessGatewayScope = "openship.db-access.gateway";
     // OpenID Connect protocol endpoints are shared by API clients and tests.
     // Keep them here alongside service routes so protocol URL drift is visible.
     public const string OidcAuthorize = "/connect/authorize";

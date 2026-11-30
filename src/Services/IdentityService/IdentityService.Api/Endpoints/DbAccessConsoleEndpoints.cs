@@ -1,0 +1,205 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using His.Hope.IdentityService.Api.Authorization;
+using His.Hope.IdentityService.Api.DbAccess;
+using His.Hope.IdentityService.Application.DbAccess;
+using His.Hope.IdentityService.Domain.Entities;
+using His.Hope.IdentityService.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace His.Hope.IdentityService.Api.Endpoints;
+
+/// <summary>
+/// BFF of the admin-app SQL console: the browser talks to IdentityService only; IdentityService checks
+/// the grant belongs to the caller and is active, mints a fresh session token (contract 16, &lt;= 15 min)
+/// for every call and forwards to db-access-gateway (16.1: Bearer token on every <c>/v1/sessions/*</c> call).
+/// </summary>
+public static class DbAccessConsoleEndpoints
+{
+    public const string HttpClientName = "db-access-gateway";
+    private const int MaxSqlLength = 100_000;
+
+    public static void MapDbAccessConsoleEndpoints(this RouteGroupBuilder admin)
+    {
+        var group = admin.MapGroup("/db-access/grants/{grantId:guid}/sessions").RequireOperatorPortal();
+        group.MapPost("", OpenSession);
+        group.MapPost("/{sessionId}/query", Query);
+        group.MapPost("/{sessionId}/commit", (Guid grantId, string sessionId, HttpContext http, IdentityDbContext db,
+                DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+                TimeProvider clock, CancellationToken ct) =>
+            ForwardAsync(grantId, sessionId, "commit", null, http, db, tokens, clients, options, clock, writeOnly: true, ct));
+        group.MapPost("/{sessionId}/rollback", (Guid grantId, string sessionId, HttpContext http, IdentityDbContext db,
+                DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+                TimeProvider clock, CancellationToken ct) =>
+            ForwardAsync(grantId, sessionId, "rollback", null, http, db, tokens, clients, options, clock, writeOnly: true, ct));
+        group.MapPost("/{sessionId}/export", Export);
+        group.MapDelete("/{sessionId}", CloseSession);
+    }
+
+    public sealed record QueryRequest(string? Sql, string? Source, string? Reason);
+
+    public sealed record ExportRequest(string? Sql);
+
+    public static async Task<IResult> OpenSession(
+        Guid grantId, HttpContext http, IdentityDbContext db, DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients,
+        IOptionsMonitor<DbAccessOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        var (grant, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        return await SendAsync(clients, HttpMethod.Post, "/v1/sessions", token!, null, ct);
+    }
+
+    public static async Task<IResult> Query(
+        Guid grantId, string sessionId, QueryRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > MaxSqlLength)
+            errors["sql"] = [$"SQL of 1-{MaxSqlLength} characters is required."];
+        if (request.Source is not (null or "replica" or "leader"))
+            errors["source"] = ["Use replica or leader."];
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (reason is { Length: > 500 })
+            errors["reason"] = ["At most 500 characters."];
+        if (!IsSessionId(sessionId))
+            errors["sessionId"] = ["Invalid session id."];
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var (grant, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        // 16.1: a leader read on a read grant needs a reason (it goes to the audit as source_reason).
+        if (request.Source == "leader" && DbAccessPolicy.IsReadLevel(grant!.Level) && (reason is null || reason.Length < 5))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Reading from the leader needs a reason."] });
+        var body = new Dictionary<string, object?> { ["sql"] = request.Sql };
+        if (request.Source is not null) body["source"] = request.Source;
+        if (reason is not null) body["reason"] = reason;
+        return await SendAsync(clients, HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/query", token!, body, ct);
+    }
+
+    public static async Task<IResult> Export(
+        Guid grantId, string sessionId, ExportRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!options.CurrentValue.ExportEnabled)
+            return DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_export_disabled", "Export is not enabled.");
+        if (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > MaxSqlLength || !IsSessionId(sessionId))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["sql"] = [$"SQL of 1-{MaxSqlLength} characters is required."] });
+        var (grant, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        if (!grant!.Export)
+            return DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_export_not_granted", "This grant does not include export.");
+
+        var client = clients.CreateClient(HttpClientName);
+        using var message = NewRequest(HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/export", token!,
+            new Dictionary<string, object?> { ["sql"] = request.Sql });
+        HttpResponseMessage response;
+        try
+        {
+            response = await client.SendAsync(message, ct);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return GatewayUnavailable();
+        }
+        using (response)
+        {
+            var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                return Results.Content(System.Text.Encoding.UTF8.GetString(bytes), "application/json", null, (int)response.StatusCode);
+            http.Response.Headers.CacheControl = "no-store";
+            foreach (var header in new[] { "x-export-sha256", "x-export-rows", "x-export-truncated" })
+                if (response.Headers.TryGetValues(header, out var values))
+                    http.Response.Headers[header] = values.FirstOrDefault();
+            return Results.File(bytes, "text/csv; charset=utf-8", $"{grant.DbName}-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
+        }
+    }
+
+    public static async Task<IResult> CloseSession(
+        Guid grantId, string sessionId, HttpContext http, IdentityDbContext db, DbAccessSessionTokenIssuer tokens,
+        IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (!IsSessionId(sessionId))
+            return Results.NotFound();
+        var (_, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        return await SendAsync(clients, HttpMethod.Delete, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}", token!, null, ct);
+    }
+
+    public static async Task<IResult> ForwardAsync(
+        Guid grantId, string sessionId, string action, object? body, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, bool writeOnly, CancellationToken ct)
+    {
+        if (!IsSessionId(sessionId))
+            return Results.NotFound();
+        var (grant, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        if (writeOnly && grant!.Level is not (DbAccessPolicy.LevelWrite or DbAccessPolicy.LevelDdl))
+            return DbAccessEndpoints.Problem(StatusCodes.Status409Conflict, "db_access_not_write", "Only write and ddl grants have transactions.");
+        return await SendAsync(clients, HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/{action}", token!, body, ct);
+    }
+
+    /// <summary>The caller must own an active grant and have a second factor in this session.</summary>
+    private static async Task<(DbAccessGrant? Grant, string? Token, IResult? Error)> AuthorizeAsync(
+        Guid grantId, HttpContext http, IdentityDbContext db, DbAccessSessionTokenIssuer tokens,
+        IOptionsMonitor<DbAccessOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (!options.CurrentValue.Enabled)
+            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_disabled", "Database access is disabled."));
+        if (await DbAccessEndpoints.ResolveActorAsync(http, db, ct) is not { } actor)
+            return (null, null, Results.Forbid());
+        var grant = await db.DbAccessGrants.AsNoTracking().FirstOrDefaultAsync(item => item.Id == grantId, ct);
+        // Someone else's grant looks like a missing one.
+        if (grant is null || grant.RequestedBy != actor.Id)
+            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_grant_not_found", "The grant does not exist."));
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (DbAccessPolicy.ContractStatus(grant.Status, grant.ExpiresAt, now) != "active")
+            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_grant_inactive", "The grant is not active."));
+        if (grant.RequiresPasskey && !Application.Assurance.AssuranceClaimResolver.ResolveFactors(http.User).Contains("passkey"))
+            return (null, null, DbAccessEndpoints.PasskeyRequired());
+        var issued = await tokens.IssueAsync(http.User, grant, actor.Email, ct);
+        if (issued is null)
+            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "step_up_required",
+                "The SQL console needs a session signed in with MFA or a passkey."));
+        return (grant, issued.Token, null);
+    }
+
+    private static HttpRequestMessage NewRequest(HttpMethod method, string path, string token, object? body)
+    {
+        var message = new HttpRequestMessage(method, path);
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (body is not null)
+            message.Content = JsonContent.Create(body);
+        return message;
+    }
+
+    private static async Task<IResult> SendAsync(IHttpClientFactory clients, HttpMethod method, string path, string token, object? body, CancellationToken ct)
+    {
+        var client = clients.CreateClient(HttpClientName);
+        using var message = NewRequest(method, path, token, body);
+        try
+        {
+            using var response = await client.SendAsync(message, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+                return Results.NoContent();
+            var text = await response.Content.ReadAsStringAsync(ct);
+            // Gateway bodies are {session_id} / {columns, rows, ...} / {error, message}: pass them through.
+            return Results.Content(string.IsNullOrEmpty(text) ? "{}" : text, "application/json", null, (int)response.StatusCode);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return GatewayUnavailable();
+        }
+    }
+
+    private static IResult GatewayUnavailable() =>
+        DbAccessEndpoints.Problem(StatusCodes.Status502BadGateway, "db_access_gateway_unavailable", "The database access gateway did not answer.");
+
+    private static bool IsSessionId(string value) =>
+        value.Length is > 0 and <= 128 && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
+}

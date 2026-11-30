@@ -27,6 +27,7 @@ public static class IdentityAdminEndpoints
         app.MapAgentRootCertificateEndpoint();
         app.MapOperatorDeviceEndpoints();
         app.MapHostIntegrityApprovalPullEndpoint();
+        app.MapDbAccessGatewayEndpoints();
         var auth = app.MapGroup(IdentityApiRoutes.Auth).RequireCors();
 
         // Admin API endpoints (for frontend admin module)
@@ -41,6 +42,8 @@ public static class IdentityAdminEndpoints
         admin.MapAccessGovernanceEndpoints();
         admin.MapAuthorizationChangeRequestEndpoints();
         admin.MapSupportElevationEndpoints();
+        admin.MapDbAccessEndpoints();
+        admin.MapDbAccessConsoleEndpoints();
         var iamControlPlane = app.MapGroup(IdentityApiRoutes.AdminIam)
             .RequireAuthorization(AuthorizationConstants.Policies.HumanSuperAdmin)
             .RequireOperatorPortal()
