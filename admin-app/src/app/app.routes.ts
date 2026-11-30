@@ -423,6 +423,15 @@ export const routes: Routes = [
       ),
   },
   {
+    // Self-service for any signed-in user: no admin read permission (the API scopes it to the caller).
+    path: "account/devices",
+    canActivate: [authGuard, operatorPortalGuard],
+    loadComponent: () =>
+      import("./features/account/account-devices-page.component").then(
+        (m) => m.AccountDevicesPageComponent,
+      ),
+  },
+  {
     path: "auth/login",
     loadComponent: () =>
       import("./features/auth/login.component").then((m) => m.LoginComponent),

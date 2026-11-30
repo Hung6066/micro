@@ -141,7 +141,8 @@ describe("OperatorDevicesPageComponent", () => {
     expect(text).toContain("ops-laptop");
     expect(text).toContain("old-mac");
     expect(text).toContain("never-reported");
-    expect(text).toContain("Not reporting");
+    // The real i18n service runs in its default vi-VN locale.
+    expect(text).toContain("Không báo cáo");
     expect(text).toContain("disk encryption off, patch too old");
     expect((fixture.nativeElement as HTMLElement).querySelectorAll(".posture-fail").length).toBeGreaterThan(0);
   });

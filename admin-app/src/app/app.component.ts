@@ -7,6 +7,7 @@ import { AuthService } from "./core/services/auth.service";
 import { TenantContextService } from "./core/services/tenant-context.service";
 import { TenantSwitcherComponent } from "./core/components/tenant-switcher.component";
 import { AdminPermissionsApiService } from "./core/services/admin-permissions-api.service";
+import { SignInPromptComponent } from "./core/components/sign-in-prompt.component";
 import {
   HisHopeBrandComponent,
   HisHopeAppShellComponent,
@@ -54,6 +55,7 @@ interface AdminNavSection {
     HisHopeLanguageSwitcherComponent,
     TenantSwitcherComponent,
     HisHopeToastComponent,
+    SignInPromptComponent,
   ],
   templateUrl: "./app.component.html",
   styleUrls: ["./app.component.scss"],
@@ -575,6 +577,12 @@ export class AppComponent {
   onLogout(): void {
     this.userMenuOpen = false;
     this.authService.logout();
+  }
+
+  /** Self-service "Your devices" page (any signed-in user). */
+  openMyDevices(): void {
+    this.userMenuOpen = false;
+    void this.router.navigateByUrl("/account/devices");
   }
 
   onLogin(): void {

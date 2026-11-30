@@ -19,6 +19,8 @@ import { MobileAuthService } from "./core/auth.service";
 import { NativeCapabilityService } from "./core/native-capability.service";
 import { MobileAdminApiService } from "./core/admin-api.service";
 import { MOBILE_NAV_ITEMS } from "./core/mobile-nav.config";
+import { MobileSignInPromptLauncher } from "./core/sign-in-prompt-launcher.service";
+import { SIGN_IN_PROMPT_ROUTE } from "./core/sign-in-prompt.util";
 import { MobilePlatformCapabilitiesService } from "./core/services/mobile-platform-capabilities.service";
 import { catchError, filter, from, of, switchMap, take } from "rxjs";
 
@@ -91,6 +93,15 @@ import { catchError, filter, from, of, switchMap, take } from "rxjs";
                 >
                   <hh-mobile-icon name="notifications" size="small" />{{
                     "mobile.notifications" | hhTranslate
+                  }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  (click)="menuOpen = false; openSignInPrompts()"
+                >
+                  <hh-mobile-icon name="security" size="small" />{{
+                    "account.signInPrompt.menu" | hhTranslate: "Sign-in requests"
                   }}
                 </button>
                 <hh-mobile-pin />
@@ -215,6 +226,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   readonly native = inject(NativeCapabilityService);
   private readonly platformCapabilities = inject(MobilePlatformCapabilitiesService);
   private readonly api = inject(MobileAdminApiService);
+  private readonly signInPrompts = inject(MobileSignInPromptLauncher);
   private readonly permissions = inject(HisHopePermissionService);
   private readonly theme = inject(HisHopeThemeService);
   biometricAvailable = false;
@@ -255,6 +267,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         )
         .subscribe();
     }
+    // Cold start or fresh sign-in: open the approval screen if a sign-in is already waiting.
+    this.auth.isAuthenticated$
+      .pipe(filter((isAuthenticated) => isAuthenticated), take(1))
+      .subscribe(() => void this.signInPrompts.checkAndOpen());
     void this.platformCapabilities
       .bindNativeRefresh(async (event) => {
         await event.complete();
@@ -278,6 +294,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
   openNotifications(): void {
     void this.router.navigateByUrl("/admin/notifications");
+  }
+
+  openSignInPrompts(): void {
+    void this.router.navigateByUrl(SIGN_IN_PROMPT_ROUTE);
   }
 
   toggleTheme(): void {

@@ -72,8 +72,9 @@ describe("AccessReviewMinutesSectionComponent", () => {
     expect(element.textContent).toContain("2026-Q4");
     expect(element.querySelector('[data-testid="minutes-digest"]')?.textContent?.trim()).toBe(digest);
     expect(element.textContent).toContain("root@example.com");
-    expect(element.textContent).toContain("Content changed after signing");
-    expect(element.textContent).toContain("Matches");
+    // The real i18n service runs in its default vi-VN locale.
+    expect(element.textContent).toContain("Nội dung đã thay đổi sau khi ký");
+    expect(element.textContent).toContain("Khớp");
   });
 
   it("maps sign-offs to rows with a text match flag", () => {

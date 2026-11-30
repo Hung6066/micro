@@ -326,6 +326,22 @@ export const routes: Routes = [
 
     },
 
+    {
+
+      // Self-service: answering your own sign-in prompts needs no admin permission.
+
+      path: 'sign-in-prompts',
+
+      loadComponent: () =>
+
+        import('./features/mobile-sign-in-prompt.component').then(
+
+          (m) => m.MobileSignInPromptComponent,
+
+        ),
+
+    },
+
   ] },
 
   { path: 'auth/login', component: MobileLoginComponent },

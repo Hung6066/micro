@@ -5,7 +5,7 @@
     <button class="shell-icon-button" type="button" (click)="paletteOpen = true" [attr.aria-label]="'admin.openCommandPalette' | hhTranslate"><span class="material-icons" aria-hidden="true">search</span></button>
     <button class="shell-icon-button" type="button" (click)="toggleTheme()" [attr.aria-label]="'admin.toggleTheme' | hhTranslate"><span class="material-icons" aria-hidden="true">brightness_6</span></button>
     <button class="shell-icon-button" type="button" (click)="toggleUserMenu()" [attr.aria-expanded]="userMenuOpen" [attr.aria-label]="'admin.userMenu' | hhTranslate"><span class="material-icons" aria-hidden="true">account_circle</span></button>
-    @if (userMenuOpen) { <div class="user-menu" role="menu"><button type="button" role="menuitem" (click)="onLogout()"><span class="material-icons" aria-hidden="true">logout</span><span>{{ "admin.logout" | hhTranslate }}</span></button></div> }
+    @if (userMenuOpen) { <div class="user-menu" role="menu"><button type="button" role="menuitem" (click)="openMyDevices()"><span class="material-icons" aria-hidden="true">devices</span><span>{{ "account.devices.title" | hhTranslate: "Your devices" }}</span></button><button type="button" role="menuitem" (click)="onLogout()"><span class="material-icons" aria-hidden="true">logout</span><span>{{ "admin.logout" | hhTranslate }}</span></button></div> }
   </div>
   <nav hhShellNavigation aria-label="Primary navigation">
     <hh-brand [caption]="'admin.identityAdministration' | hhTranslate" />
@@ -13,4 +13,5 @@
   </nav>
   <main hhShellContent><router-outlet /></main>
 </hh-app-shell>
+@if (isAuthenticated$ | async) { <app-sign-in-prompt /> }
 <hh-offline-banner /><hh-command-palette [open]="paletteOpen" [commands]="commands" (closed)="paletteOpen = false" (selected)="onCommand($event.id)" /><hh-toast-outlet />

@@ -11,6 +11,7 @@ import { NativeBiometric } from "capacitor-native-biometric";
 import { firstValueFrom } from "rxjs";
 import { MobilePlatformService } from "./mobile-platform.service";
 import { MobileAdminApiService } from "./admin-api.service";
+import { MobileSignInPromptLauncher } from "./sign-in-prompt-launcher.service";
 import { environment } from "../../environments/environment";
 import {
   createHisHopeNativeMfaBridge,
@@ -41,6 +42,7 @@ export class NativeCapabilityService {
   private pushListenersInitialized = false;
   private readonly platform = inject(MobilePlatformService);
   private readonly api = inject(MobileAdminApiService);
+  private readonly signInPrompts = inject(MobileSignInPromptLauncher);
   private readonly pushCapability: HisHopePushCapability = {
     register: () => this.registerNativePush(),
     unregister: () => PushNotifications.unregister(),
@@ -56,6 +58,10 @@ export class NativeCapabilityService {
     await this.initializePushNotifications();
     await App.addListener("appUrlOpen", (event) => {
       void this.navigateDeepLink(event.url);
+    });
+    // Back from the background: a sign-in may be waiting for approval on this device.
+    await App.addListener("resume", () => {
+      void this.signInPrompts.checkAndOpen();
     });
     const launch = await App.getLaunchUrl();
     if (launch?.url) await this.navigateDeepLink(launch.url);
@@ -82,6 +88,8 @@ export class NativeCapabilityService {
       }
     }
     await PushNotifications.addListener("pushNotificationReceived", notification => {
+      // A sign-in waiting for approval opens its screen straight away instead of a banner.
+      if (this.signInPrompts.handlePushReceived(notification)) return;
       void LocalNotifications.schedule({
         notifications: [{
           id: Math.floor(Date.now() % 2147483647),
@@ -92,8 +100,9 @@ export class NativeCapabilityService {
         }],
       });
     });
-    await PushNotifications.addListener("pushNotificationActionPerformed", () => {
-      void this.router.navigateByUrl("/notifications");
+    await PushNotifications.addListener("pushNotificationActionPerformed", action => {
+      if (this.signInPrompts.handlePushTapped(action.notification)) return;
+      void this.router.navigateByUrl("/admin/notifications");
     });
   }
 
