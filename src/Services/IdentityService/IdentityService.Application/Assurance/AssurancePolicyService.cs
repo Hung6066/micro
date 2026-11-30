@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using His.Hope.IdentityService.Application.Risk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -12,7 +13,38 @@ public sealed class AssurancePolicyService
 
     public AssurancePolicyDocument Policy => _policy;
 
-    public AssuranceEvaluationResult EvaluateJourney(ClaimsPrincipal principal, string journeyId, bool isBreakGlass = false)
+    public AssuranceJourneyPolicy? FindJourney(string journeyId) =>
+        _policy.Journeys.FirstOrDefault(item => string.Equals(item.Id, journeyId, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The risk decision alone (Zero Trust 3.5 R1), for a host that skips the assurance checks
+    /// (the Testing environment). Allowed unless the risk policy is enforced for this session.
+    /// </summary>
+    public AssuranceEvaluationResult EvaluateJourneyRisk(
+        string journeyId,
+        string? riskBand,
+        RiskPolicyMode riskMode,
+        bool riskStepUpCompleted = false,
+        bool passkeyOverride = false)
+    {
+        var journey = FindJourney(journeyId);
+        if (journey is null)
+            return new AssuranceEvaluationResult(true, journeyId, null, null);
+        var risk = AssurancePolicyEvaluator.EvaluateRisk(journey, riskBand, riskMode, riskStepUpCompleted, passkeyOverride);
+        return risk is { Enforced: true }
+            ? new AssuranceEvaluationResult(false, journey.Id, journey.MinimumAssurance,
+                risk.Action == RiskPolicyActions.Deny ? AssuranceRiskOutcome.DenyReason : AssuranceRiskOutcome.StepUpReason, risk)
+            : new AssuranceEvaluationResult(true, journey.Id, journey.MinimumAssurance, null, risk);
+    }
+
+    public AssuranceEvaluationResult EvaluateJourney(
+        ClaimsPrincipal principal,
+        string journeyId,
+        bool isBreakGlass = false,
+        string? riskBand = null,
+        RiskPolicyMode riskMode = RiskPolicyMode.Report,
+        bool riskStepUpCompleted = false,
+        bool passkeyOverride = false)
     {
         var journey = _policy.Journeys.FirstOrDefault(item =>
             string.Equals(item.Id, journeyId, StringComparison.OrdinalIgnoreCase));
@@ -28,7 +60,11 @@ public sealed class AssurancePolicyService
             devicePostureFresh: AssuranceClaimResolver.HasFreshDevicePosture(principal),
             isBreakGlass: isBreakGlass,
             authenticationFresh: authenticationFresh,
-            currentFactor: AssuranceClaimResolver.ResolveStrongestFactor(principal));
+            currentFactor: AssuranceClaimResolver.ResolveStrongestFactor(principal),
+            riskBand: riskBand,
+            riskMode: riskMode,
+            riskStepUpCompleted: riskStepUpCompleted,
+            passkeyOverride: passkeyOverride);
     }
 
     public AssuranceEvaluationResult EvaluateRecovery(string recoveryMethod, string journeyId = "clinical-read") =>

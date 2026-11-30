@@ -166,7 +166,7 @@ public sealed class OidcLoginCompletionService(
             return new(true, $"/Account/Mfa?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
         }
 
-        await SignInAsync(context, user, authenticationMethods, cancellationToken);
+        var authTime = await SignInAsync(context, user, authenticationMethods, cancellationToken);
         if (RiskRecorder(context) is { } recorder)
         {
             // The entity still holds the pre-reset failure count of this password sign-in.
@@ -174,7 +174,8 @@ public sealed class OidcLoginCompletionService(
                 RiskEventTypes.LoginSuccess,
                 authenticationMethods,
                 FailedPasswordAttempts: user.FailedLoginAttempts,
-                UnfamiliarDevice: IsUnfamiliarDevice(context, user, await HasRecognizedBrowserSessionAsync(context, user))));
+                UnfamiliarDevice: IsUnfamiliarDevice(context, user, await HasRecognizedBrowserSessionAsync(context, user)),
+                AuthTime: authTime));
         }
         return new(false, safeReturnUrl);
     }
@@ -419,9 +420,11 @@ public sealed class OidcLoginCompletionService(
         }
     }
 
-    private async Task SignInAsync(
+    /// <returns>The auth_time claim of the new session (the key of its risk record).</returns>
+    private async Task<long> SignInAsync(
         HttpContext context, User user, IReadOnlyCollection<string> authenticationMethods, CancellationToken cancellationToken)
     {
+        var authTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
             userManager,
             identityService,
@@ -434,7 +437,7 @@ public sealed class OidcLoginCompletionService(
             .Select(value => new Claim(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthenticationMethod, value))
             .Append(new Claim(
                 "auth_time",
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                authTime.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ClaimValueTypes.Integer64))
             .Append(new Claim(
                 AuthorizationConstants.Claims.PrincipalType,
@@ -445,6 +448,7 @@ public sealed class OidcLoginCompletionService(
             .ToArray();
 
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, additionalClaims: claims);
+        return authTime;
     }
 
     /// <summary>
@@ -476,7 +480,7 @@ public sealed class OidcLoginCompletionService(
             .Append(authenticationMethod)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        await SignInAsync(context, user, methods, context.RequestAborted);
+        var authTime = await SignInAsync(context, user, methods, context.RequestAborted);
         var riskRecorder = RiskRecorder(context);
         if (riskRecorder is not null)
             await riskRecorder.RecordAsync(SignInRiskOrigin.From(context), user, new(
@@ -484,7 +488,8 @@ public sealed class OidcLoginCompletionService(
                 methods,
                 FailedPasswordAttempts: await riskRecorder.TakePendingPrimaryAsync(pending.PendingId),
                 FailedMfaAttempts: failedMfaAttempts,
-                UnfamiliarDevice: pending.IsUnfamiliarDevice));
+                UnfamiliarDevice: pending.IsUnfamiliarDevice,
+                AuthTime: authTime));
         return pending.ReturnUrl;
     }
 

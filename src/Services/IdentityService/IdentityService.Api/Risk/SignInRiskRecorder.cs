@@ -21,7 +21,9 @@ public sealed record SignInRiskAttempt(
     int? FailedPasswordAttempts = null,
     int? FailedMfaAttempts = null,
     bool UnfamiliarDevice = false,
-    string? Outcome = null);
+    string? Outcome = null,
+    // The auth_time claim of the session a successful sign-in created; keys its session risk record.
+    long? AuthTime = null);
 
 /// <summary>What the recorder needs from the request, captured so it can also run after the response.</summary>
 public sealed record SignInRiskOrigin(System.Net.IPAddress? RemoteIpAddress, string? UserAgent)
@@ -62,7 +64,9 @@ public sealed class SignInRiskRecorder(
     IServiceScopeFactory scopes,
     IOptions<RiskScoringOptions> options,
     TimeProvider clock,
-    ILogger<SignInRiskRecorder> logger) : ISignInRiskRecorder
+    ILogger<SignInRiskRecorder> logger,
+    ISessionRiskStore? sessionRisk = null,
+    IConfiguration? configuration = null) : ISignInRiskRecorder
 {
     public const string AdminRole = "Admin";
     private readonly Lazy<TimeZoneInfo> zone = new(() => OddHoursRule.ResolveZone(options.Value.TimeZone));
@@ -106,6 +110,10 @@ public sealed class SignInRiskRecorder(
                 PasskeyUsed = success && attempt.Methods.Contains("passkey", StringComparer.OrdinalIgnoreCase),
             };
             var assessment = scorer.Score(signals);
+            // Zero Trust 3.5 R1: keep the result for the session this sign-in created, so the
+            // assurance policy can read the band. Still after the sign-in and still fail-open.
+            if (success && attempt.AuthTime is { } authTime)
+                await SaveSessionRiskAsync(user.Id, authTime, SessionRisk.From(assessment, now), cancellationToken);
             var methods = attempt.Methods.Where(value => !string.IsNullOrWhiteSpace(value))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
             var userAgent = origin.UserAgent;
@@ -140,6 +148,25 @@ public sealed class SignInRiskRecorder(
         {
             logger.LogWarning(exception, "Sign-in risk scoring failed for {EventType} of {UserId}; sign-in continues unchanged.",
                 attempt.EventType, user.Id);
+            // Mark the session as not scored, so the risk policy reports that it could not be
+            // evaluated (and allows) instead of silently seeing no score. Never replaces a score.
+            if (attempt.EventType == RiskEventTypes.LoginSuccess && attempt.AuthTime is { } failedAuthTime)
+                await SaveSessionRiskAsync(user.Id, failedAuthTime, SessionRisk.ScoringFailed(clock.GetUtcNow()), CancellationToken.None, onlyIfMissing: true);
+        }
+    }
+
+    private async Task SaveSessionRiskAsync(Guid userId, long authTime, SessionRisk risk, CancellationToken cancellationToken, bool onlyIfMissing = false)
+    {
+        if (sessionRisk is null) return;
+        try
+        {
+            if (onlyIfMissing && await sessionRisk.GetAsync(userId, authTime, cancellationToken) is not null) return;
+            await sessionRisk.SaveAsync(userId, authTime, risk,
+                TimeSpan.FromHours(RiskPolicyOptions.From(configuration).SessionScoreHours), cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not keep the session risk of {UserId}; the risk policy will not apply to this session.", userId);
         }
     }
 

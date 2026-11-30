@@ -116,7 +116,8 @@ public sealed record RiskEventDetails(
     RiskEventRisk Risk,
     string? IpPrefix,
     IReadOnlyList<string>? Methods,
-    string? Outcome = null)
+    string? Outcome = null,
+    RiskEventPolicy? Policy = null)
 {
     private static readonly JsonSerializerOptions Json = new()
     {

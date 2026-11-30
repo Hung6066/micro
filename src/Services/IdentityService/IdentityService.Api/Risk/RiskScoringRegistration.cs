@@ -17,6 +17,9 @@ public static class RiskScoringRegistration
         services.AddSingleton<IRiskScorer, RiskScorer>();
         services.AddSingleton<ISignInRiskSignalStore, RedisSignInRiskSignalStore>();
         services.AddSingleton<ISignInRiskRecorder, SignInRiskRecorder>();
+        // Zero Trust 3.5 R1: session risk for the assurance policy (Security:RiskPolicy, default Report).
+        services.AddSingleton<ISessionRiskStore, RedisSessionRiskStore>();
+        services.AddSingleton<RiskPolicyGate>();
         return services;
     }
 }

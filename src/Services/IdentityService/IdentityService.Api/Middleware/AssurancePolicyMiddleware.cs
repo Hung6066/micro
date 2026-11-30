@@ -1,4 +1,6 @@
+using His.Hope.IdentityService.Api.Risk;
 using His.Hope.IdentityService.Application.Assurance;
+using His.Hope.IdentityService.Application.Risk;
 using His.Hope.AspNetCore.ProblemDetails;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
@@ -17,11 +19,8 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
         // Integration tests exercise endpoint contracts with a password-only
         // session. Production and staging always enforce the configured
         // assurance policy; the Testing host has dedicated evaluator tests.
-        if (environment.IsEnvironment("Testing"))
-        {
-            await next(context);
-            return;
-        }
+        // The Testing host still runs the risk part (Zero Trust 3.5 R1) below.
+        var assuranceBypassed = environment.IsEnvironment("Testing");
 
         if (context.User.Identity?.IsAuthenticated != true ||
             !MutatingMethods.Contains(context.Request.Method))
@@ -39,20 +38,50 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
         }
 
         var isBreakGlass = path.Contains("break-glass", StringComparison.OrdinalIgnoreCase);
-        var evaluation = assurancePolicy.EvaluateJourney(context.User, journey, isBreakGlass);
+        // Zero Trust 3.5 R1: the risk band of the session's sign-in (fail-open lookup, only for
+        // journeys that declare maxRiskBand). Report mode records the outcome and refuses nothing.
+        var riskGate = context.RequestServices?.GetService<RiskPolicyGate>();
+        var risk = riskGate is null
+            ? RiskGateContext.None
+            : await riskGate.ResolveAsync(context, assurancePolicy.FindJourney(journey));
+        var evaluation = assuranceBypassed
+            ? assurancePolicy.EvaluateJourneyRisk(journey, risk.Band, risk.Mode, risk.StepUpCompleted, risk.PasskeyOverride)
+            : assurancePolicy.EvaluateJourney(context.User, journey, isBreakGlass,
+                risk.Band, risk.Mode, risk.StepUpCompleted, risk.PasskeyOverride);
+        if (riskGate is not null)
+            await riskGate.RecordAsync(context, evaluation, risk);
         if (!evaluation.Allowed)
         {
+            // A risk refusal reuses the step-up contract of StepUpAuthenticationGuard
+            // (errorCode step_up_required); the score and band are never sent to the caller.
+            var riskAction = evaluation.Risk is { Enforced: true } enforced ? enforced.Action : null;
+            var errorCode = riskAction switch
+            {
+                RiskPolicyActions.StepUp => "step_up_required",
+                RiskPolicyActions.Deny => "risk_policy_denied",
+                _ => "assurance_policy_denied"
+            };
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             var problem = new ProblemDetails
             {
-                Type = "https://his-hope.com/errors/assurance_policy_denied",
-                Title = "Additional authentication required",
+                Type = $"https://his-hope.com/errors/{errorCode}",
+                Title = riskAction switch
+                {
+                    RiskPolicyActions.StepUp => "Step-up authentication required",
+                    RiskPolicyActions.Deny => "Access denied",
+                    _ => "Additional authentication required"
+                },
                 Status = StatusCodes.Status403Forbidden,
-                Detail = evaluation.Reason,
+                Detail = riskAction switch
+                {
+                    RiskPolicyActions.StepUp => "A fresh MFA authentication is required for this action.",
+                    RiskPolicyActions.Deny => "This action is not available for the current session. Sign in again with a passkey or contact a security administrator.",
+                    _ => evaluation.Reason
+                },
                 Instance = context.Request.Path,
                 Extensions =
                 {
-                    ["errorCode"] = "assurance_policy_denied",
+                    ["errorCode"] = errorCode,
                     ["journey"] = evaluation.JourneyId,
                     ["requiredAssurance"] = evaluation.RequiredAssurance,
                     ["reason"] = evaluation.Reason,
@@ -93,6 +122,20 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
 
 public static class AssurancePolicyMiddlewareExtensions
 {
-    public static IApplicationBuilder UseAssurancePolicyEnforcement(this IApplicationBuilder app) =>
-        app.UseMiddleware<AssurancePolicyMiddleware>();
+    public static IApplicationBuilder UseAssurancePolicyEnforcement(this IApplicationBuilder app)
+    {
+        // Fail closed at startup outside development and tests: a policy file that does not
+        // load (including an invalid maxRiskBand / highRiskAction) or an unknown
+        // Security:RiskPolicy:Mode stops the host instead of surfacing on the first request.
+        var environment = app.ApplicationServices.GetRequiredService<IHostEnvironment>();
+        if (!environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+        {
+            _ = app.ApplicationServices.GetRequiredService<AssurancePolicyService>();
+            var mode = app.ApplicationServices.GetRequiredService<IConfiguration>()[RiskPolicyOptions.ModeKey];
+            if (!RiskPolicyOptions.IsValidMode(mode))
+                throw new InvalidOperationException(
+                    $"{RiskPolicyOptions.ModeKey} must be Off, Report or Enforce (found '{mode}').");
+        }
+        return app.UseMiddleware<AssurancePolicyMiddleware>();
+    }
 }

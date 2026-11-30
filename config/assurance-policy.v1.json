@@ -12,7 +12,9 @@
       "id": "admin-write",
       "minimumAssurance": "aal2",
       "allowedFactors": ["passkey", "mfa"],
-      "stepUpRequired": true
+      "stepUpRequired": true,
+      "maxRiskBand": "low",
+      "highRiskAction": "deny"
     },
     {
       "id": "clinical-read",
@@ -34,7 +36,9 @@
       "allowedFactors": ["mfa", "passkey"],
       "stepUpRequired": true,
       "allowBreakGlass": true,
-      "maxDurationMinutes": 60
+      "maxDurationMinutes": 60,
+      "maxRiskBand": "low",
+      "highRiskAction": "deny"
     }
   ],
   "recovery": {

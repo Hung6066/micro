@@ -58,7 +58,7 @@ public static class RiskEndpoints
         var userFilter = user?.Trim();
         if (userFilter is { Length: > 256 }) return Invalid("invalid_user");
 
-        var types = RiskEventTypes.Scored.Concat(RiskEventTypes.WouldAct).ToArray();
+        var types = RiskEventTypes.Scored.Concat(RiskEventTypes.WouldAct).Concat(RiskPolicyEventTypes.Acted).ToArray();
         var sinceUtc = since.UtcDateTime;
         var untilUtc = until.UtcDateTime;
         var query = db.SecurityEvents.AsNoTracking()
@@ -98,7 +98,7 @@ public static class RiskEndpoints
         return Results.Ok(new { items, totalCount = total, page = pageNumber, pageSize = size });
     }
 
-    private static async Task<IResult> Summary(IdentityDbContext db, TimeProvider clock, IAuditService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> Summary(IdentityDbContext db, TimeProvider clock, IAuditService audit, IConfiguration configuration, HttpContext http, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var windows = new[] { ("24h", now.AddHours(-24)), ("7d", now.AddDays(-7)) };
@@ -130,7 +130,8 @@ public static class RiskEndpoints
         }
 
         await AdminAudit.LogAsync(audit, http, "VIEW", "RiskSummary", "24h,7d", ct);
-        return Results.Ok(new { generatedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc), windows = result, reportOnly = true });
+        return Results.Ok(new { generatedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc), windows = result,
+            reportOnly = RiskPolicyOptions.ResolveMode(configuration) != RiskPolicyMode.Enforce });
     }
 
     private static string Fit(string value) => value.Length <= 100 ? value : value[..100];
