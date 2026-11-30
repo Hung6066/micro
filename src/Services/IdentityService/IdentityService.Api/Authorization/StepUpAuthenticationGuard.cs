@@ -13,9 +13,19 @@ public static class StepUpAuthenticationGuard
 {
     public const int DefaultMaxAgeMinutes = 15;
 
+    /// <summary>
+    /// The amr values that count as a second factor for step-up: otp/totp/mfa and
+    /// passkey/webauthn (through <see cref="AssuranceClaimResolver"/>), hwk (hardware-bound key,
+    /// RFC 8176) and device_approval (number matching on a trusted device; that sign-in also
+    /// carries amr=mfa, and it is never offered to privileged accounts under the enforced
+    /// passkey policy). A recovery code alone does not count, nor does a password.
+    /// </summary>
     public static bool HasMfa(ClaimsPrincipal principal) =>
         AssuranceClaimResolver.ResolveFactors(principal)
-            .Any(factor => factor is "mfa" or "passkey");
+            .Any(factor => factor is "mfa" or "passkey") ||
+        principal.FindAll(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthenticationMethod)
+            .Any(claim => string.Equals(claim.Value, "hwk", StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(claim.Value, "device_approval", StringComparison.OrdinalIgnoreCase));
 
     public static bool HasFreshMfa(
         ClaimsPrincipal principal,

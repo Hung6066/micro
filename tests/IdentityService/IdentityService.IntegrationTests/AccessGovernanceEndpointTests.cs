@@ -37,7 +37,8 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminAccessRequests, new { })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminAccessReviews, new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest,
+        // Tier 3: a break-glass request needs fresh MFA before its body is even validated.
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new { })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminPolicySimulate, new { })).StatusCode);
@@ -250,8 +251,15 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
                 objectType = ""
             })).StatusCode);
 
-        Assert.Equal(HttpStatusCode.BadRequest,
+        // Tier 3: without fresh MFA the request is refused before validation; with it, validated.
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new { })).StatusCode);
+        using (var stepUp = fixture.CreateSessionClient())
+        {
+            stepUp.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await stepUp.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new { })).StatusCode);
+        }
 
         Assert.Equal(HttpStatusCode.BadRequest,
             (await session.PostWithCookiesAsync(IdentityApiRoutes.AdminPolicySimulate, new { })).StatusCode);
@@ -399,6 +407,7 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
         Assert.Equal(HttpStatusCode.Conflict,
             (await session.PostWithCookiesAsync($"{IdentityApiRoutes.AdminAccessRequests}/{accessRequestId:D}/reject", new { })).StatusCode);
 
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
         var breakGlass = await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new
         {
             subjectUserId,
@@ -653,6 +662,23 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
         var subjectUserId = (await users.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("items").EnumerateArray().First().GetProperty("id").GetGuid();
 
+        // Tier 3: a password-only session can neither request nor approve break-glass.
+        var passwordOnlyRequest = await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new
+        {
+            subjectUserId,
+            permissionCode = "admin.users.read",
+            facilityId = "facility-a",
+            reason = "MFA approval gate coverage request",
+            durationMinutes = 10
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, passwordOnlyRequest.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(passwordOnlyRequest));
+        var seeded = await SeedPendingBreakGlassAsync(subjectUserId, requestedBy: Guid.NewGuid().ToString());
+        var passwordOnlyApproval = await session.PostWithCookiesAsync($"{IdentityApiRoutes.AdminBreakGlassRequests}/{seeded:D}/approve", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, passwordOnlyApproval.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(passwordOnlyApproval));
+
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
         var invalidPermission = await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new
         {
             subjectUserId,
@@ -673,8 +699,6 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
         });
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         var id = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await session.PostWithCookiesAsync($"{IdentityApiRoutes.AdminBreakGlassRequests}/{id:D}/approve", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
             (await session.PostWithCookiesAsync($"{IdentityApiRoutes.AdminBreakGlassRequests}/{id:D}/revoke", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
@@ -726,6 +750,8 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
     [Theory]
     [InlineData("otp")]
     [InlineData("passkey")]
+    [InlineData("hwk")]
+    [InlineData("device_approval")]
     public async Task Break_glass_approval_accepts_oidc_second_factor_amr(string secondFactor)
     {
         using var session = await LoginAsync();
@@ -750,6 +776,7 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
     public async Task Break_glass_duration_is_still_capped_at_thirty_minutes()
     {
         using var session = await LoginAsync();
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
         var subjectUserId = await CreateSubjectUserAsync();
 
         var create = await session.PostWithCookiesAsync(IdentityApiRoutes.AdminBreakGlassRequests, new
@@ -768,6 +795,48 @@ public sealed class AccessGovernanceEndpointTests(IdentityServiceTestFixture fix
         var stored = await db.BreakGlassRequests.AsNoTracking().SingleAsync(item => item.Id == id);
         Assert.Equal(TimeSpan.FromMinutes(30), stored.ExpiresAt - stored.RequestedAt);
     }
+
+    /// <summary>
+    /// Tier 3: console write JIT (openship.console.write) is a break-glass grant; its request and
+    /// its approval each need MFA within 15 minutes, on the admin and the IAM workbench routes.
+    /// </summary>
+    [Theory]
+    [InlineData(IdentityApiRoutes.AdminBreakGlassRequests)]
+    [InlineData(IdentityApiRoutes.AdminIam + "/break-glass/requests")]
+    public async Task Console_write_request_and_approval_each_need_mfa_within_fifteen_minutes(string route)
+    {
+        using var session = await LoginAsync();
+        var subjectUserId = await CreateSubjectUserAsync();
+        var pending = await SeedPendingBreakGlassAsync(subjectUserId, requestedBy: Guid.NewGuid().ToString());
+        var request = new
+        {
+            subjectUserId,
+            permissionCode = "openship.console.write",
+            facilityId = "facility-a",
+            reason = "Restart the stuck RabbitMQ consumer",
+            durationMinutes = 15
+        };
+
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"], DateTimeOffset.UtcNow.AddMinutes(-20).ToUnixTimeSeconds()));
+        var staleRequest = await session.PostWithCookiesAsync(route, request);
+        Assert.Equal(HttpStatusCode.Forbidden, staleRequest.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(staleRequest));
+        var staleApproval = await session.PostWithCookiesAsync($"{route}/{pending:D}/approve", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, staleApproval.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(staleApproval));
+        await using (var scope = fixture.Services.CreateAsyncScope())
+            Assert.Equal("pending", (await scope.ServiceProvider.GetRequiredService<IdentityDbContext>()
+                .BreakGlassRequests.AsNoTracking().SingleAsync(item => item.Id == pending)).Status);
+
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
+        Assert.Equal(HttpStatusCode.Created, (await session.PostWithCookiesAsync(route, request)).StatusCode);
+        var approval = await session.PostWithCookiesAsync($"{route}/{pending:D}/approve", new { });
+        Assert.Equal(HttpStatusCode.OK, approval.StatusCode);
+        Assert.Equal("approved", (await approval.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+    }
+
+    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("errorCode", out var code) ? code.GetString() : null;
 
     private async Task<Guid> CreateSubjectUserAsync()
     {

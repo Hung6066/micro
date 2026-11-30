@@ -24,6 +24,56 @@ namespace His.Hope.IdentityService.Api.Endpoints;
 
 public static class IdentityOidcAuthorizeEndpoints
 {
+    /// <summary>Configuration list of <see cref="ClientMaxAuthAgePolicy"/> entries.</summary>
+    public const string ClientMaxAuthAgeSection = "Security:ClientMaxAuthAge";
+
+    private const int DefaultClientMaxAuthAgeMinutes = 60;
+
+    /// <summary>
+    /// Tier 2 sign-in policy of a privileged OIDC client (Warpgate, Vault): the interactive
+    /// sign-in behind the IdentityService cookie must be at most <paramref name="MaxAuthAgeMinutes"/>
+    /// old and, with <paramref name="RequireMfa"/>, must have completed a second factor.
+    /// Enforced at /connect/authorize whether or not the client sends max_age.
+    /// </summary>
+    public sealed record ClientMaxAuthAgePolicy(string ClientId, int MaxAuthAgeMinutes, bool RequireMfa);
+
+    /// <summary>
+    /// Reads <c>Security:ClientMaxAuthAge</c>: a list of <c>{ ClientId, MaxAuthAgeMinutes, RequireMfa }</c>.
+    /// A missing or invalid age falls back to 60 minutes and RequireMfa defaults to true, so a
+    /// half-written entry is never weaker than the intended policy.
+    /// </summary>
+    public static ClientMaxAuthAgePolicy? ResolveClientMaxAuthAgePolicy(IConfiguration? configuration, string? clientId)
+    {
+        if (configuration is null || string.IsNullOrWhiteSpace(clientId))
+            return null;
+
+        foreach (var entry in configuration.GetSection(ClientMaxAuthAgeSection).GetChildren())
+        {
+            if (!string.Equals(entry["ClientId"], clientId, StringComparison.Ordinal))
+                continue;
+            var minutes = int.TryParse(entry["MaxAuthAgeMinutes"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value is >= 1 and <= 1440
+                ? value
+                : DefaultClientMaxAuthAgeMinutes;
+            var requireMfa = !bool.TryParse(entry["RequireMfa"], out var mfa) || mfa;
+            return new ClientMaxAuthAgePolicy(clientId, minutes, requireMfa);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// True when the cookie principal does not satisfy the client's Tier 2 policy: its
+    /// <c>auth_time</c> is missing or older than the allowed age, or MFA is required and its
+    /// <c>amr</c> has no second factor.
+    /// </summary>
+    public static bool RequiresClientReauthentication(
+        ClaimsPrincipal principal,
+        ClientMaxAuthAgePolicy? policy,
+        DateTimeOffset? now = null) =>
+        policy is not null &&
+        (policy.RequireMfa && !HasCompletedMfa(principal) ||
+         !IsAuthenticatedWithin(principal, TimeSpan.FromMinutes(policy.MaxAuthAgeMinutes), now));
+
     public static bool HasFreshAuthentication(
         ClaimsPrincipal principal,
         long maxAgeSeconds,
@@ -32,6 +82,11 @@ public static class IdentityOidcAuthorizeEndpoints
         if (maxAgeSeconds is < 1 or > 300)
             return false;
 
+        return IsAuthenticatedWithin(principal, TimeSpan.FromSeconds(maxAgeSeconds), now);
+    }
+
+    private static bool IsAuthenticatedWithin(ClaimsPrincipal principal, TimeSpan window, DateTimeOffset? now)
+    {
         var value = principal.FindFirst("auth_time")?.Value;
         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unixSeconds))
             return false;
@@ -46,7 +101,7 @@ public static class IdentityOidcAuthorizeEndpoints
             return false;
         }
         var age = (now ?? DateTimeOffset.UtcNow) - authenticatedAt;
-        return age >= TimeSpan.FromSeconds(-30) && age <= TimeSpan.FromSeconds(maxAgeSeconds);
+        return age >= TimeSpan.FromSeconds(-30) && age <= window;
     }
 
     public static bool RequiresFreshAuthentication(
@@ -116,7 +171,9 @@ public static class IdentityOidcAuthorizeEndpoints
             IdentityDbContext db,
             OidcLoginCompletionService completion,
             IOpenShipConsoleAccessResolver consoleAccess,
-            IOptions<OpenShipConsoleOptions> consoleOptions) =>
+            IOptions<OpenShipConsoleOptions> consoleOptions,
+            IConfiguration configuration,
+            ILoggerFactory loggerFactory) =>
         {
             // Access the OpenIddict server transaction to get the validated request
             var feature = context.Features.Get<OpenIddictServerAspNetCoreFeature>();
@@ -141,6 +198,32 @@ public static class IdentityOidcAuthorizeEndpoints
             var mfaEnabled = user.TwoFactorEnabled || await db.UserMfas
                 .AsNoTracking()
                 .AnyAsync(item => item.UserId == user.Id && item.IsEnabled, context.RequestAborted);
+
+            // Tier 2: a privileged client (Security:ClientMaxAuthAge, e.g. Warpgate and Vault)
+            // re-authenticates when the sign-in behind the cookie is older than its limit or has no
+            // second factor, even without max_age. Like prompt=login, but the cookie is signed out
+            // so /Account/Login asks for the password and then MFA. The return URL is the full
+            // authorize request (PKCE, state and nonce survive) and the fresh sign-in satisfies
+            // the policy, so this cannot loop. A stricter max_age from the client still applies below.
+            var clientPolicy = ResolveClientMaxAuthAgePolicy(configuration, request.ClientId);
+            if (RequiresClientReauthentication(context.User, clientPolicy))
+            {
+                var logger = loggerFactory.CreateLogger(typeof(IdentityOidcAuthorizeEndpoints));
+                if (clientPolicy!.RequireMfa && !mfaEnabled)
+                {
+                    // Signing in again could never produce MFA; refuse instead of looping.
+                    logger.LogWarning("Client {ClientId} requires MFA but {UserId} has no MFA enrolled; authorization refused.",
+                        request.ClientId, user.Id);
+                    return Results.Forbid(authenticationSchemes: [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
+                }
+
+                logger.LogInformation("Client {ClientId} requires a sign-in within {Minutes} minutes{Mfa}; {UserId} is asked to sign in again.",
+                    request.ClientId, clientPolicy.MaxAuthAgeMinutes, clientPolicy.RequireMfa ? " with MFA" : string.Empty, user.Id);
+                await signInManager.SignOutAsync();
+                return Results.Redirect(
+                    $"/Account/Login?returnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");
+            }
+
             var requiresFreshAuthentication = RequiresFreshAuthentication(
                 context.User,
                 request.MaxAge,

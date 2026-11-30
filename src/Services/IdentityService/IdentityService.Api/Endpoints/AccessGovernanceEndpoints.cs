@@ -736,6 +736,10 @@ public static class AccessGovernanceEndpoints
             IAuditService audit,
             CancellationToken ct) =>
         {
+            // Tier 3: every break-glass request (console write JIT included) needs MFA within
+            // 15 minutes; the ZT 3.5 risk gate (AssurancePolicyMiddleware) has already run.
+            if (StepUpAuthenticationGuard.RequireFreshMfa(http) is { } stepUp)
+                return stepUp;
             if (request.SubjectUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.FacilityId) ||
                 string.IsNullOrWhiteSpace(request.PermissionCode) || request.Reason.Trim().Length < 10)
                 return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -820,12 +824,11 @@ public static class AccessGovernanceEndpoints
             ITokenBlacklistService tokenBlacklist,
             CancellationToken ct) =>
         {
-            // SECURITY: OIDC-issued tokens carry the completed second factor as
-            // amr=otp/passkey (see IdentityOidcAuthorizeEndpoints), while legacy
-            // JWTs carry amr=mfa. Accept any MFA-grade method; password-only
-            // sessions are still rejected.
-            if (!HasBreakGlassApprovalMfa(http.User))
-                return Results.Forbid();
+            // SECURITY (Tier 3): the approval needs MFA within 15 minutes (otp, passkey, hwk,
+            // device_approval; a passkey for privileged accounts under ZT 2.2 Enforce).
+            // Password-only, recovery-code-only and stale sessions get step_up_required.
+            if (StepUpAuthenticationGuard.RequireFreshMfa(http) is { } stepUp)
+                return stepUp;
             var item = Guard.Against.NotFound(
                 await db.BreakGlassRequests.FirstOrDefaultAsync(request => request.Id == id, ct), "BreakGlassRequest", id);
             var filter = IamTenantHttpContext.RequireFilter(http);
@@ -915,13 +918,6 @@ public static class AccessGovernanceEndpoints
 
     /// <summary>Problem errorCode returned when a requester or subject tries to approve their own break-glass request.</summary>
     public const string BreakGlassSelfApprovalErrorCode = "break_glass_self_approval";
-
-    private static readonly HashSet<string> BreakGlassApprovalMfaMethods =
-        new(["mfa", "otp", "passkey", "hwk"], StringComparer.OrdinalIgnoreCase);
-
-    internal static bool HasBreakGlassApprovalMfa(ClaimsPrincipal principal) =>
-        principal.FindAll(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthenticationMethod)
-            .Any(claim => BreakGlassApprovalMfaMethods.Contains(claim.Value));
 
     private static string BreakGlassSnapshot(BreakGlassRequest item) => JsonSerializer.Serialize(new
     {

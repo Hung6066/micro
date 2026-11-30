@@ -453,7 +453,8 @@ public class IdentityServiceTestFixture : IAsyncLifetime
         var token = tokenGenerator.GenerateAccessToken(user, roles, permissions, authenticationMethods ?? ["pwd", "mfa"], additionalClaims).token;
         var principal = tokenGenerator.GetPrincipalFromExpiredToken(token)
             ?? throw new InvalidOperationException("Fresh MFA test token contract failed: token could not be parsed.");
-        if (!StepUpAuthenticationGuard.HasFreshMfa(principal))
+        // An explicit authTime may be deliberately stale (step-up refusal tests); the MFA amr must still be there.
+        if (authTime is null ? !StepUpAuthenticationGuard.HasFreshMfa(principal) : !StepUpAuthenticationGuard.HasMfa(principal))
             throw new InvalidOperationException($"Fresh MFA test token contract failed: auth claims=[{string.Join(';', principal.Claims.Where(claim => claim.Type.Contains("amr", StringComparison.OrdinalIgnoreCase) || claim.Type.Contains("authentication", StringComparison.OrdinalIgnoreCase)).Select(claim => $"{claim.Type}={claim.Value}"))}]");
         if (!principal.FindAll("tenant_membership").Any())
             throw new InvalidOperationException("Fresh MFA test token contract failed: tenant membership claim is missing.");

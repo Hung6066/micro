@@ -14,6 +14,8 @@ public sealed class StepUpAuthenticationGuardTests
     [InlineData("totp")]
     [InlineData("passkey")]
     [InlineData("webauthn")]
+    [InlineData("hwk")]
+    [InlineData("device_approval")]
     public void Fresh_mfa_accepts_supported_authentication_method(string method)
     {
         var principal = Principal(method, DateTimeOffset.UtcNow);
@@ -28,6 +30,15 @@ public sealed class StepUpAuthenticationGuardTests
             Principal("pwd", DateTimeOffset.UtcNow)).Should().BeFalse();
         StepUpAuthenticationGuard.HasFreshMfa(
             Principal("mfa", DateTimeOffset.UtcNow.AddMinutes(-16))).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("recovery_code")]
+    [InlineData("pwd")]
+    [InlineData("ldap")]
+    public void Fresh_mfa_rejects_methods_that_are_not_a_second_factor(string method)
+    {
+        StepUpAuthenticationGuard.HasFreshMfa(Principal(method, DateTimeOffset.UtcNow)).Should().BeFalse();
     }
 
     [Fact]

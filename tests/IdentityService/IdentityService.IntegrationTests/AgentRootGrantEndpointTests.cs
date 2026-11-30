@@ -89,6 +89,37 @@ public sealed class AgentRootGrantEndpointTests(IdentityServiceTestFixture fixtu
     }
 
     [Fact]
+    public async Task Request_and_approval_each_need_mfa_within_fifteen_minutes()
+    {
+        using var session = await fixture.CreateAuthenticatedSessionAsync();
+        var (clientId, _) = await CreateWorkloadClientAsync(IdentityApiRoutes.OpenShipAgentRootCertificateScope);
+        var deviceId = await AddDeviceAsync(session, $"tier3-{Guid.NewGuid():N}"[..20], NewPublicKey("tier3"), clientId);
+        var id = await SeedPendingAsync(Guid.NewGuid(), "requester-tier3@example.test", durationMinutes: 60, deviceIds: [deviceId]);
+
+        // MFA 20 minutes old: both the request and the approval are refused.
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"], DateTimeOffset.UtcNow.AddMinutes(-20).ToUnixTimeSeconds()));
+        var staleRequest = await session.PostWithCookiesAsync(Root,
+            new { durationMinutes = 60, reason = "Patch kubelet on all nodes", deviceIds = new[] { deviceId } });
+        Assert.Equal(HttpStatusCode.Forbidden, staleRequest.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(staleRequest));
+        var staleApproval = await session.PostWithCookiesAsync($"{Root}/{id}/approve");
+        Assert.Equal(HttpStatusCode.Forbidden, staleApproval.StatusCode);
+        Assert.Equal("step_up_required", await ErrorCodeAsync(staleApproval));
+        await using (var scope = fixture.Services.CreateAsyncScope())
+            Assert.Equal(AgentRootGrant.StatusPending, (await scope.ServiceProvider.GetRequiredService<IdentityDbContext>()
+                .AgentRootGrants.AsNoTracking().SingleAsync(item => item.Id == id)).Status);
+
+        // Fresh MFA: both pass.
+        session.SetBearerToken(await fixture.CreateFreshMfaAdminTokenAsync(["pwd", "otp"]));
+        Assert.Equal(HttpStatusCode.Created, (await session.PostWithCookiesAsync(Root,
+            new { durationMinutes = 60, reason = "Patch kubelet on all nodes", deviceIds = new[] { deviceId } })).StatusCode);
+        var approval = await session.PostWithCookiesAsync($"{Root}/{id}/approve");
+        var approvalBody = await approval.Content.ReadAsStringAsync();
+        Assert.True(approval.StatusCode == HttpStatusCode.OK, approvalBody);
+        Assert.Equal("issued", JsonDocument.Parse(approvalBody).RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task Approval_signs_every_active_device_and_each_device_fetches_only_its_own_certificate()
     {
         await RevokeAllActiveAsync();
