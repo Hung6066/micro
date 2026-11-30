@@ -157,8 +157,8 @@ export type SignInPromptOutcome = "approved" | "mismatch" | "denied" | "expired"
       .prompt-outcome__icon {
         display: grid;
         place-items: center;
-        width: 56px;
-        height: 56px;
+        width: 56px; /* token-lint-ignore: status icon badge, no matching size token */
+        height: 56px; /* token-lint-ignore: status icon badge, no matching size token */
         border-radius: 50%;
         background: var(--color-primary-soft);
         color: var(--color-primary);
@@ -217,8 +217,8 @@ export type SignInPromptOutcome = "approved" | "mismatch" | "denied" | "expired"
         width: 100%;
       }
       .prompt-choice {
-        min-height: 88px;
-        border: 2px solid var(--color-primary);
+        min-height: 88px; /* token-lint-ignore: large number buttons for touch, no matching size token */
+        border: var(--space-hairline) solid var(--color-primary);
         border-radius: var(--radius-card);
         background: var(--surface-white);
         color: var(--color-primary);
