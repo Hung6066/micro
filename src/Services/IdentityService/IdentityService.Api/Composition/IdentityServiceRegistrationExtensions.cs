@@ -87,6 +87,9 @@ public static class IdentityServiceRegistrationExtensions
     /// <summary>Authorization policy for the db-access-gateway workload API (<see cref="IdentityApiRoutes.DbAccessGateway"/>).</summary>
     public const string OpenShipDbAccessGatewayPolicy = "OpenShipDbAccessGateway";
 
+    /// <summary>Authorization policy for automated revocation of database access grants (Zero Trust 3.4).</summary>
+    public const string OpenShipDbAccessRevokePolicy = "OpenShipDbAccessRevoke";
+
     public static void AddIdentityService(this WebApplicationBuilder builder)
     {
         builder.AddPodAddressHostFiltering();
@@ -535,6 +538,26 @@ public static class IdentityServiceRegistrationExtensions
                         .Contains(IdentityApiRoutes.DbAccessGatewayScope, StringComparer.Ordinal);
                     return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
                 }));
+        // Automated response (3.4) for database access: a workload principal with the dedicated
+        // revoke scope. The gateway scope does not qualify, and neither does any human token.
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy(OpenShipDbAccessRevokePolicy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                {
+                    var principal = context.User;
+                    var isWorkload = string.Equals(
+                        principal.FindFirst(AuthorizationConstants.Claims.PrincipalType)?.Value,
+                        AuthorizationConstants.PrincipalTypes.Workload,
+                        StringComparison.Ordinal);
+                    var clientId = principal.FindFirst(HisHopeProtocolConstants.Claims.ClientId)?.Value
+                        ?? principal.FindFirst(HisHopeProtocolConstants.Claims.AuthorizedParty)?.Value;
+                    var hasScope = principal.FindAll(HisHopeProtocolConstants.Claims.Scope)
+                        .Concat(principal.FindAll(HisHopeProtocolConstants.Claims.Scp))
+                        .SelectMany(claim => claim.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        .Contains(IdentityApiRoutes.OpenShipDbAccessRevokeScope, StringComparer.Ordinal);
+                    return isWorkload && !string.IsNullOrWhiteSpace(clientId) && hasScope;
+                }));
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("ScimM2M", policy => policy
                 .RequireAuthenticatedUser()
@@ -814,6 +837,16 @@ public static class IdentityServiceRegistrationExtensions
                 $"{His.Hope.IdentityService.Application.DbAccess.DbAccessOptions.SectionName} is invalid (gateway URL, token minutes 1-15, audience db-access).")
             .ValidateOnStart();
         builder.Services.AddSingleton<His.Hope.IdentityService.Api.DbAccess.DbAccessSessionTokenIssuer>();
+        // 3.5/3.4: gateway risk events from Loki -> score -> step-up demand / auto-revoke.
+        builder.Services.AddOptions<His.Hope.IdentityService.Application.DbAccess.DbAccessRiskOptions>()
+            .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Application.DbAccess.DbAccessRiskOptions.SectionName))
+            .Validate(options => options.StepUpScore is > 0 and <= 100 && options.RevokeScore >= options.StepUpScore &&
+                                 options.RevokeScore <= 100 && !string.IsNullOrWhiteSpace(options.Tenant) &&
+                                 !string.IsNullOrWhiteSpace(options.LogQl),
+                $"{His.Hope.IdentityService.Application.DbAccess.DbAccessRiskOptions.SectionName} is invalid (scores 1-100, revoke >= step-up, tenant, LogQL).")
+            .ValidateOnStart();
+        if (!builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddHostedService<His.Hope.IdentityService.Api.DbAccess.DbAccessRiskWorker>();
         builder.Services.AddHttpClient(His.Hope.IdentityService.Api.Endpoints.DbAccessConsoleEndpoints.HttpClientName, (services, client) =>
         {
             var options = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<His.Hope.IdentityService.Application.DbAccess.DbAccessOptions>>().CurrentValue;
@@ -961,7 +994,9 @@ public static class IdentityServiceRegistrationExtensions
                     // Workload scope for automated agent root grant revocation (Zero Trust 3.4).
                     IdentityApiRoutes.OpenShipAgentRootRevokeScope,
                     // Workload scope of db-access-gateway (grant status, column rules, statement audit).
-                    IdentityApiRoutes.DbAccessGatewayScope);
+                    IdentityApiRoutes.DbAccessGatewayScope,
+                    // Workload scope for automated database access grant revocation (Zero Trust 3.4).
+                    IdentityApiRoutes.OpenShipDbAccessRevokeScope);
 
                 options.SetAccessTokenLifetime(TimeSpan.Parse(oidcConfig["AccessTokenLifetime"]!));
                 options.SetRefreshTokenLifetime(TimeSpan.Parse(oidcConfig["RefreshTokenLifetime"]!));

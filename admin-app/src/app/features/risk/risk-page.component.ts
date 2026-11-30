@@ -283,6 +283,9 @@ export class RiskPageComponent implements OnInit {
         return "would step up (report-only)";
       case "risk_policy_would_deny":
         return "would deny (report-only)";
+      case "db_access_risk":
+        // Database access (gateway risk events from Loki); the outcome shows step-up or revoke.
+        return "database access";
       default:
         return event.eventType.replace(/_/g, " ");
     }

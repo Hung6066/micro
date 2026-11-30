@@ -58,7 +58,8 @@ public static class RiskEndpoints
         var userFilter = user?.Trim();
         if (userFilter is { Length: > 256 }) return Invalid("invalid_user");
 
-        var types = RiskEventTypes.Scored.Concat(RiskEventTypes.WouldAct).Concat(RiskPolicyEventTypes.Acted).ToArray();
+        var types = RiskEventTypes.Scored.Concat(RiskEventTypes.WouldAct).Concat(RiskPolicyEventTypes.Acted)
+            .Append(His.Hope.IdentityService.Api.DbAccess.DbAccessRiskWorker.EventType).ToArray();
         var sinceUtc = since.UtcDateTime;
         var untilUtc = until.UtcDateTime;
         var query = db.SecurityEvents.AsNoTracking()

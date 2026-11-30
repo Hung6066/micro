@@ -29,6 +29,64 @@ public static class DbAccessGatewayEndpoints
         group.MapGet("/grants/{id}", GetGrant).WithOpenApi();
         group.MapGet("/column-classification", GetColumnClassification).WithOpenApi();
         group.MapPost("/audit", PostAudit).WithOpenApi();
+
+        // Automated response (Zero Trust 3.4): the platform lists and revokes open grants when a
+        // critical alert fires, like the agent root grants.
+        app.MapGet(IdentityApiRoutes.OpenShipDbAccessActiveGrants, ListOpenForWorkload)
+            .RequireAuthorization(IdentityServiceRegistrationExtensions.OpenShipDbAccessRevokePolicy).WithOpenApi();
+        app.MapPost(IdentityApiRoutes.OpenShipDbAccessRevokeGrants, RevokeForWorkload)
+            .RequireAuthorization(IdentityServiceRegistrationExtensions.OpenShipDbAccessRevokePolicy).WithOpenApi();
+    }
+
+    public sealed record OpenGrantDto(
+        [property: JsonPropertyName("id")] string Id,
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("userId")] string UserId,
+        [property: JsonPropertyName("email")] string Email,
+        [property: JsonPropertyName("db")] string Db,
+        [property: JsonPropertyName("level")] string Level,
+        [property: JsonPropertyName("expiresAt")] DateTime? ExpiresAt);
+
+    /// <param name="Reason">Who/why, e.g. "automated: FalcoCritical on pg-53". Required.</param>
+    /// <param name="UserId">Only this person's grants.</param>
+    /// <param name="Db">Only grants on this database.</param>
+    public sealed record AutomatedRevokeRequest(string? Reason, Guid? UserId, string? Db);
+
+    public sealed record AutomatedRevokeResponse(int RevokedGrants, IReadOnlyList<OpenGrantDto> Grants, DateTime RevokedAt);
+
+    public static async Task<IResult> ListOpenForWorkload(HttpContext http, IdentityDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var now = clock.GetUtcNow().UtcDateTime;
+        await DbAccessEndpoints.ExpireStaleAsync(db, now, ct);
+        var grants = await db.DbAccessGrants.AsNoTracking()
+            .Where(item => item.Status == DbAccessGrant.StatusActive || item.Status == DbAccessGrant.StatusPending)
+            .OrderBy(item => item.RequestedAt).Take(500).ToListAsync(ct);
+        return Results.Ok(grants.Select(item => new OpenGrantDto(item.Id.ToString("D"), item.Status, item.RequestedBy.ToString("D"),
+            item.RequestedByEmail, item.DbName, item.Level,
+            item.ExpiresAt is { } end ? DateTime.SpecifyKind(end, DateTimeKind.Utc) : null)).ToArray());
+    }
+
+    public static async Task<IResult> RevokeForWorkload(
+        AutomatedRevokeRequest request, HttpContext http, IdentityDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+            return DbAccessEndpoints.Problem(StatusCodes.Status400BadRequest, "db_access_revoke_reason_required",
+                "A reason of at most 500 characters is required.");
+        if (request.Db is { Length: > 0 } && !DbAccessPolicy.IsValidDbName(request.Db))
+            return DbAccessEndpoints.Problem(StatusCodes.Status400BadRequest, "invalid_db", "db must be a database name.");
+        var clientId = http.User.FindFirstValue(HisHopeProtocolConstants.Claims.ClientId)
+                       ?? http.User.FindFirstValue(HisHopeProtocolConstants.Claims.AuthorizedParty);
+        if (string.IsNullOrWhiteSpace(clientId))
+            return Results.Forbid();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var revoked = await His.Hope.IdentityService.Api.DbAccess.DbAccessAutomatedRevocation.RevokeAsync(db, request.UserId, request.Db,
+            reason, $"automated: {clientId}", http.TraceIdentifier, now, ct);
+        return Results.Ok(new AutomatedRevokeResponse(revoked.Count,
+            revoked.Select(item => new OpenGrantDto(item.Id.ToString("D"), DbAccessGrant.StatusRevoked, item.UserId.ToString("D"),
+                item.Email, item.Db, item.Level, null)).ToArray(), DateTime.SpecifyKind(now, DateTimeKind.Utc)));
     }
 
     /// <summary><c>GET /api/v1/db-access/grants/{grant_id}</c> response (B -> A).</summary>

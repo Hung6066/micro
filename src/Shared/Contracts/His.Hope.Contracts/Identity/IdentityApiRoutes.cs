@@ -67,6 +67,10 @@ public static class IdentityApiRoutes
     // grant status and column masking rules and posts statement audit, workload callers only.
     public const string DbAccessGateway = ApiV1 + "/db-access";
     public const string DbAccessGatewayScope = "openship.db-access.gateway";
+    /// <summary>Automated response (Zero Trust 3.4): list and revoke open database access grants.</summary>
+    public const string OpenShipDbAccessActiveGrants = ApiV1 + "/openship/db-access-grants/active";
+    public const string OpenShipDbAccessRevokeGrants = ApiV1 + "/openship/db-access-grants/revoke";
+    public const string OpenShipDbAccessRevokeScope = "openship.db-access.revoke";
     // OpenID Connect protocol endpoints are shared by API clients and tests.
     // Keep them here alongside service routes so protocol URL drift is visible.
     public const string OidcAuthorize = "/connect/authorize";

@@ -106,6 +106,7 @@ describe("RiskPageComponent", () => {
     expect(page.eventLabel(success)).toBe("sign-in");
     expect(page.eventLabel({ ...success, eventType: "mfa_failed" })).toBe("MFA failed");
     expect(page.eventLabel(wouldStepUp)).toBe("would step up (report-only)");
+    expect(page.eventLabel({ ...success, eventType: "db_access_risk" })).toBe("database access");
     expect(page.isWouldAct(wouldStepUp)).toBeTrue();
     expect(page.isWouldAct(success)).toBeFalse();
     expect(page.reasonLabel({ code: "new_ip_prefix", points: 15 })).toBe("new ip prefix +15");
