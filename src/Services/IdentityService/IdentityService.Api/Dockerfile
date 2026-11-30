@@ -97,11 +97,12 @@ ENV OpenIddict__Issuer=https://identity.his-hope.local \
     OpenIddict__RefreshTokenLifetime=7.00:00:00 \
     OpenIddict__AuthorizationCodeLifetime=00:05:00
 
-# Install curl for Docker HEALTHCHECK
-COPY --from=build /app/publish .
+# Install curl for Docker HEALTHCHECK. This layer comes before the application files so it stays
+# cached across code changes (it only reruns when the base image changes).
 USER root
 # Build nodes allow only HTTPS egress, so apt sources are switched from http to https.
 RUN find /etc/apt/sources.list /etc/apt/sources.list.d -type f -exec sed -i 's|http://|https://|g' {} + && apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/publish .
 USER app
 
 # Docker HEALTHCHECK uses curl (available in jammy base image)
