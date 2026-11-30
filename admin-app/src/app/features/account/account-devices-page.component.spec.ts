@@ -208,7 +208,7 @@ describe("AccountDevicesPageComponent", () => {
     fixture.detectChanges();
     await fixture.whenStable();
     // The real i18n service runs in its default vi-VN locale.
-    expect(fixture.nativeElement.textContent).toContain("Chưa có thiết bị nào đăng nhập vào tài khoản của bạn.");
+    expect(fixture.nativeElement.textContent).toContain("hãy đăng xuất rồi đăng nhập lại để thêm thiết bị này");
   });
 
   it("renders the current-device and trusted badges with the real template", async () => {

@@ -19,7 +19,7 @@
 
   const text = english ? {
     loading: 'Loading…',
-    empty: 'No devices yet.',
+    empty: 'No devices yet. A session that began before device tracking was turned on is not listed: sign out and sign in again to add this device.',
     count: n => n === 1 ? '1 device' : `${n} devices`,
     thisDevice: 'This device',
     trusted: 'Trusted',
@@ -54,7 +54,7 @@
     notTrustedPrompt: 'Only a trusted device can answer this request.'
   } : {
     loading: 'Đang tải…',
-    empty: 'Chưa có thiết bị nào.',
+    empty: 'Chưa có thiết bị nào. Phiên đăng nhập bắt đầu trước khi bật theo dõi thiết bị sẽ không hiện ở đây: hãy đăng xuất rồi đăng nhập lại để thêm thiết bị này.',
     count: n => `${n} thiết bị`,
     thisDevice: 'Thiết bị này',
     trusted: 'Tin cậy',

@@ -14,7 +14,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       subtitle:
         "Devices you have signed in from. Sign out a device you no longer use or do not recognise.",
       loading: "Loading your devices...",
-      empty: "No devices have signed in to your account yet.",
+      empty: "No devices yet. A session that began before device tracking was turned on is not listed: sign out and sign in again to add this device.",
       loadFailed: "Unable to load your devices (HTTP {{status}}).",
       name: "Device",
       nameLabel: "Device name",

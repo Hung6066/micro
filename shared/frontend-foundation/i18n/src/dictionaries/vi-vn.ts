@@ -14,7 +14,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       subtitle:
         "Các thiết bị bạn đã đăng nhập. Hãy đăng xuất thiết bị bạn không còn dùng hoặc không nhận ra.",
       loading: "Đang tải thiết bị...",
-      empty: "Chưa có thiết bị nào đăng nhập vào tài khoản của bạn.",
+      empty: "Chưa có thiết bị nào. Phiên đăng nhập bắt đầu trước khi bật theo dõi thiết bị sẽ không hiện ở đây: hãy đăng xuất rồi đăng nhập lại để thêm thiết bị này.",
       loadFailed: "Không tải được danh sách thiết bị (HTTP {{status}}).",
       name: "Thiết bị",
       nameLabel: "Tên thiết bị",

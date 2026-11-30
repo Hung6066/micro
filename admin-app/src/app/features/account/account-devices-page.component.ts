@@ -77,7 +77,7 @@ import { formatRelativeTime } from "../../core/utils/relative-time.util";
           <hh-action-button (pressed)="reload()" kind="secondary" icon="refresh" [label]="'common.retry' | hhTranslate: 'Retry'" />
         </hh-state>
       } @else if (loaded && !rows.length) {
-        <hh-state kind="empty" [message]="'account.devices.empty' | hhTranslate: 'No devices have signed in to your account yet.'" />
+        <hh-state kind="empty" [message]="'account.devices.empty' | hhTranslate: 'No devices yet. A session that began before device tracking was turned on is not listed: sign out and sign in again to add this device.'" />
       } @else if (loaded) {
         <hh-data-table
           [label]="'account.devices.title' | hhTranslate: 'Your devices'"
