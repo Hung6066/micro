@@ -49,7 +49,9 @@ lỗi console. Không mô tả việc vận hành db-access-gateway hay tài kho
 
 ## Xoay secret client `openship-db-access-gateway`
 
-Client do migration `20261130120000_AddDbAccess` tạo **không có secret**.
+Client do migration `20261130120000_AddDbAccess` tạo **không có secret**. Trạng thái hiện tại: secret đã đặt ngày
+2026-12-01, lưu trong K8s Secret `openship-access/db-access-gateway-identity`, đã kiểm token `client_credentials` trả 200.
+Chỉ làm các bước dưới khi xoay định kỳ hoặc khi nghi lộ secret. Danh mục secret: repo openship `docs/handover/`.
 
 1. admin-app `/iam/clients` → `openship-db-access-gateway` → tạo secret mới (MFA ≤ 15 phút).
 2. Đưa secret vào Secret của db-access-gateway phía OpenShip (repo openship); không dán vào ticket, chat hay tài liệu.

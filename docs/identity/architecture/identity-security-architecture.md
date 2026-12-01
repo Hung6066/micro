@@ -195,11 +195,11 @@ scope này không thay scope kia.
 
 | Client (tên đăng ký) | Scope | Route | Nơi đăng ký |
 |---|---|---|---|
-| `openship-console-gateway` | `openship.console.access` | `GET /api/v1/openship/console-access` | Phía OpenShip (admin tạo client) |
-| `openship-api-agent-root-revoke` | `openship.agent.root.revoke` | `GET /api/v1/openship/agent-root-grants/active`, `POST .../revoke` | Phía OpenShip (`scripts/zero-trust/provision-identity-revoke-client.sh`); scope do migration `20261128100000` |
+| `openship-console-gateway` | `openship.console.access` | `GET /api/v1/openship/console-access` | Phía OpenShip (admin tạo client); đang chạy, secret trong K8s Secret `console-gateway-identity` |
+| `openship-api-agent-root-revoke` | `openship.agent.root.revoke` | `GET /api/v1/openship/agent-root-grants/active`, `POST .../revoke` | Phía OpenShip (`scripts/zero-trust/provision-identity-revoke-client.sh`); scope do migration `20261128100000`; đang chạy, secret trong `openship-apps/identity-agent-root-revoke` |
 | fetcher chứng chỉ agent root | `openship.agent.root.certificate` | `GET /api/v1/openship/agent-root-certificate` | Phía OpenShip |
 | kiểm tra integrity host | `openship.host.integrity.approvals` | `GET /api/v1/openship/host-integrity-approvals` | Phía OpenShip; scope do migration `20261127120000` |
-| `openship-db-access-gateway` | `openship.db-access.gateway` | `GET /api/v1/db-access/grants/{id}`, `GET /column-classification?db=`, `POST /audit` | Migration `20261130120000_AddDbAccess` (client confidential chưa có secret, vai trò workload IAM); admin xoay secret trong admin-app |
+| `openship-db-access-gateway` | `openship.db-access.gateway` | `GET /api/v1/db-access/grants/{id}`, `GET /column-classification?db=`, `POST /audit` | Migration `20261130120000_AddDbAccess` (client confidential, tạo không kèm secret; vai trò workload IAM). Secret đã đặt ngày 2026-12-01 qua admin-app, lưu trong `openship-access/db-access-gateway-identity`; đã kiểm `client_credentials` trả 200 với scope này. Gateway chạy trong mesh và chỉ nhận danh tính Linkerd của `micro-identityservice` |
 | client tự động hoá OpenShip API | `openship.db-access.revoke` | `GET /api/v1/openship/db-access-grants/active`, `POST .../revoke` | Scope do migration `20261130130000` |
 
 Production không chạy startup seeder: scope, permission và client mới phải đến bằng migration dữ liệu.
@@ -247,7 +247,8 @@ IdentityService + admin-app (commit `6a34002f`, `9a91bc58`, `32f02084`, `36911bb
 - Token được tạo theo từng lệnh trong BFF `/api/v1/admin/db-access/grants/{grantId}/sessions/*` và không bao giờ gửi về
   trình duyệt. BFF chuyển tiếp: tạo/đóng phiên, `query` (offset 0–900, bước 100), `explain`, `schema` (`?refresh=1`),
   `cancel`, `commit`, `rollback`, `export`, `rows`, `normalize`, `stats`, `advisor`, `index-advisor`, `objects`, `ai`;
-  `POST /db-access/grants/{grantId}/chart-exports`. Đọc leader cần lý do. Body lỗi `{error, message, sqlstate, position,
+  `POST /db-access/grants/{grantId}/chart-exports`. `stats` và `index-advisor` cần extension `pg_stat_statements` và
+  `HypoPG` trên Patroni (đã bật từ 2026-12-01 11:42Z); thiếu thì gateway trả `extension_missing`. Đọc leader cần lý do. Body lỗi `{error, message, sqlstate, position,
   hint, detail}` đi nguyên vẹn.
 - `cancel` có thể trả `{cancelled:false}` khi cổng replica cân bằng tải sang backend khác; console báo câu lệnh sẽ dừng
   trong giới hạn 30 giây (commit `c0b3a443`).
