@@ -64,6 +64,13 @@ export interface SchemaTreeTable {
                         <button
                           type="button"
                           class="icon"
+                          (click)="openTable.emit({ schema: s.name, table: t.name })"
+                          [title]="'admin.dbAccessViewTable' | hhTranslate: 'View rows'"
+                          [attr.aria-label]="('admin.dbAccessViewTable' | hhTranslate: 'View rows') + ' ' + t.name"
+                        >▦</button>
+                        <button
+                          type="button"
+                          class="icon"
                           (click)="selectTop.emit(qualified(s.name, t.name))"
                           [title]="'admin.dbAccessSelect100' | hhTranslate: 'SELECT 100'"
                           [attr.aria-label]="('admin.dbAccessSelect100' | hhTranslate: 'SELECT 100') + ' ' + t.name"
@@ -238,6 +245,7 @@ export class SchemaTreeComponent {
   @Output() insert = new EventEmitter<string>();
   @Output() selectTop = new EventEmitter<string>();
   @Output() refresh = new EventEmitter<void>();
+  @Output() openTable = new EventEmitter<{ schema: string; table: string }>();
 
   filter = "";
   private readonly open = new Set<string>(["s:public"]);

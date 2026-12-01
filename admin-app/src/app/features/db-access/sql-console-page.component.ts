@@ -13,7 +13,7 @@ import { CommonModule } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
-import { Observable } from "rxjs";
+import { Observable, map, of, switchMap } from "rxjs";
 import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
@@ -34,6 +34,9 @@ import { SqlEditorComponent } from "./console/sql-editor.component";
 import { SchemaTreeComponent } from "./console/schema-tree.component";
 import { ResultGridComponent } from "./console/result-grid.component";
 import { PlanTreeComponent } from "./console/plan-tree.component";
+import { TableViewerComponent } from "./console/table-viewer.component";
+import { ErdComponent } from "./console/erd.component";
+import { QueryHistoryComponent } from "./console/query-history.component";
 import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, tableRefs } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
@@ -56,6 +59,9 @@ export function nextOffset(loadedRows: number): number | null {
 
 export interface ConsoleTab {
   id: number;
+  /** sql = editor; table = read-only table viewer; erd = schema diagram; history = my statements. */
+  kind: "sql" | "table" | "erd" | "history";
+  tableRef: { schema: string; table: string } | null;
   title: string;
   sql: string;
   result: DbQueryResult | null;
@@ -88,6 +94,9 @@ export interface ConsoleTab {
     SchemaTreeComponent,
     ResultGridComponent,
     PlanTreeComponent,
+    TableViewerComponent,
+    ErdComponent,
+    QueryHistoryComponent,
   ],
   template: `
     <hh-page-layout>
@@ -119,6 +128,7 @@ export interface ConsoleTab {
             [loading]="schemaLoading"
             (insert)="insertText($event)"
             (selectTop)="selectTop($event)"
+            (openTable)="openTable($event)"
             (refresh)="loadSchema(true)"
           />
           <h2 class="panel-title">{{ "admin.dbAccessSaved" | hhTranslate: "Saved queries" }}</h2>
@@ -158,6 +168,8 @@ export interface ConsoleTab {
               </span>
             }
             <button type="button" class="tab add" (click)="addTab()" [attr.aria-label]="'admin.dbAccessNewTab' | hhTranslate: 'New tab'">+</button>
+            <button type="button" class="tab add" (click)="openDiagram()" [title]="'admin.dbAccessDiagram' | hhTranslate: 'Schema diagram'">⧉ {{ "admin.dbAccessDiagramShort" | hhTranslate: "Diagram" }}</button>
+            <button type="button" class="tab add" (click)="openHistory()">🕘 {{ "admin.dbAccessHistory" | hhTranslate: "My history" }}</button>
             <span class="target" [formGroup]="form">
               <label for="run-target">{{ "admin.dbAccessRunOn" | hhTranslate: "Run on" }}:</label>
               @if (isRead) {
@@ -182,6 +194,21 @@ export interface ConsoleTab {
           </div>
 
           @for (tab of tabs; track tab.id) {
+            @if (tab.kind === "table" && tab.tableRef && tableOf(tab); as table) {
+              <div [hidden]="tab.id !== activeId">
+                <app-table-viewer [schemaName]="tab.tableRef.schema" [table]="table" [maskedLevel]="maskedLevel" [run]="viewerRun" />
+              </div>
+            } @else if (tab.kind === "erd") {
+              <div [hidden]="tab.id !== activeId">
+                <app-erd [schema]="schema" (openTable)="openTable($event)" />
+              </div>
+            } @else if (tab.kind === "history" && grant) {
+              <div [hidden]="tab.id !== activeId">
+                <app-query-history [db]="grant.db" (open)="openStatement($event)" />
+              </div>
+            }
+          }
+          @for (tab of sqlTabs; track tab.id) {
             <div class="editor-wrap" [hidden]="tab.id !== activeId">
               <app-sql-editor
                 [value]="tab.sql"
@@ -194,7 +221,7 @@ export interface ConsoleTab {
             </div>
           }
 
-          <form class="controls" [formGroup]="form" (ngSubmit)="run()">
+          <form class="controls" [formGroup]="form" (ngSubmit)="run()" [hidden]="active?.kind !== 'sql'">
             <!-- Query actions on the left, saving on the right. -->
             <span class="group">
               <hh-action-button
@@ -233,7 +260,7 @@ export interface ConsoleTab {
             </div>
           }
 
-          @if (active; as tab) {
+          @if (active?.kind === "sql" ? active : null; as tab) {
             @if (tab.error) {
               <div class="error-box" role="alert">
                 <strong>{{ tab.error.sqlstate ? "[" + tab.error.sqlstate + "] " : "" }}{{ tab.error.message }}</strong>
@@ -534,7 +561,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   }
 
   get canRun(): boolean {
-    if (this.busy || this.running || this.expired) return false;
+    if (this.busy || this.running || this.expired || this.active?.kind !== "sql") return false;
     if (!(this.active?.sql ?? "").trim()) return false;
     const value = this.form.getRawValue();
     return !(this.isRead && value.source === "leader" && value.reason.trim().length < LEADER_REASON_MIN_LENGTH);
@@ -591,8 +618,8 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     this.tabs = [
       ...this.tabs,
       {
-        id, title: title ?? `Query ${id}`, sql, result: null, plan: null, error: null, lastStatement: null, lastRequest: null,
-        durationMs: null, savedQueryId,
+        id, kind: "sql", tableRef: null, title: title ?? `Query ${id}`, sql, result: null, plan: null, error: null,
+        lastStatement: null, lastRequest: null, durationMs: null, savedQueryId,
       },
     ];
     this.activeId = id;
@@ -610,10 +637,77 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     if (this.activeId === id) this.activeId = this.tabs[this.tabs.length - 1].id;
   }
 
+  get sqlTabs(): ConsoleTab[] {
+    return this.tabs.filter((tab) => tab.kind === "sql");
+  }
+
+  /** Masked levels (all but read-unmasked): masked columns cannot be filtered or sorted in the table viewer. */
+  get maskedLevel(): boolean {
+    return this.grant?.level !== "read-unmasked";
+  }
+
+  /** Runs a table-viewer SELECT on the console session, with the chosen replica/leader. */
+  readonly viewerRun = (sql: string): Observable<DbQueryResult> => {
+    const request = this.buildRequest({ from: 0, to: sql.length, text: sql });
+    const session = this.sessionId
+      ? of(this.sessionId)
+      : this.api.openSession(this.grantId).pipe(
+          map((opened) => {
+            this.sessionId = opened.session_id;
+            this.loadSchema();
+            return opened.session_id;
+          }),
+        );
+    return session.pipe(switchMap((sessionId) => this.api.query(this.grantId, sessionId, request)));
+  };
+
+  tableOf(tab: ConsoleTab): DbSchema["schemas"][number]["tables"][number] | null {
+    if (!tab.tableRef || !this.schema) return null;
+    return findTable(this.schema, tab.tableRef.table, tab.tableRef.schema)?.table ?? null;
+  }
+
+  /** Opens (or focuses) the read-only viewer of a table. */
+  openTable(ref: { schema: string; table: string }): void {
+    if (this.expired) return;
+    const existing = this.tabs.find((tab) => tab.kind === "table" && tab.tableRef?.schema === ref.schema && tab.tableRef.table === ref.table);
+    if (existing) {
+      this.activeId = existing.id;
+      return;
+    }
+    this.addTab("", ref.schema === "public" ? ref.table : `${ref.schema}.${ref.table}`);
+    const tab = this.tabs[this.tabs.length - 1];
+    tab.kind = "table";
+    tab.tableRef = ref;
+  }
+
+  openDiagram(): void {
+    const existing = this.tabs.find((tab) => tab.kind === "erd");
+    if (existing) {
+      this.activeId = existing.id;
+      return;
+    }
+    this.addTab("", this.i18n.t("admin.dbAccessDiagramShort", "Diagram"));
+    this.tabs[this.tabs.length - 1].kind = "erd";
+  }
+
+  openHistory(): void {
+    const existing = this.tabs.find((tab) => tab.kind === "history");
+    if (existing) {
+      this.activeId = existing.id;
+      return;
+    }
+    this.addTab("", this.i18n.t("admin.dbAccessHistory", "My history"));
+    this.tabs[this.tabs.length - 1].kind = "history";
+  }
+
+  /** A statement from history opens in a new editor tab (its values are $n placeholders to fill in). */
+  openStatement(sql: string): void {
+    if (sql.trim()) this.addTab(sql);
+  }
+
   private editorFor(tab: ConsoleTab | undefined): SqlEditorComponent | undefined {
-    if (!tab || !this.editors) return undefined;
-    const index = this.tabs.indexOf(tab);
-    return this.editors.toArray()[index];
+    if (!tab || tab.kind !== "sql" || !this.editors) return undefined;
+    return this.editors.toArray()[this.sqlTabs.indexOf(tab)];
   }
 
   // ── schema, history, saved ───────────────────────────────────────────────

@@ -251,4 +251,27 @@ describe("SqlConsolePageComponent", () => {
     expect(["Ctrl+Enter", "⌘↵"]).toContain(page.runShortcut);
     page.ngOnDestroy();
   });
+
+  it("opens a table viewer tab and a diagram tab, and the viewer runs on the console session", () => {
+    const query = jasmine.createSpy("query").and.returnValue(of(result));
+    const page = setup({ query });
+    page.openTable({ schema: "public", table: "customers" });
+    expect(page.active!.kind).toBe("table");
+    expect(page.tableOf(page.active!)?.name).toBe("customers");
+    expect(page.canRun).toBeFalse();
+    page.openTable({ schema: "public", table: "customers" });
+    expect(page.tabs.filter((t) => t.kind === "table").length).toBe(1);
+    page.viewerRun("SELECT * FROM public.customers LIMIT 101 OFFSET 0").subscribe();
+    expect(query).toHaveBeenCalledWith("g-1", "s-1", { sql: "SELECT * FROM public.customers LIMIT 101 OFFSET 0", source: "replica" });
+    expect(page.maskedLevel).toBeTrue();
+    page.openDiagram();
+    expect(page.active!.kind).toBe("erd");
+    page.openHistory();
+    expect(page.active!.kind).toBe("history");
+    page.openStatement("SELECT * FROM orders WHERE id = $1");
+    expect(page.active!.kind).toBe("sql");
+    expect(page.active!.sql).toContain("$1");
+    expect(page.sqlTabs.length).toBe(2);
+    page.ngOnDestroy();
+  });
 });
