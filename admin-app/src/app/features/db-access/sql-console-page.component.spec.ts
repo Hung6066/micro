@@ -56,7 +56,12 @@ function setup(api: Partial<DbAccessApiService>, g: Partial<DbAccessGrant> = {})
       {
         provide: DbAccessApiService,
         useValue: {
-          catalog: () => of({ enabled: true, exportEnabled: true, isApprover: false, isSuperAdmin: false, isReader: false, databases: [] }),
+          catalog: () =>
+            of({
+              enabled: true, exportEnabled: true, isApprover: false, isSuperAdmin: false, isReader: false,
+              databases: [{ id: "db-1", name: "osdb_bf422962c66fb81ed15531d03a46af77", displayName: "ContentService", service: null,
+                dataClass: "sensitive", approverGroupKey: "openship-db-approvers", isActive: true, policies: [], myOpenGrant: null }],
+            }),
           grants: () => of([grant(g)]),
           openSession: () => of({ session_id: "s-1" }),
           schema: () => of(SCHEMA),
@@ -228,5 +233,22 @@ describe("SqlConsolePageComponent", () => {
     expect(nextOffset(1000)).toBeNull();
     expect(formatCell(null)).toBe("NULL");
     expect(formatCell({ a: 1 })).toBe('{"a":1}');
+  });
+
+  it("titles the page with the catalog name, names the source and guesses column types from the schema", () => {
+    const query = jasmine.createSpy("query").and.returnValue(of({ columns: ["id", "email", "total"], rows: [[1, "•••", 3]], truncated: false, rows_affected: null, notice: null }));
+    const page = setup({ query });
+    expect(page.pageTitle).toBe("ContentService");
+    expect(page.subtitle).toContain("osdb_bf422962c66fb81ed15531d03a46af77");
+    page.active!.sql = "SELECT o.id, c.email, 3 AS total FROM orders o JOIN customers c ON o.customer_id = c.id";
+    page.run();
+    // "id" is bigint in both tables (one type), "email" only in customers, "total" is computed.
+    expect(page.columnTypes(page.active!)).toEqual(["bigint", "text", ""]);
+    expect(page.sourceLabel(page.active!)).toBe("Replica");
+    page.form.patchValue({ source: "leader", reason: "replica lag during incident" });
+    page.run();
+    expect(page.sourceLabel(page.active!)).toBe("Leader");
+    expect(["Ctrl+Enter", "⌘↵"]).toContain(page.runShortcut);
+    page.ngOnDestroy();
   });
 });

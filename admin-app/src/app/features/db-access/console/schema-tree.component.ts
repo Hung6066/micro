@@ -46,32 +46,49 @@ export interface SchemaTreeTable {
               <ul role="group">
                 @for (t of s.tables; track t.name) {
                   <li role="treeitem" aria-selected="false" [attr.aria-expanded]="isOpen('t:' + s.name + '.' + t.name)">
+                    <!-- One line per table: name (truncated, full name in the tooltip), row count, actions on hover/focus. -->
                     <div class="row">
                       <button
                         type="button"
-                        class="node"
+                        class="node name"
                         (click)="toggle('t:' + s.name + '.' + t.name)"
                         (dblclick)="insert.emit(qualified(s.name, t.name))"
-                        [title]="t.kind + ' · ~' + t.row_estimate"
+                        [title]="s.name + '.' + t.name + ' · ' + t.kind + ' · ~' + t.row_estimate + ' rows'"
                       >
-                        {{ isOpen("t:" + s.name + "." + t.name) ? "▾" : "▸" }}
-                        <span class="kind">{{ kindIcon(t.kind) }}</span> {{ t.name }}
-                        <span class="muted">~{{ estimate(t.row_estimate) }}</span>
+                        <span class="caret">{{ isOpen("t:" + s.name + "." + t.name) ? "▾" : "▸" }}</span>
+                        <span class="kind">{{ kindIcon(t.kind) }}</span>
+                        <span class="label">{{ t.name }}</span>
                       </button>
-                      <button type="button" class="link" (click)="selectTop.emit(qualified(s.name, t.name))">
-                        {{ "admin.dbAccessSelect100" | hhTranslate: "SELECT 100" }}
-                      </button>
-                      <button type="button" class="link" (click)="copy(qualified(s.name, t.name))">
-                        {{ "admin.dbAccessCopyName" | hhTranslate: "Copy name" }}
-                      </button>
+                      <span class="count">{{ estimate(t.row_estimate) }}</span>
+                      <span class="actions">
+                        <button
+                          type="button"
+                          class="icon"
+                          (click)="selectTop.emit(qualified(s.name, t.name))"
+                          [title]="'admin.dbAccessSelect100' | hhTranslate: 'SELECT 100'"
+                          [attr.aria-label]="('admin.dbAccessSelect100' | hhTranslate: 'SELECT 100') + ' ' + t.name"
+                        >▶</button>
+                        <button
+                          type="button"
+                          class="icon"
+                          (click)="copy(qualified(s.name, t.name))"
+                          [title]="'admin.dbAccessCopyName' | hhTranslate: 'Copy name'"
+                          [attr.aria-label]="('admin.dbAccessCopyName' | hhTranslate: 'Copy name') + ' ' + t.name"
+                        >⧉</button>
+                      </span>
                     </div>
                     @if (isOpen("t:" + s.name + "." + t.name)) {
                       <ul role="group">
                         @for (c of t.columns; track c.name) {
                           <li role="treeitem" aria-selected="false">
-                            <button type="button" class="node column" (dblclick)="insert.emit(quote(c.name))" [title]="c.type">
-                              {{ c.name }}
-                              <span class="muted">{{ c.type }}{{ c.nullable ? "" : " not null" }}</span>
+                            <button
+                              type="button"
+                              class="node name column"
+                              (dblclick)="insert.emit(quote(c.name))"
+                              [title]="c.name + ' · ' + c.type + (c.nullable ? '' : ' not null')"
+                            >
+                              <span class="label">{{ c.name }}</span>
+                              <span class="muted type">{{ c.type }}</span>
                               @if (c.pk) {
                                 <span class="badge">PK</span>
                               }
@@ -128,7 +145,58 @@ export interface SchemaTreeTable {
       .row {
         display: flex;
         gap: var(--space-xs, 0.25rem);
-        align-items: baseline;
+        align-items: center;
+        white-space: nowrap;
+      }
+      .row:hover {
+        background: var(--color-surface-hover, #f3f4f6);
+      }
+      .name {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs, 0.25rem);
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+      }
+      .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+      .type {
+        flex: none;
+      }
+      .column {
+        width: 100%;
+      }
+      .caret,
+      .kind {
+        flex: none;
+      }
+      .count {
+        flex: none;
+        color: var(--color-text-muted, #6b7280);
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+      /* Actions take no room until the row is hovered or focused (keyboard users get them on focus). */
+      .actions {
+        display: none;
+        flex: none;
+        gap: var(--space-xs, 0.25rem);
+      }
+      .row:hover .actions,
+      .row:focus-within .actions {
+        display: inline-flex;
+      }
+      .icon {
+        background: none;
+        border: 0;
+        padding: 0 var(--space-xs, 0.25rem);
+        cursor: pointer;
+        color: var(--color-primary, #1d4ed8);
+        font-size: 0.8rem;
       }
       .node {
         background: none;
@@ -218,6 +286,8 @@ export class SchemaTreeComponent {
   }
 
   estimate(rows: number): string {
+    // Postgres reports -1 for a table that was never analysed: the count is unknown, not zero.
+    if (rows < 0) return "—";
     if (rows >= 1_000_000) return `${(rows / 1_000_000).toFixed(1)}M`;
     if (rows >= 1_000) return `${(rows / 1_000).toFixed(1)}k`;
     return String(Math.max(0, rows));

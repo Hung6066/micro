@@ -852,6 +852,13 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     dbAccessPlanDetail: "Detail",
     delete: "Delete",
     dbAccessCancelFailed: "The statement could not be stopped; it ends on its own within the 30-second limit.",
+    dbAccessRunOn: "Run on",
+    dbAccessLeaderOnly: "Leader",
+    dbAccessGridHint: "Double-click a cell for its full value",
+    dbAccessResizeColumn: "Resize column",
+    dbAccessRow: "row",
+    dbAccessCopy: "Copy",
+    dbAccessCopied: "Copied",
     dbAccessStatus: {
       pending: "pending",
       active: "active",

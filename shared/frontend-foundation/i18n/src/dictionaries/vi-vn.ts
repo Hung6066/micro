@@ -854,6 +854,13 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     dbAccessPlanDetail: "Chi tiết",
     delete: "Xoá",
     dbAccessCancelFailed: "Không dừng được câu lệnh; câu sẽ tự kết thúc trong giới hạn 30 giây.",
+    dbAccessRunOn: "Chạy trên",
+    dbAccessLeaderOnly: "Leader",
+    dbAccessGridHint: "Nhấn đúp vào ô để xem giá trị đầy đủ",
+    dbAccessResizeColumn: "Đổi độ rộng cột",
+    dbAccessRow: "dòng",
+    dbAccessCopy: "Copy",
+    dbAccessCopied: "Đã copy",
     dbAccessStatus: {
       pending: "chờ duyệt",
       active: "đang hiệu lực",

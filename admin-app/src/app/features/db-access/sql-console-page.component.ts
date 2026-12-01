@@ -34,7 +34,7 @@ import { SqlEditorComponent } from "./console/sql-editor.component";
 import { SchemaTreeComponent } from "./console/schema-tree.component";
 import { ResultGridComponent } from "./console/result-grid.component";
 import { PlanTreeComponent } from "./console/plan-tree.component";
-import { DbSchema, PlanRow, Statement, errorOffset, flattenPlan, formatCountdown } from "./console/sql-text";
+import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, tableRefs } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
 /** Gateway limit (section 6): at most 1 000 rows, fetched in pages of 100 with `offset`. */
@@ -91,7 +91,7 @@ export interface ConsoleTab {
   ],
   template: `
     <hh-page-layout>
-      <hh-page-header hhPageHeader [title]="'admin.dbAccessConsole' | hhTranslate: 'SQL console'" [subtitle]="subtitle">
+      <hh-page-header hhPageHeader [title]="pageTitle || ('admin.dbAccessConsole' | hhTranslate: 'SQL console')" [subtitle]="subtitle">
         <span class="countdown" [class.warn]="endingSoon" [class.over]="expired" role="timer" aria-live="polite">
           {{ "admin.dbAccessTimeLeft" | hhTranslate: "Time left" }}: {{ countdown }}
         </span>
@@ -158,6 +158,27 @@ export interface ConsoleTab {
               </span>
             }
             <button type="button" class="tab add" (click)="addTab()" [attr.aria-label]="'admin.dbAccessNewTab' | hhTranslate: 'New tab'">+</button>
+            <span class="target" [formGroup]="form">
+              <label for="run-target">{{ "admin.dbAccessRunOn" | hhTranslate: "Run on" }}:</label>
+              @if (isRead) {
+                <select id="run-target" formControlName="source">
+                  <option value="replica">{{ "admin.dbAccessReplica" | hhTranslate: "Replica" }}</option>
+                  <option value="leader">{{ "admin.dbAccessLeader" | hhTranslate: "Leader (needs a reason)" }}</option>
+                </select>
+                @if (form.controls.source.value === "leader") {
+                  <input
+                    formControlName="reason"
+                    maxlength="500"
+                    class="reason"
+                    [placeholder]="'admin.dbAccessLeaderReason' | hhTranslate: 'Why read from the leader?'"
+                    [attr.aria-label]="'admin.dbAccessLeaderReason' | hhTranslate: 'Why read from the leader?'"
+                    data-testid="leader-reason"
+                  />
+                }
+              } @else {
+                <strong id="run-target">{{ "admin.dbAccessLeaderOnly" | hhTranslate: "Leader" }}</strong>
+              }
+            </span>
           </div>
 
           @for (tab of tabs; track tab.id) {
@@ -174,26 +195,34 @@ export interface ConsoleTab {
           }
 
           <form class="controls" [formGroup]="form" (ngSubmit)="run()">
-            <hh-action-button type="submit" kind="primary" icon="play_arrow" [disabled]="!canRun" [label]="'admin.dbAccessRun' | hhTranslate: 'Run'" />
-            <hh-action-button kind="secondary" icon="account_tree" [disabled]="!canRun" [label]="'admin.dbAccessExplain' | hhTranslate: 'Explain'" (pressed)="explain()" />
-            @if (running) {
-              <hh-action-button kind="danger" icon="stop" [label]="'admin.dbAccessStop' | hhTranslate: 'Stop'" (pressed)="cancel()" />
-            }
-            <hh-action-button kind="secondary" icon="format_align_left" [disabled]="expired" [label]="'admin.dbAccessFormat' | hhTranslate: 'Format'" (pressed)="format()" />
-            @if (isRead) {
-              <select formControlName="source" [attr.aria-label]="'admin.dbAccessSource' | hhTranslate: 'Source'">
-                <option value="replica">{{ "admin.dbAccessReplica" | hhTranslate: "Replica" }}</option>
-                <option value="leader">{{ "admin.dbAccessLeader" | hhTranslate: "Leader (needs a reason)" }}</option>
-              </select>
-              @if (form.controls.source.value === "leader") {
-                <input formControlName="reason" maxlength="500" class="reason" [placeholder]="'admin.dbAccessLeaderReason' | hhTranslate: 'Why read from the leader?'" data-testid="leader-reason" />
+            <!-- Query actions on the left, saving on the right. -->
+            <span class="group">
+              <hh-action-button
+                type="submit"
+                kind="primary"
+                icon="play_arrow"
+                [disabled]="!canRun"
+                [label]="('admin.dbAccessRun' | hhTranslate: 'Run') + ' (' + runShortcut + ')'"
+              />
+              <hh-action-button kind="secondary" icon="account_tree" [disabled]="!canRun" [label]="'admin.dbAccessExplain' | hhTranslate: 'Explain'" (pressed)="explain()" />
+              @if (running) {
+                <hh-action-button kind="danger" icon="stop" [label]="'admin.dbAccessStop' | hhTranslate: 'Stop'" (pressed)="cancel()" />
               }
-            }
-            <input formControlName="saveName" maxlength="128" class="save-name" [placeholder]="'admin.dbAccessSaveName' | hhTranslate: 'Name to save as'" />
-            <hh-action-button kind="secondary" icon="bookmark" [disabled]="!canSave" [label]="'admin.save' | hhTranslate: 'Save'" (pressed)="saveQuery()" />
-            @if (canExport) {
-              <hh-action-button kind="secondary" icon="download" [disabled]="!canRun" [label]="'admin.dbAccessExportCsv' | hhTranslate: 'Export CSV'" (pressed)="exportCsv()" />
-            }
+              <hh-action-button kind="secondary" icon="format_align_left" [disabled]="expired" [label]="'admin.dbAccessFormat' | hhTranslate: 'Format'" (pressed)="format()" />
+              @if (canExport) {
+                <hh-action-button kind="secondary" icon="download" [disabled]="!canRun" [label]="'admin.dbAccessExportCsv' | hhTranslate: 'Export CSV'" (pressed)="exportCsv()" />
+              }
+            </span>
+            <span class="group save">
+              <input
+                formControlName="saveName"
+                maxlength="128"
+                class="save-name"
+                [placeholder]="'admin.dbAccessSaveName' | hhTranslate: 'Name to save as'"
+                [attr.aria-label]="'admin.dbAccessSaveName' | hhTranslate: 'Name to save as'"
+              />
+              <hh-action-button kind="secondary" icon="bookmark" [disabled]="!canSave" [label]="'admin.save' | hhTranslate: 'Save'" (pressed)="saveQuery()" />
+            </span>
           </form>
 
           @if (isWrite && transactionOpen) {
@@ -224,6 +253,7 @@ export interface ConsoleTab {
                 @if (tab.durationMs !== null) {
                   · {{ tab.durationMs }} ms
                 }
+                · {{ sourceLabel(tab) }}
                 @if (tab.result.truncated) {
                   · {{ "admin.dbAccessTruncated" | hhTranslate: "truncated" }}
                 }
@@ -232,7 +262,13 @@ export interface ConsoleTab {
                 }
               </p>
               @if (tab.result.columns.length) {
-                <app-result-grid [columns]="tab.result.columns" [rows]="tab.result.rows" [canLoadMore]="canLoadMore(tab)" (loadMore)="loadMore()" />
+                <app-result-grid
+                  [columns]="tab.result.columns"
+                  [rows]="tab.result.rows"
+                  [types]="columnTypes(tab)"
+                  [canLoadMore]="canLoadMore(tab)"
+                  (loadMore)="loadMore()"
+                />
               }
             }
           }
@@ -244,11 +280,15 @@ export interface ConsoleTab {
     `
       .layout {
         display: grid;
-        grid-template-columns: minmax(14rem, 18rem) 1fr;
+        grid-template-columns: auto 1fr;
         gap: var(--space-md);
         align-items: start;
       }
       .side {
+        width: 18rem;
+        min-width: 12rem;
+        max-width: 40rem;
+        resize: horizontal;
         max-height: 80vh;
         overflow: auto;
       }
@@ -293,6 +333,19 @@ export interface ConsoleTab {
         flex-wrap: wrap;
         gap: var(--space-sm);
         align-items: center;
+        justify-content: space-between;
+      }
+      .group {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+        align-items: center;
+      }
+      .target {
+        display: inline-flex;
+        gap: var(--space-xs, 0.25rem);
+        align-items: center;
+        margin-left: auto;
       }
       .reason {
         flex: 1 1 14rem;
@@ -442,8 +495,42 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     return formatCountdown(this.remainingMs);
   }
 
+  /** Friendly catalog name ("IdentityService"); the osdb_ name stays in the subtitle. */
+  get pageTitle(): string {
+    if (!this.grant) return "";
+    const name = this.catalog?.databases.find((db) => db.id === this.grant!.databaseId)?.displayName;
+    return name ? `${name}` : "";
+  }
+
   get subtitle(): string {
     return this.grant ? `${this.grant.db} · ${this.grant.level}` : "";
+  }
+
+  /** Shortcut shown on the Run button (macOS uses ⌘). */
+  get runShortcut(): string {
+    return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘↵" : "Ctrl+Enter";
+  }
+
+  /** Where the last statement of a tab ran: the chosen replica/leader on read grants, the leader on write grants. */
+  sourceLabel(tab: ConsoleTab): string {
+    const leader = !this.isRead || tab.lastRequest?.source === "leader";
+    return leader ? this.i18n.t("admin.dbAccessLeaderOnly", "Leader") : this.i18n.t("admin.dbAccessReplica", "Replica");
+  }
+
+  /**
+   * Best-effort types for the result columns: a column name found in exactly one type among the tables the
+   * statement reads (the gateway result carries names only). Unknown -> "".
+   */
+  columnTypes(tab: ConsoleTab): string[] {
+    const columns = tab.result?.columns ?? [];
+    if (!this.schema || !tab.lastStatement) return columns.map(() => "");
+    const tables = tableRefs(tab.lastStatement.text)
+      .map((ref) => findTable(this.schema, ref.table, ref.schema)?.table)
+      .filter((table): table is NonNullable<typeof table> => !!table);
+    return columns.map((name) => {
+      const types = new Set(tables.flatMap((table) => table.columns.filter((c) => c.name === name).map((c) => c.type)));
+      return types.size === 1 ? [...types][0] : "";
+    });
   }
 
   get canRun(): boolean {
