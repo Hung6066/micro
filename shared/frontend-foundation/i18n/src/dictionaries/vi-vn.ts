@@ -893,6 +893,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     dbAccessFreshSignIn: "Lần đăng nhập đã quá 15 phút và IdentityService yêu cầu đăng nhập lại cho thao tác này. Đăng xuất, đăng nhập lại (passkey hoặc MFA) rồi thử lại; các tab được giữ cho tới khi bạn rời trang.",
     dbAccessGrantEnding: "Quyền sắp hết hạn trong vài giây; hãy xin quyền mới để tiếp tục.",
     dbAccessOffline: "Không kết nối được IdentityService.",
+    dbAccessNewQuery: "Câu lệnh mới",
+    dbAccessOpenTabs: "Mở tab",
+    dbAccessMaskedColumnsCount: "cột bị che (không lọc hay sắp xếp)",
     dbAccessStatus: {
       pending: "chờ duyệt",
       active: "đang hiệu lực",

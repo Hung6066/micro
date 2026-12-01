@@ -891,6 +891,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     dbAccessFreshSignIn: "Your sign-in is more than 15 minutes old and IdentityService asks for a fresh one for this action. Sign out, sign in again (passkey or MFA), then retry; your tabs are kept until you leave the page.",
     dbAccessGrantEnding: "The grant ends in a few seconds; request a new one to keep working.",
     dbAccessOffline: "IdentityService could not be reached.",
+    dbAccessNewQuery: "New query",
+    dbAccessOpenTabs: "Open a tab",
+    dbAccessMaskedColumnsCount: "masked columns (no filter or sort)",
     dbAccessStatus: {
       pending: "pending",
       active: "active",

@@ -264,8 +264,10 @@ describe("SqlConsolePageComponent", () => {
     page.viewerRun("SELECT * FROM public.customers LIMIT 101 OFFSET 0").subscribe();
     expect(query).toHaveBeenCalledWith("g-1", "s-1", { sql: "SELECT * FROM public.customers LIMIT 101 OFFSET 0", source: "replica" });
     expect(page.maskedLevel).toBeTrue();
+    expect(page.hasTab("erd")).toBeFalse();
     page.openDiagram();
     expect(page.active!.kind).toBe("erd");
+    expect(page.hasTab("erd")).toBeTrue();
     page.openHistory();
     expect(page.active!.kind).toBe("history");
     page.openStatement("SELECT * FROM orders WHERE id = $1");

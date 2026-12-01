@@ -98,6 +98,43 @@ public sealed class AssurancePolicyMiddlewareTests
         Assert.True(called);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/8911dfc1-3eb4-4753-ae54-be7c5475256e/query")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/F45F0DF8-90FA-4D93-BD59-10D4D2F11E69/sessions/s1/explain")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/cancel")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/commit")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/rollback")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/export")]
+    [InlineData("DELETE", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1")]
+    public async Task Sql_console_session_calls_are_not_held_to_the_admin_write_step_up(string method, string path)
+    {
+        // User decision 2026-12-01: the grant (approved with fresh MFA) and the BFF/gateway checks govern these.
+        Assert.Null(AssurancePolicyMiddleware.ResolveJourney(path));
+        var called = 0;
+        var middleware = new AssurancePolicyMiddleware(_ =>
+        {
+            called++;
+            return Task.CompletedTask;
+        }, Environment("Production"));
+        await middleware.InvokeAsync(Context(method, path, "pwd"), Policy());
+        Assert.Equal(1, called);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/admin/db-access/grants")]
+    [InlineData("/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/approve")]
+    [InlineData("/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/revoke")]
+    [InlineData("/api/v1/admin/db-access/catalog")]
+    [InlineData("/api/v1/admin/db-access/column-classification/changes")]
+    [InlineData("/api/v1/admin/db-access/saved-queries/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/share")]
+    [InlineData("/api/v1/admin/db-access/grants/not-a-guid/sessions/s1/query")]
+    [InlineData("/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/query/extra")]
+    [InlineData("/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/drop")]
+    [InlineData("/api/v1/admin/users/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions")]
+    public void Everything_else_under_admin_keeps_the_admin_write_journey(string path) =>
+        Assert.Equal("admin-write", AssurancePolicyMiddleware.ResolveJourney(path));
+
     [Fact]
     public async Task Insufficient_assurance_is_denied_for_admin_write()
     {

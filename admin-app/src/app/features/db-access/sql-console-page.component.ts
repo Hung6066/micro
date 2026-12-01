@@ -187,9 +187,20 @@ export interface ConsoleTab {
                 }
               </span>
             }
-            <button type="button" class="tab add" (click)="addTab()" [attr.aria-label]="'admin.dbAccessNewTab' | hhTranslate: 'New tab'">+</button>
-            <button type="button" class="tab add" (click)="openDiagram()" [title]="'admin.dbAccessDiagram' | hhTranslate: 'Schema diagram'">⧉ {{ "admin.dbAccessDiagramShort" | hhTranslate: "Diagram" }}</button>
-            <button type="button" class="tab add" (click)="openHistory()">🕘 {{ "admin.dbAccessHistory" | hhTranslate: "My history" }}</button>
+            <!-- Tools that open a tab: set apart from the open tabs so the same name never appears twice. -->
+            <span class="tools" role="group" [attr.aria-label]="'admin.dbAccessOpenTabs' | hhTranslate: 'Open a tab'">
+              <button type="button" class="link" (click)="addTab()" [title]="'admin.dbAccessNewTab' | hhTranslate: 'New tab'">
+                + {{ "admin.dbAccessNewQuery" | hhTranslate: "New query" }}
+              </button>
+              @if (!hasTab("erd")) {
+                <button type="button" class="link" (click)="openDiagram()" [title]="'admin.dbAccessDiagram' | hhTranslate: 'Schema diagram'">
+                  ⧉ {{ "admin.dbAccessDiagramShort" | hhTranslate: "Diagram" }}
+                </button>
+              }
+              @if (!hasTab("history")) {
+                <button type="button" class="link" (click)="openHistory()">🕘 {{ "admin.dbAccessHistory" | hhTranslate: "My history" }}</button>
+              }
+            </span>
             <span class="target" [formGroup]="form">
               <label for="run-target">{{ "admin.dbAccessRunOn" | hhTranslate: "Run on" }}:</label>
               @if (isRead) {
@@ -390,6 +401,14 @@ export interface ConsoleTab {
         border-color: var(--color-primary, #1d4ed8);
         box-shadow: inset 0 -0.15rem 0 var(--color-primary, #1d4ed8);
         font-weight: 600;
+      }
+      .tools {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs, 0.25rem);
+        padding-left: var(--space-sm);
+        margin-left: var(--space-xs, 0.25rem);
+        border-left: thin solid var(--color-border, #d0d4da);
       }
       button.tab.add {
         cursor: pointer;
@@ -746,6 +765,11 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     }
     this.addTab("", this.i18n.t("admin.dbAccessDiagramShort", "Diagram"));
     this.tabs[this.tabs.length - 1].kind = "erd";
+  }
+
+  /** Whether a diagram or history tab is already open (its tool button is then hidden; the tab is the way back). */
+  hasTab(kind: ConsoleTab["kind"]): boolean {
+    return this.tabs.some((tab) => tab.kind === kind);
   }
 
   openHistory(): void {

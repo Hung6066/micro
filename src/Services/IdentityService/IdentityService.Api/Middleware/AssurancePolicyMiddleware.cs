@@ -14,6 +14,20 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
         HttpMethods.Post, HttpMethods.Put, HttpMethods.Patch, HttpMethods.Delete
     };
 
+    /// <summary>
+    /// SQL console calls on an approved database access grant (open/close a gateway session, query, explain,
+    /// cancel, commit, rollback, export). Exempt from the 15-minute admin-write step-up (user decision,
+    /// 2026-12-01): a grant lasts up to 4 hours and was approved with a fresh MFA (a passkey on secret
+    /// databases); every call still needs the caller's own active grant and an MFA sign-in (the BFF mints the
+    /// gateway token only then), and the gateway checks, limits, masks and audits each statement.
+    /// Requesting, approving and revoking grants, catalog and masking changes and saved queries stay admin-write.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex DbAccessConsoleSession = new(
+        "^/api/v1/admin/db-access/grants/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/sessions" +
+        "(/[A-Za-z0-9_-]{1,128}(/(query|explain|cancel|commit|rollback|export))?)?/?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(100));
+
     public async Task InvokeAsync(HttpContext context, AssurancePolicyService assurancePolicy)
     {
         // Integration tests exercise endpoint contracts with a password-only
@@ -98,7 +112,7 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
         await next(context);
     }
 
-    internal static string? ResolveJourney(string path)
+    public static string? ResolveJourney(string path)
     {
         // Break-glass routes live under /api/v1/admin/iam, so they must be matched
         // before the admin-write prefix: admin-write does not allow break-glass, and
@@ -106,6 +120,9 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
         // journey". The break-glass journey still requires aal2 with MFA/passkey.
         if (path.Contains("break-glass", StringComparison.OrdinalIgnoreCase))
             return "break-glass";
+
+        if (DbAccessConsoleSession.IsMatch(path))
+            return null;
 
         if (path.StartsWith("/api/v1/admin/iam", StringComparison.OrdinalIgnoreCase) ||
             (path.StartsWith("/api/v1/admin", StringComparison.OrdinalIgnoreCase) &&

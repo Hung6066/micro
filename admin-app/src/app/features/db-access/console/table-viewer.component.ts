@@ -78,7 +78,9 @@ import {
       }
       <button type="button" class="link" (click)="addFilter()" [disabled]="!draftColumn">{{ "admin.dbAccessAddFilter" | hhTranslate: "Add filter" }}</button>
       @if (maskedColumns.length && maskedLevel) {
-        <span class="muted">🔒 {{ maskedColumns.join(", ") }}: {{ "admin.dbAccessMaskedNoFilter" | hhTranslate: "masked, no filter or sort" }}</span>
+        <span class="muted masked-note" [title]="maskedColumns.join(', ')">
+          🔒 {{ maskedColumns.length }} {{ "admin.dbAccessMaskedColumnsCount" | hhTranslate: "masked columns (no filter or sort)" }}
+        </span>
       }
     </div>
 
