@@ -189,6 +189,67 @@ export function resolveQualifier(schema: DbSchema | null, sql: string, qualifier
   return ref ? findTable(schema, ref.table, ref.schema) : null;
 }
 
+const str = (value: unknown): string => (typeof value === "string" ? value : value == null ? "" : String(value));
+const strs = (value: unknown): string[] => (Array.isArray(value) ? value.map(str).filter(Boolean) : []);
+
+/**
+ * Makes a gateway schema (contract 16.2) safe for the UI: any field the gateway sends as null or leaves out
+ * becomes an empty string or list, row_estimate stays null when unknown (never analyzed) and unnamed entries
+ * are dropped. Completion, the schema tree, the diagram and the table viewer then never meet a null they
+ * would call a method on.
+ */
+export function normalizeSchema(raw: unknown): DbSchema {
+  const root = (raw ?? {}) as Record<string, unknown>;
+  const schemas = (Array.isArray(root["schemas"]) ? root["schemas"] : []) as Record<string, unknown>[];
+  const functions = (Array.isArray(root["functions"]) ? root["functions"] : []) as Record<string, unknown>[];
+  const kinds = ["table", "view", "matview", "foreign"];
+  return {
+    generated_at: str(root["generated_at"]),
+    truncated: root["truncated"] === true,
+    schemas: schemas
+      .filter((s) => str(s?.["name"]))
+      .map((s) => ({
+        name: str(s["name"]),
+        tables: ((Array.isArray(s["tables"]) ? s["tables"] : []) as Record<string, unknown>[])
+          .filter((t) => str(t?.["name"]))
+          .map((t) => ({
+            name: str(t["name"]),
+            kind: (kinds.includes(str(t["kind"])) ? str(t["kind"]) : "table") as DbSchemaTable["kind"],
+            row_estimate: typeof t["row_estimate"] === "number" && t["row_estimate"] >= 0 ? (t["row_estimate"] as number) : null,
+            columns: ((Array.isArray(t["columns"]) ? t["columns"] : []) as Record<string, unknown>[])
+              .filter((c) => str(c?.["name"]))
+              .map((c) => ({
+                name: str(c["name"]),
+                type: str(c["type"]),
+                nullable: c["nullable"] !== false,
+                default: c["default"] == null ? null : str(c["default"]),
+                pk: c["pk"] === true,
+                masked: c["masked"] === true,
+                mask: c["mask"] == null ? null : str(c["mask"]),
+              })),
+            primary_key: strs(t["primary_key"]),
+            foreign_keys: ((Array.isArray(t["foreign_keys"]) ? t["foreign_keys"] : []) as Record<string, unknown>[])
+              .filter((fk) => str(fk?.["ref_table"]) && strs(fk["columns"]).length)
+              .map((fk) => ({
+                name: str(fk["name"]),
+                columns: strs(fk["columns"]),
+                ref_schema: str(fk["ref_schema"]) || str(s["name"]),
+                ref_table: str(fk["ref_table"]),
+                ref_columns: strs(fk["ref_columns"]),
+              })),
+            indexes: ((Array.isArray(t["indexes"]) ? t["indexes"] : []) as Record<string, unknown>[]).map((index) => ({
+              name: str(index?.["name"]),
+              columns: strs(index?.["columns"]),
+              unique: index?.["unique"] === true,
+            })),
+          })),
+      })),
+    functions: functions
+      .filter((fn) => str(fn?.["name"]))
+      .map((fn) => ({ schema: str(fn["schema"]), name: str(fn["name"]), args: str(fn["args"]), returns: str(fn["returns"]) })),
+  };
+}
+
 export function quoteIdent(name: string): string {
   return /^[a-z_][a-z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }

@@ -54,7 +54,7 @@ export interface SchemaTreeTable {
                         class="node name"
                         (click)="toggle('t:' + s.name + '.' + t.name)"
                         (dblclick)="insert.emit(qualified(s.name, t.name))"
-                        [title]="s.name + '.' + t.name + ' · ' + t.kind + ' · ~' + t.row_estimate + ' rows'"
+                        [title]="s.name + '.' + t.name + ' · ' + t.kind + (t.row_estimate === null ? '' : ' · ~' + t.row_estimate + ' rows')"
                       >
                         <span class="caret">{{ isOpen("t:" + s.name + "." + t.name) ? "▾" : "▸" }}</span>
                         <span class="kind">{{ kindIcon(t.kind) }}</span>

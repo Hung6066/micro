@@ -39,7 +39,7 @@ import { PlanTreeComponent } from "./console/plan-tree.component";
 import { TableViewerComponent } from "./console/table-viewer.component";
 import { ErdComponent } from "./console/erd.component";
 import { QueryHistoryComponent } from "./console/query-history.component";
-import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, tableRefs } from "./console/sql-text";
+import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, normalizeSchema, tableRefs } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
 /** Gateway limit (section 6): at most 1 000 rows, fetched in pages of 100 with `offset`. */
@@ -799,7 +799,8 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     this.schemaLoading = true;
     this.api.schema(this.grantId, this.sessionId, refresh).subscribe({
       next: (schema) => {
-        this.schema = schema;
+        // Contract 16.2 fields can be null (e.g. row_estimate for never-analyzed tables): normalize once here.
+        this.schema = normalizeSchema(schema);
         this.schemaLoading = false;
         this.cdr.markForCheck();
       },

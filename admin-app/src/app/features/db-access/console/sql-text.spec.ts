@@ -4,6 +4,7 @@ import {
   flattenPlan,
   formatCountdown,
   joinHints,
+  normalizeSchema,
   resolveQualifier,
   splitStatements,
   statementAt,
@@ -132,5 +133,41 @@ describe("sql-text", () => {
     expect(formatCountdown(3_725_000)).toBe("1:02:05");
     expect(formatCountdown(-5)).toBe("0:00");
     expect(toTsv(["a", "b"], [[1, null], ["x\ty", { k: 1 }]])).toBe('a\tb\n1\t\nx y\t{"k":1}');
+  });
+
+  it("normalizes null and missing schema fields from the gateway", () => {
+    const schema = normalizeSchema({
+      generated_at: null,
+      schemas: [
+        {
+          name: "public",
+          tables: [
+            {
+              name: "events",
+              kind: null,
+              row_estimate: -1,
+              columns: [{ name: "id", type: null, nullable: null, pk: true, masked: null, mask: null }, { name: null }],
+              primary_key: null,
+              foreign_keys: [{ name: "fk", columns: ["user_id"], ref_schema: null, ref_table: "users", ref_columns: null }, { ref_table: null }],
+              indexes: null,
+            },
+            { name: null },
+          ],
+        },
+        { name: null, tables: [] },
+      ],
+      functions: [{ schema: "public", name: "f", args: null, returns: null }, { name: null }],
+    });
+    const table = schema.schemas[0].tables[0];
+    expect(schema.schemas.length).toBe(1);
+    expect(schema.schemas[0].tables.length).toBe(1);
+    expect(table.kind).toBe("table");
+    expect(table.row_estimate).toBeNull();
+    expect(table.columns).toEqual([{ name: "id", type: "", nullable: true, default: null, pk: true, masked: false, mask: null }]);
+    expect(table.primary_key).toEqual([]);
+    expect(table.indexes).toEqual([]);
+    expect(table.foreign_keys).toEqual([{ name: "fk", columns: ["user_id"], ref_schema: "public", ref_table: "users", ref_columns: [] }]);
+    expect(schema.functions).toEqual([{ schema: "public", name: "f", args: "", returns: "" }]);
+    expect(normalizeSchema(null).schemas).toEqual([]);
   });
 });
