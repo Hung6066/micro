@@ -1,3 +1,4 @@
+import { CONSOLE_CONTROL_STYLES } from "./console-styles";
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { DbSchema } from "./sql-text";
@@ -87,6 +88,7 @@ import { ERD_HEADER, ERD_ROW, ErdLayout, layoutErd } from "./erd-layout";
     }
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       :host {
         display: flex;
@@ -150,13 +152,6 @@ import { ERD_HEADER, ERD_ROW, ErdLayout, layoutErd } from "./erd-layout";
       .muted {
         color: var(--color-text-muted, #6b7280);
         font-size: 0.8rem;
-      }
-      .link {
-        background: none;
-        border: 0;
-        cursor: pointer;
-        color: var(--color-primary, #1d4ed8);
-        font-size: 1rem;
       }
     `,
   ],

@@ -181,28 +181,52 @@ public static class DbAccessConsoleEndpoints
         return await SendAsync(clients, HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/{action}", token!, body, ct);
     }
 
-    /// <summary>The caller must own an active grant and have a second factor in this session.</summary>
+    /// <summary>A grant this close to its end gets no new session token (the gateway would close it at once).</summary>
+    public static readonly TimeSpan GrantEndingMargin = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The caller must own an active grant and have a second factor in this session. Every refusal is logged at
+    /// Warning with its reason code (grant and user ids only) and answered with its own errorCode.
+    /// </summary>
     private static async Task<(DbAccessGrant? Grant, string? Token, IResult? Error)> AuthorizeAsync(
         Guid grantId, HttpContext http, IdentityDbContext db, DbAccessSessionTokenIssuer tokens,
         IOptionsMonitor<DbAccessOptions> options, TimeProvider clock, CancellationToken ct)
     {
+        var logger = http.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("DbAccess.Console");
+        (DbAccessGrant?, string?, IResult?) Refuse(int status, string code, string detail, Guid? userId)
+        {
+            logger?.LogWarning("db_access_console_refused {Reason} grant {GrantId} user {UserId} path {Path}",
+                code, grantId, userId, http.Request.Path.Value);
+            return (null, null, DbAccessEndpoints.Problem(status, code, detail));
+        }
+
         if (!options.CurrentValue.Enabled)
-            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_disabled", "Database access is disabled."));
+            return Refuse(StatusCodes.Status404NotFound, "db_access_disabled", "Database access is disabled.", null);
         if (await DbAccessEndpoints.ResolveActorAsync(http, db, ct) is not { } actor)
-            return (null, null, Results.Forbid());
+            return Refuse(StatusCodes.Status403Forbidden, "db_access_unknown_user", "Your account could not be resolved; sign in again.", null);
         var grant = await db.DbAccessGrants.AsNoTracking().FirstOrDefaultAsync(item => item.Id == grantId, ct);
         // Someone else's grant looks like a missing one.
         if (grant is null || grant.RequestedBy != actor.Id)
-            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_grant_not_found", "The grant does not exist."));
+            return Refuse(StatusCodes.Status404NotFound, "db_access_grant_not_found", "The grant does not exist.", actor.Id);
         var now = clock.GetUtcNow().UtcDateTime;
         if (DbAccessPolicy.ContractStatus(grant.Status, grant.ExpiresAt, now) != "active")
-            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_grant_inactive", "The grant is not active."));
+            return Refuse(StatusCodes.Status403Forbidden, "db_access_grant_inactive", "The grant is not active any more.", actor.Id);
+        if (grant.ExpiresAt is { } end && end - now < GrantEndingMargin)
+            return Refuse(StatusCodes.Status403Forbidden, "db_access_grant_ending",
+                "The grant ends in a few seconds; request a new one to keep working.", actor.Id);
         if (grant.RequiresPasskey && !Application.Assurance.AssuranceClaimResolver.ResolveFactors(http.User).Contains("passkey"))
+        {
+            logger?.LogWarning("db_access_console_refused {Reason} grant {GrantId} user {UserId} path {Path}",
+                "passkey_step_up_required", grantId, actor.Id, http.Request.Path.Value);
             return (null, null, DbAccessEndpoints.PasskeyRequired());
+        }
+        if (DbAccessSessionTokenIssuer.ResolveAmr(http.User) is null)
+            return Refuse(StatusCodes.Status403Forbidden, "db_access_mfa_session_required",
+                "This sign-in has no second factor; sign in again with MFA or a passkey to use the SQL console.", actor.Id);
         var issued = await tokens.IssueAsync(http.User, grant, actor.Email, ct);
         if (issued is null)
-            return (null, null, DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "step_up_required",
-                "The SQL console needs a session signed in with MFA or a passkey."));
+            return Refuse(StatusCodes.Status403Forbidden, "db_access_token_unavailable",
+                "A session token could not be issued for this grant; reload the page or request a new grant.", actor.Id);
         return (grant, issued.Token, null);
     }
 

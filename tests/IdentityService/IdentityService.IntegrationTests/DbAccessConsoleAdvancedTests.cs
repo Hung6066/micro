@@ -181,6 +181,40 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
             await DbAccessSavedQueryEndpoints.List(db, Principal(reader), context, CancellationToken.None)).Value!);
     }
 
+    [Fact]
+    public async Task Console_refusals_have_their_own_error_codes()
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var (db, options, clock, tokens) = Services(scope);
+        var gateway = new RecordingGateway();
+
+        // A grant ending within the margin gets no new token: a clear "ending" error, not a step-up one.
+        var ending = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");
+        await db.DbAccessGrants.Where(item => item.Id == ending)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiresAt, DateTime.UtcNow.AddSeconds(10)));
+        var endingResult = await DbAccessConsoleEndpoints.OpenSession(ending, AdminContext(scope), db, tokens, gateway, options, clock, CancellationToken.None);
+        Assert.Equal("db_access_grant_ending", ErrorCode(endingResult));
+
+        // A sign-in without a second factor.
+        var active = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");
+        var passwordOnly = new DefaultHttpContext
+        {
+            RequestServices = scope.ServiceProvider,
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", IdentityTestData.AdminId.ToString("D")),
+                new Claim("principal_type", "human"),
+                new Claim("amr", "pwd"),
+            ], "test")),
+        };
+        var noMfa = await DbAccessConsoleEndpoints.OpenSession(active, passwordOnly, db, tokens, gateway, options, clock, CancellationToken.None);
+        Assert.Equal("db_access_mfa_session_required", ErrorCode(noMfa));
+        Assert.Empty(gateway.Requests);
+    }
+
+    private static string? ErrorCode(IResult result) =>
+        Assert.IsType<ProblemHttpResult>(result).ProblemDetails.Extensions.TryGetValue("errorCode", out var code) ? code?.ToString() : null;
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private static async Task RemoveFromSharingGroupsAsync(IdentityDbContext db, Guid userId)

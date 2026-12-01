@@ -888,6 +888,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     dbAccessShare: "Share with readers who hold access",
     dbAccessUnshare: "Stop sharing",
     dbAccessShareWarning: "Share the full text of this query, including any values in it (emails, IDs…), with everyone who currently holds access to this database? The share is audited.",
+    dbAccessFreshSignIn: "Your sign-in is more than 15 minutes old and IdentityService asks for a fresh one for this action. Sign out, sign in again (passkey or MFA), then retry; your tabs are kept until you leave the page.",
+    dbAccessGrantEnding: "The grant ends in a few seconds; request a new one to keep working.",
+    dbAccessOffline: "IdentityService could not be reached.",
     dbAccessStatus: {
       pending: "pending",
       active: "active",

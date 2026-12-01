@@ -1,3 +1,4 @@
+import { CONSOLE_CONTROL_STYLES } from "./console-styles";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, inject } from "@angular/core";
 import { DatePipe } from "@angular/common";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
@@ -84,6 +85,7 @@ export function filterHistory(records: DbAccessAuditRecord[], search: string, ou
     <p class="muted">{{ "admin.dbAccessHistoryNote" | hhTranslate: "Values are replaced by $1, $2… in history; fill them in before running." }}</p>
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       :host {
         display: flex;
@@ -125,13 +127,6 @@ export function filterHistory(records: DbAccessAuditRecord[], search: string, ou
       }
       .muted {
         color: var(--color-text-muted, #6b7280);
-      }
-      .link {
-        background: none;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-        color: var(--color-primary, #1d4ed8);
       }
       .sr-only {
         position: absolute;

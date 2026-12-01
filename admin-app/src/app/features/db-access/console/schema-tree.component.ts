@@ -1,3 +1,4 @@
+import { CONSOLE_CONTROL_STYLES } from "./console-styles";
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { DbSchema, DbSchemaTable, quoteIdent } from "./sql-text";
@@ -125,6 +126,7 @@ export interface SchemaTreeTable {
     }
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       :host {
         display: block;
@@ -213,14 +215,6 @@ export interface SchemaTreeTable {
         text-align: left;
         font: inherit;
         color: inherit;
-      }
-      .link {
-        background: none;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-        font-size: 0.75rem;
-        color: var(--color-primary, #1d4ed8);
       }
       .muted {
         color: var(--color-text-muted, #6b7280);

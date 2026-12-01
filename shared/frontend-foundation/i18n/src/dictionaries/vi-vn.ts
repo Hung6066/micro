@@ -890,6 +890,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     dbAccessShare: "Chia sẻ với người đang có quyền",
     dbAccessUnshare: "Ngừng chia sẻ",
     dbAccessShareWarning: "Chia sẻ toàn bộ nội dung câu lệnh này, kể cả các giá trị trong đó (email, ID…), với mọi người đang có quyền vào cơ sở dữ liệu này? Việc chia sẻ được ghi audit.",
+    dbAccessFreshSignIn: "Lần đăng nhập đã quá 15 phút và IdentityService yêu cầu đăng nhập lại cho thao tác này. Đăng xuất, đăng nhập lại (passkey hoặc MFA) rồi thử lại; các tab được giữ cho tới khi bạn rời trang.",
+    dbAccessGrantEnding: "Quyền sắp hết hạn trong vài giây; hãy xin quyền mới để tiếp tục.",
+    dbAccessOffline: "Không kết nối được IdentityService.",
     dbAccessStatus: {
       pending: "chờ duyệt",
       active: "đang hiệu lực",

@@ -1,3 +1,4 @@
+import { CONSOLE_CONTROL_STYLES } from "./console-styles";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from "@angular/core";
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
@@ -111,7 +112,9 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
       </div>
       <cdk-virtual-scroll-viewport class="body" [itemSize]="rowHeight" [style.width.px]="totalWidth">
         <div *cdkVirtualFor="let row of view; let r = index" class="row" role="row" [style.height.px]="rowHeight">
-          <div class="cell rownum" role="rowheader" [style.width.px]="rowNumberWidth">{{ r + 1 }}</div>
+          <div class="cell rownum" role="rowheader" [style.width.px]="rowNumberWidth" [style.height.px]="rowHeight" [style.line-height.px]="rowHeight - 1">
+            {{ r + 1 }}
+          </div>
           @for (value of row; track $index) {
             <div
               role="gridcell"
@@ -121,6 +124,8 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
               [class.null]="value === null || value === undefined"
               [class.selected]="isSelected(r, $index)"
               [style.width.px]="widths[$index]"
+              [style.height.px]="rowHeight"
+              [style.line-height.px]="rowHeight - 1"
               (mousedown)="select(r, $index, $event)"
               (dblclick)="openDetail(r, $index)"
             >
@@ -143,6 +148,7 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
     }
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       :host {
         display: flex;
@@ -180,9 +186,18 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
         border-right: thin solid var(--color-border, #e5e7eb);
         border-bottom: thin solid var(--color-border, #e5e7eb);
         background: var(--color-surface, #fff);
-        line-height: 1.75rem;
         user-select: none;
         box-sizing: border-box;
+      }
+      /* Fixed header height: two lines (name, type) always fit and never push into the rows. */
+      .header {
+        position: relative;
+        z-index: 3;
+      }
+      .header .cell {
+        height: 2.75rem;
+        line-height: 1.2;
+        background: var(--color-surface-alt, #f9fafb);
       }
       .head {
         position: relative;
@@ -193,7 +208,9 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
       .sort {
         display: flex;
         flex-direction: column;
+        justify-content: center;
         width: 100%;
+        height: 100%;
         padding: var(--space-xs, 0.25rem);
         background: none;
         border: 0;
@@ -273,13 +290,6 @@ export function initialWidths(columns: string[], rows: unknown[][]): number[] {
       .muted {
         color: var(--color-text-muted, #6b7280);
         font-size: 0.75rem;
-      }
-      .link {
-        background: none;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-        color: var(--color-primary, #1d4ed8);
       }
     `,
   ],

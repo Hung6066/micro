@@ -1,3 +1,5 @@
+import { CONSOLE_CONTROL_STYLES } from "./console-styles";
+import { describeConsoleError } from "./console-errors";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, SimpleChanges, inject } from "@angular/core";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Observable } from "rxjs";
@@ -106,6 +108,7 @@ import {
     </div>
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       :host {
         display: flex;
@@ -138,17 +141,6 @@ import {
       .muted {
         color: var(--color-text-muted, #6b7280);
         font-size: 0.8rem;
-      }
-      .link {
-        background: none;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-        color: var(--color-primary, #1d4ed8);
-      }
-      .link:disabled {
-        color: var(--color-text-muted, #9ca3af);
-        cursor: default;
       }
     `,
   ],
@@ -259,7 +251,9 @@ export class TableViewerComponent implements OnChanges {
       error: (error: HttpErrorResponse) => {
         this.loading = false;
         const body = error.error as DbStatementError | null;
-        this.error = body?.message ? body : { error: "request_failed", message: `HTTP ${error.status}` };
+        this.error = body?.error && body.message
+          ? body
+          : { error: "request_failed", message: describeConsoleError(error, (_key, fallback) => fallback) };
         this.cdr.markForCheck();
       },
     });

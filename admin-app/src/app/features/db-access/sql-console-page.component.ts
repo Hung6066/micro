@@ -1,3 +1,5 @@
+import { CONSOLE_CONTROL_STYLES } from "./console/console-styles";
+import { describeConsoleError } from "./console/console-errors";
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -108,16 +110,16 @@ export interface ConsoleTab {
       </hh-page-header>
 
       @if (message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <div class="banner danger" role="alert">{{ message }}</div>
       }
       @if (endingSoon && !expired) {
-        <p class="warning" role="status">{{ "admin.dbAccessEndingSoon" | hhTranslate: "The grant ends in less than 5 minutes." }}</p>
+        <div class="banner warning" role="status">⚠ {{ "admin.dbAccessEndingSoon" | hhTranslate: "The grant ends in less than 5 minutes." }}</div>
       }
       @if (expired) {
-        <p class="warning" role="status">
+        <div class="banner warning" role="status">
           {{ "admin.dbAccessGrantInactive" | hhTranslate: "This grant is not active any more." }}
           {{ "admin.dbAccessReadOnlyEditor" | hhTranslate: "The editor is read-only; your text is kept." }}
-        </p>
+        </div>
       }
 
       <div class="layout">
@@ -322,6 +324,7 @@ export interface ConsoleTab {
     </hh-page-layout>
   `,
   styles: [
+    CONSOLE_CONTROL_STYLES,
     `
       .layout {
         display: grid;
@@ -336,6 +339,9 @@ export interface ConsoleTab {
         resize: horizontal;
         max-height: 80vh;
         overflow: auto;
+      }
+      .side > .panel-title:first-child {
+        margin-top: 0;
       }
       .panel-title {
         font-size: 0.85rem;
@@ -353,22 +359,46 @@ export interface ConsoleTab {
         flex-wrap: wrap;
       }
       .tab {
+        box-sizing: border-box;
         display: inline-flex;
+        align-items: center;
         gap: var(--space-xs, 0.25rem);
+        height: 2rem;
+        padding: 0 var(--space-sm);
         border: thin solid var(--color-border, #d0d4da);
         border-radius: var(--radius-sm, 0.25rem);
-        padding: 0 var(--space-sm);
         background: var(--color-surface, #fff);
+        font-size: 0.85rem;
+        max-width: 14rem;
       }
       .tab button {
         background: none;
         border: 0;
+        padding: 0;
         cursor: pointer;
         font: inherit;
+        color: inherit;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tab .close {
+        flex: none;
+        color: var(--color-text-muted, #6b7280);
       }
       .tab.active {
         border-color: var(--color-primary, #1d4ed8);
+        box-shadow: inset 0 -0.15rem 0 var(--color-primary, #1d4ed8);
         font-weight: 600;
+      }
+      button.tab.add {
+        cursor: pointer;
+        color: var(--color-primary, #1d4ed8);
+        font: inherit;
+        font-size: 0.85rem;
+      }
+      button.tab.add:hover {
+        background: var(--color-primary-soft, #eff6ff);
       }
       .editor-wrap {
         height: 16rem;
@@ -440,14 +470,6 @@ export interface ConsoleTab {
         white-space: nowrap;
         max-width: 14rem;
         text-align: left;
-      }
-      .link {
-        background: none;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-        color: var(--color-primary, #1d4ed8);
-        font: inherit;
       }
       .list .name {
         overflow: hidden;
@@ -1055,12 +1077,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
       this.sessionId = null;
       this.transactionOpen = false;
     }
-    this.message =
-      body?.message ??
-      body?.detail ??
-      (body?.errorCode === "passkey_step_up_required"
-        ? this.i18n.t("admin.dbAccessPasskeyStepUp", "This database needs a passkey sign-in within the last 15 minutes.")
-        : this.i18n.t("admin.dbAccessFailed", "The database access request failed."));
+    this.message = describeConsoleError(error, (key, fallback) => this.i18n.t(key, fallback));
     this.cdr.markForCheck();
   }
 }
