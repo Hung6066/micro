@@ -1,3 +1,14 @@
+---
+title: Kế hoạch Disaster Recovery — His.Hope EMR
+type: runbook
+area: data
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Kế hoạch Disaster Recovery — His.Hope EMR
 
 > **Tài liệu:** OPS-DR-001

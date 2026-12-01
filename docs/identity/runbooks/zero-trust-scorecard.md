@@ -3,7 +3,7 @@ title: Scorecard Zero Trust của IdentityService (metric và scrape)
 type: runbook
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-12-01
 review_cycle: 6m

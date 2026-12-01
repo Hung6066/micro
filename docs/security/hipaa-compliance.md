@@ -1,3 +1,14 @@
+---
+title: His.Hope HIPAA Compliance Documentation
+type: policy
+area: governance
+owner: Bảo mật & tuân thủ
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 12m
+---
+
 # His.Hope HIPAA Compliance Documentation
 
 > **Document Version:** 1.0  

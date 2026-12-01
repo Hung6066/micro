@@ -1,3 +1,14 @@
+---
+title: Shared CSI storage cho K3s trên Viettel IDC
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Shared CSI storage cho K3s trên Viettel IDC
 
 ## Kết luận hiện trạng

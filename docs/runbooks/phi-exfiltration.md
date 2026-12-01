@@ -1,3 +1,14 @@
+---
+title: PHI Exfiltration (Suspicious Bulk Read / Audit Trail Query) Runbook
+type: runbook
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # PHI Exfiltration (Suspicious Bulk Read / Audit Trail Query) Runbook
 
 | Field | Value |

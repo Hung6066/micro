@@ -1,3 +1,14 @@
+---
+title: His.Hope — Hướng Dẫn Hoạch Định Năng Lực (Capacity Planning)
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 6m
+---
+
 # His.Hope — Hướng Dẫn Hoạch Định Năng Lực (Capacity Planning)
 
 Tài liệu vận hành nội bộ. Cập nhật hàng tháng bởi nhóm DevOps.

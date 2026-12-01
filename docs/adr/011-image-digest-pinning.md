@@ -1,3 +1,14 @@
+---
+title: "ADR 011: Image Digest Pinning for Production"
+type: architecture
+area: security
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # ADR 011: Image Digest Pinning for Production
 
 **Status**: Accepted (Q3 2026)

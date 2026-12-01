@@ -3,7 +3,7 @@ title: "Kiểm tra session trên VIP local"
 type: record
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-08-10
 review_cycle: none

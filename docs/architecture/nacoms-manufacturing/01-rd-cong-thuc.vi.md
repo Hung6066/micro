@@ -1,3 +1,14 @@
+---
+title: 01 — R&D và quản lý công thức
+type: architecture
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # 01 — R&D và quản lý công thức
 
 ## Mục tiêu

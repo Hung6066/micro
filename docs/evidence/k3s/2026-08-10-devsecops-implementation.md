@@ -1,3 +1,14 @@
+---
+title: K3s DevSecOps implementation evidence — 2026-08-10
+type: record
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # K3s DevSecOps implementation evidence — 2026-08-10
 
 ## Implemented in repository

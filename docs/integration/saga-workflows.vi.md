@@ -1,3 +1,14 @@
+---
+title: Saga workflows production
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: 6m
+---
+
 # Saga workflows production
 
 Các workflow xuyên service dùng orchestration bền vững, event versioned, outbox/inbox và idempotency key. Service sở hữu dữ liệu không truy cập database của service khác.

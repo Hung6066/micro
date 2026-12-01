@@ -1,3 +1,14 @@
+---
+title: RabbitMQ Failure Runbook
+type: runbook
+area: data
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # RabbitMQ Failure Runbook
 
 | Field | Value |

@@ -3,7 +3,7 @@ title: "Runbook scale Identity theo từng nấc"
 type: runbook
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-08-29
 review_cycle: 6m

@@ -1,3 +1,14 @@
+---
+title: Vault Compose persistent mode
+type: runbook
+area: security
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Vault Compose persistent mode
 
 Compose local đã chuyển Vault khỏi `vault server -dev` sang file storage tại volume `vault_data`.

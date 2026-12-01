@@ -1,3 +1,14 @@
+---
+title: Audit và thiết kế pattern cho Identity, Manufacturing, Commerce, Content
+type: record
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: none
+---
+
 # Audit và thiết kế pattern cho Identity, Manufacturing, Commerce, Content
 
 Ngày audit/cập nhật: 2026-09-02

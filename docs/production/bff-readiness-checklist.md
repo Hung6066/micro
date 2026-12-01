@@ -1,3 +1,14 @@
+---
+title: BFF Production Readiness Checklist
+type: standard
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 12m
+---
+
 # BFF Production Readiness Checklist
 
 ## Security (PHASE 8.6)

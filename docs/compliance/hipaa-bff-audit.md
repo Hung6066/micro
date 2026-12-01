@@ -1,3 +1,14 @@
+---
+title: HIPAA Audit Trail — BFF Layer
+type: architecture
+area: security
+owner: Bảo mật & tuân thủ
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # HIPAA Audit Trail — BFF Layer
 
 ## Audit Events

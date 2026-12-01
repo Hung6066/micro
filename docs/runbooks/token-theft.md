@@ -3,7 +3,7 @@ title: "Token Theft (JWT Compromise / Token Revocation) Runbook"
 type: runbook
 area: security
 owner: Bảo mật
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-07-18
 review_cycle: 6m

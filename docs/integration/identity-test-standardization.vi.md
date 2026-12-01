@@ -3,7 +3,7 @@ title: "Identity Service — Test Standardization & Validation Runbook"
 type: standard
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-09-01
 review_cycle: 12m

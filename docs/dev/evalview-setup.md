@@ -1,3 +1,14 @@
+---
+title: Evalview — AI Agent Regression Testing
+type: runbook
+area: platform
+owner: Nền tảng AI agent
+status: draft
+classification: internal
+last_reviewed: 2026-07-20
+review_cycle: 6m
+---
+
 # Evalview — AI Agent Regression Testing
 
 [Evalview](https://github.com/affaan-m/ECC/tree/main/skills/evalview) is an AI agent regression testing tool imported from ECC. It snapshots agent behavior and detects regressions in tool calls and output quality.

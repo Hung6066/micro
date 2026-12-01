@@ -1,3 +1,14 @@
+---
+title: Observability backup production
+type: runbook
+area: data
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Observability backup production
 
 ## Kết luận

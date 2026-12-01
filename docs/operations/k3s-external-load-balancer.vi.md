@@ -1,3 +1,14 @@
+---
+title: External HA load balancer cho K3s production
+type: architecture
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # External HA load balancer cho K3s production
 
 VIP `172.16.102.100` đang thuộc external load balancer hiện hữu. Không cài Keepalived và không gán VIP này vào các node K3s.

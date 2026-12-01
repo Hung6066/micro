@@ -3,7 +3,7 @@ title: "Operator device posture report format (v1)"
 type: standard
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-11-29
 review_cycle: 12m

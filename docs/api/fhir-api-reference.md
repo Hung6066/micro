@@ -1,3 +1,14 @@
+---
+title: His.Hope FHIR R4 API Reference
+type: architecture
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # His.Hope FHIR R4 API Reference
 
 ## Tổng quan

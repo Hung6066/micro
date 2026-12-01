@@ -1,3 +1,14 @@
+---
+title: K3s go-live evidence checklist
+type: record
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # K3s go-live evidence checklist
 
 Checklist này là bằng chứng vận hành, không phải tuyên bố rằng resource tồn tại là đã backup/restore thành công. Mỗi file JSON phải được tạo trong change window, không chứa token, password, kubeconfig, private key hoặc dữ liệu bệnh nhân. Mỗi bằng chứng phải có `status: pass`, `restoreVerified: true`, `target`, `rpoMinutes`, `rtoMinutes` và `executedAtUtc`.

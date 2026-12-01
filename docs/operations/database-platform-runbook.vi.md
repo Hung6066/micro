@@ -1,3 +1,14 @@
+---
+title: Database Platform Runbook
+type: runbook
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Database Platform Runbook
 
 Runbook này áp dụng cho PostgreSQL service-owned databases, Redis và outbox.

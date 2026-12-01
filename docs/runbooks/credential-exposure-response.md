@@ -3,7 +3,7 @@ title: "Credential Exposure Response Runbook"
 type: runbook
 area: security
 owner: Bảo mật
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-09-04
 review_cycle: 6m

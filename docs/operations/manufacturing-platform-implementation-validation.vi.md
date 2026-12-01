@@ -1,3 +1,14 @@
+---
+title: Manufacturing Platform — Implementation, Deployment và Validation Report
+type: record
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: none
+---
+
 # Manufacturing Platform — Implementation, Deployment và Validation Report
 
 Cập nhật: 2026-08-29  

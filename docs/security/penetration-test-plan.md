@@ -1,3 +1,14 @@
+---
+title: Identity Service Penetration Test Plan
+type: plan
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 6m
+---
+
 # Identity Service Penetration Test Plan
 
 ## Test Cases

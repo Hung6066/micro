@@ -1,3 +1,14 @@
+---
+title: His.Hope regionalization standard
+type: standard
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-29
+review_cycle: 12m
+---
+
 # His.Hope regionalization standard
 
 This is the shared contract for every backend service, Angular application and Capacitor mobile application.

@@ -1,3 +1,14 @@
+---
+title: Conglomerate Software-First — Four-Week Plan
+type: plan
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # Conglomerate Software-First — Four-Week Plan
 
 Complete Identity/conglomerate **software** on local Docker **before** Azure infra deploy.

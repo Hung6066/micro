@@ -1,3 +1,14 @@
+---
+title: His.Hope API security contract
+type: standard
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 12m
+---
+
 # His.Hope API security contract
 
 All service APIs use the shared security bootstrap and identity contract:

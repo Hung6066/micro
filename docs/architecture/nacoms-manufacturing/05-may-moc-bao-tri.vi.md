@@ -1,3 +1,14 @@
+---
+title: 05 — Máy móc và bảo trì
+type: architecture
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # 05 — Máy móc và bảo trì
 
 ## Mục tiêu

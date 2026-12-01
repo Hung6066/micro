@@ -1,3 +1,14 @@
+---
+title: Xoay khóa mã hóa Secret K3s
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Xoay khóa mã hóa Secret K3s
 
 Quy trình này chỉ chạy qua workflow được bảo vệ `K3s Secrets Encryption Rotation`.

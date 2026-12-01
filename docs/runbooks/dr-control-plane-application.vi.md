@@ -1,3 +1,14 @@
+---
+title: "DR drill: control-plane và application restore"
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # DR drill: control-plane và application restore
 
 Hai workflow này mặc định dry-run và chỉ tạo evidence `pass` sau khi thao tác

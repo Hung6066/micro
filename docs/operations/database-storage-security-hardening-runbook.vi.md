@@ -1,3 +1,14 @@
+---
+title: Database và Storage Security Hardening Runbook
+type: runbook
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # Database và Storage Security Hardening Runbook
 
 Cập nhật: 2026-08-29  

@@ -3,7 +3,7 @@ title: "Identity Service Security Audit"
 type: record
 area: security
 owner: Bảo mật
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-07-29
 review_cycle: none

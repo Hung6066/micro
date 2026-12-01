@@ -1,3 +1,14 @@
+---
+title: "ADR 007: Distroless Container Images"
+type: architecture
+area: security
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # ADR 007: Distroless Container Images
 
 **Status**: Accepted

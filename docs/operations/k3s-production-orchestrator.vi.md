@@ -1,3 +1,14 @@
+---
+title: K3s production orchestrator
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # K3s production orchestrator
 
 Runner duy nhất cho workflow hạ tầng là:

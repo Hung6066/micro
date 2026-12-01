@@ -1,3 +1,14 @@
+---
+title: Lộ trình nâng cấp operator-mobile theo Manufacturing Service
+type: plan
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: 6m
+---
+
 # Lộ trình nâng cấp operator-mobile theo Manufacturing Service
 
 Ngày cập nhật: 2026-08-29  

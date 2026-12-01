@@ -1,3 +1,14 @@
+---
+title: Dedicated tenant placement onboarding (ADR 018 Phase 3)
+type: runbook
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Dedicated tenant placement onboarding (ADR 018 Phase 3)
 
 Onboard a **dedicated database tier** for one customer tenant when contract, compliance, data residency, or scale requires physical isolation. Default remains **shared DB + `tenant_key` row scope** (ADR 017).

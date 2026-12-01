@@ -1,3 +1,14 @@
+---
+title: Hướng dẫn On-Call Engineer — His.Hope EMR
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Hướng dẫn On-Call Engineer — His.Hope EMR
 
 > **Tài liệu:** OPS-ONCALL-001

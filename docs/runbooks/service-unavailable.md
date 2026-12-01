@@ -1,3 +1,14 @@
+---
+title: Service Unavailable (Liveness Probe Failure / Pod Crash) Runbook
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # Service Unavailable (Liveness Probe Failure / Pod Crash) Runbook
 
 | Field | Value |

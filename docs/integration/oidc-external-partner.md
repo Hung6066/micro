@@ -3,7 +3,7 @@ title: "His.Hope OIDC external partner integration"
 type: runbook
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-07-27
 review_cycle: 6m

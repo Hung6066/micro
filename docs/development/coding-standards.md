@@ -1,3 +1,14 @@
+---
+title: Tiêu chuẩn Coding — His.Hope
+type: standard
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 12m
+---
+
 # Tiêu chuẩn Coding — His.Hope
 
 > Quy ước code cho toàn bộ dự án, áp dụng cho .NET backend và Angular frontend

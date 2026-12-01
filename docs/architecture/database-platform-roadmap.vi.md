@@ -1,3 +1,14 @@
+---
+title: His.Hope — Lộ trình chuẩn hóa Database, Performance và Scale
+type: plan
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # His.Hope — Lộ trình chuẩn hóa Database, Performance và Scale
 
 ## Mục tiêu và nguyên tắc

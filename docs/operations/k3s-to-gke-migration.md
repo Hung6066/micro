@@ -1,3 +1,14 @@
+---
+title: "Hướng Dẫn Di Chuyển His.Hope: K3s → GKE"
+type: plan
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 6m
+---
+
 # Hướng Dẫn Di Chuyển His.Hope: K3s → GKE
 
 ## 1. Khi Nào Nên Nâng Cấp

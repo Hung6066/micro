@@ -1,3 +1,14 @@
+---
+title: Gói bàn giao bằng chứng đánh giá bảo mật độc lập
+type: runbook
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Gói bàn giao bằng chứng đánh giá bảo mật độc lập
 
 Ngày cập nhật: 2026-09-01

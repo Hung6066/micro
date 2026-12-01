@@ -1,3 +1,14 @@
+---
+title: "ADR 017: Customer Tenant Type, Vendor Support Cross-Tenant, and Portal Classes"
+type: architecture
+area: identity
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-08-28
+review_cycle: 6m
+---
+
 # ADR 017: Customer Tenant Type, Vendor Support Cross-Tenant, and Portal Classes
 
 ## Status

@@ -1,3 +1,14 @@
+---
+title: Independent security gates
+type: standard
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 12m
+---
+
 # Independent security gates
 
 The repository does not self-certify OIDC conformance or penetration testing.

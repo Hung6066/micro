@@ -1,3 +1,14 @@
+---
+title: "CNPG backup strategy: Azure primary + MinIO local secondary"
+type: architecture
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # CNPG backup strategy: Azure primary + MinIO local secondary
 
 ## Quyết định triển khai

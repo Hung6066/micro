@@ -1,3 +1,14 @@
+---
+title: Nacoms Manufacturing Operating Model — kiến trúc và lộ trình triển khai
+type: architecture
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # Nacoms Manufacturing Operating Model — kiến trúc và lộ trình triển khai
 
 > Trạng thái: đề xuất kiến trúc. Phạm vi: vận hành nhà máy Nacoms từ R&D đến thành phẩm, đồng thời mở đường cho Sales và CEO.

@@ -1,3 +1,14 @@
+---
+title: Frontend Enterprise Hardening — admin-app & mobile-app
+type: architecture
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: 6m
+---
+
 # Frontend Enterprise Hardening — admin-app & mobile-app
 
 > **Date:** 2026-08-21  

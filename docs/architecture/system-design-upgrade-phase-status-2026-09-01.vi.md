@@ -1,3 +1,14 @@
+---
+title: Ma trận triển khai roadmap nâng cấp hệ thống — 2026-09-01
+type: record
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: none
+---
+
 # Ma trận triển khai roadmap nâng cấp hệ thống — 2026-09-01
 
 Tài liệu này đối chiếu roadmap 3 phase trong

@@ -1,3 +1,14 @@
+---
+title: His.Hope 3P Security Status
+type: record
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: none
+---
+
 # His.Hope 3P Security Status
 
 > Status is evidence-based. A checklist item is only marked complete when the

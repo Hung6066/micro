@@ -1,3 +1,14 @@
+---
+title: Protected authenticated E2E inputs
+type: runbook
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Protected authenticated E2E inputs
 
 The authenticated Playwright gate is intentionally fail-closed. Pull requests

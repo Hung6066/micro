@@ -1,3 +1,14 @@
+---
+title: BFF Security Review — Phase 8.6
+type: record
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: none
+---
+
 # BFF Security Review — Phase 8.6
 
 > **Date:** 2026-07-21  

@@ -1,3 +1,14 @@
+---
+title: His.Hope Alert Runbooks
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 6m
+---
+
 # His.Hope Alert Runbooks
 
 > **Last updated**: 2026-07-23 | **Maintainer**: @sre | **Next review**: 2026-09-23

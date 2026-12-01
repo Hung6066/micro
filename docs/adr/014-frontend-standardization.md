@@ -1,3 +1,14 @@
+---
+title: "ADR-014: Standardize Frontend Apps on admin-app Patterns"
+type: architecture
+area: platform
+owner: Frontend His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-31
+review_cycle: 6m
+---
+
 # ADR-014: Standardize Frontend Apps on admin-app Patterns
 
 **Status:** Proposed

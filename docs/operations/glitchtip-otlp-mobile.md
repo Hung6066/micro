@@ -1,3 +1,14 @@
+---
+title: GlitchTip and OpenTelemetry for His.Hope Mobile
+type: architecture
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-28
+review_cycle: 6m
+---
+
 # GlitchTip and OpenTelemetry for His.Hope Mobile
 
 This stack separates error tracking from distributed tracing:

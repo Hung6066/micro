@@ -1,3 +1,14 @@
+---
+title: Independent assessment handoff
+type: plan
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # Independent assessment handoff
 
 This document defines the external evidence required before production promotion.

@@ -1,3 +1,14 @@
+---
+title: Harbor public HTTPS — `harbor.myduchospital.com`
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Harbor public HTTPS — `harbor.myduchospital.com`
 
 ## Hiện trạng đã xác minh

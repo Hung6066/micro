@@ -1,3 +1,14 @@
+---
+title: His.Hope — cơ chế hoạt động end-to-end của luồng runtime mới
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # His.Hope — cơ chế hoạt động end-to-end của luồng runtime mới
 
 **Trạng thái:** Đã triển khai trong Docker Compose local/E2E. Production phải dùng TLS, Vault HA, trust anchor bên ngoài và workload attestation thật.

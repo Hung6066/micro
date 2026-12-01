@@ -1,3 +1,14 @@
+---
+title: His.Hope Microservice Development Guide
+type: standard
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-27
+review_cycle: 12m
+---
+
 # His.Hope Microservice Development Guide
 
 Tài liệu này là quy ước bắt buộc khi tạo microservice mới hoặc mở rộng service hiện có. Mục tiêu là giữ domain và dữ liệu độc lập, đồng thời dùng chung platform capability đã được chuẩn hóa.

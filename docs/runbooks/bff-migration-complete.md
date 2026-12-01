@@ -1,3 +1,14 @@
+---
+title: BFF Architecture — Operations Runbook
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # BFF Architecture — Operations Runbook
 
 | Field | Value |

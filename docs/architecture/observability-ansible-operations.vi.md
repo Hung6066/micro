@@ -1,3 +1,14 @@
+---
+title: Vận hành observability bằng Ansible
+type: architecture
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Vận hành observability bằng Ansible
 
 ## Quyết định

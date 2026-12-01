@@ -1,3 +1,14 @@
+---
+title: Cổng tài liệu IdentityService và admin-app (Enterprise Production)
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: draft
+classification: internal
+last_reviewed: 2026-12-01
+review_cycle: 6m
+---
+
 # Cổng tài liệu IdentityService và admin-app (Enterprise Production)
 
 Một điểm vào cho tài liệu kiến trúc, vận hành, bảo mật và quản trị của IdentityService (`src/Services/IdentityService`) và
@@ -11,8 +22,9 @@ Kiểm tra tự động (metadata, link hỏng, quá hạn rà soát, thiếu tr
 python3 scripts/docs/check_docs.py --index docs/identity/README.md --paths docs/identity --linked
 ```
 
-Trạng thái: **H** = hiện hành (`approved`), **Đ** = đang triển khai (`in-progress`), **T** = đã thay thế (`superseded`),
-**L** = lưu trữ (`archived`). Mọi thay đổi production ghi vào nhật ký thay đổi của repo openship
+Trạng thái: **H** = hiện hành (`approved`), **Đ** = đang triển khai (`in-progress`), **N** = nháp chờ duyệt (`draft`),
+**T** = đã thay thế (`superseded`), **L** = lưu trữ (`archived`). **H** chỉ khi có bằng chứng người khác người viết đã duyệt
+(ADR ghi `Accepted`); tài liệu chưa có bằng chứng đó là **N**. Cổng chung của repo micro: `docs/README.md`. Mọi thay đổi production ghi vào nhật ký thay đổi của repo openship
 (`docs/security/change-log.md`). Tài liệu chỉ ghi vai trò, đường dẫn Vault và tên khoá cấu hình; không ghi giá trị secret,
 e-mail hay tên người.
 
@@ -30,13 +42,13 @@ e-mail hay tên người.
 
 | Tài liệu | Loại | TT |
 |---|---|---|
-| [Ứng phó sự cố bảo mật (OPS-SECIR-001)](../operations/security-incident-response.md) | policy | H |
-| [Chuẩn test và validation Identity](../integration/identity-test-standardization.vi.md) | standard | H |
-| [Chuẩn đặt tên Identity Workbench](../integration/identity-workbench-naming-standard.vi.md) | standard | H |
-| [Chuẩn quyền và dữ liệu liên kết giữa microservice](../integration/service-authorization-and-demo-data.vi.md) | standard | H |
-| [Admin UI action contract](../architecture/admin-ui-action-contract.md) | standard | H |
-| [Admin page baseline](../development/admin-page-conventions.md) | standard | H |
-| [Định dạng báo cáo device posture (ZT 2.3)](../security/device-posture-report-format.md) | standard | H |
+| [Ứng phó sự cố bảo mật (OPS-SECIR-001)](../operations/security-incident-response.md) | policy | N |
+| [Chuẩn test và validation Identity](../integration/identity-test-standardization.vi.md) | standard | N |
+| [Chuẩn đặt tên Identity Workbench](../integration/identity-workbench-naming-standard.vi.md) | standard | N |
+| [Chuẩn quyền và dữ liệu liên kết giữa microservice](../integration/service-authorization-and-demo-data.vi.md) | standard | N |
+| [Admin UI action contract](../architecture/admin-ui-action-contract.md) | standard | N |
+| [Admin page baseline](../development/admin-page-conventions.md) | standard | N |
+| [Định dạng báo cáo device posture (ZT 2.3)](../security/device-posture-report-format.md) | standard | N |
 | [Kế hoạch khắc phục hardening Identity](../identity-hardening-remediation-plan.md) | plan | Đ |
 | [Kế hoạch hợp nhất Identity Workbench](../integration/identity-workbench-unification-plan.vi.md) | plan | Đ |
 | [Live integration gates](../runbooks/identity-live-gates.md) | plan | Đ |
@@ -46,21 +58,21 @@ e-mail hay tên người.
 
 | Tài liệu | Loại | TT |
 |---|---|---|
-| [Kiến trúc bảo mật IdentityService (tháng 11/2026): đăng nhập phân tầng, rủi ro, console, break-glass, nghỉ việc, client workload, Database Access, scorecard, thiết bị, e-mail](architecture/identity-security-architecture.md) | architecture | H |
+| [Kiến trúc bảo mật IdentityService (tháng 11/2026): đăng nhập phân tầng, rủi ro, console, break-glass, nghỉ việc, client workload, Database Access, scorecard, thiết bị, e-mail](architecture/identity-security-architecture.md) | architecture | N |
 | [ADR 013: OpenIddict OAuth2/OIDC](../adr/013-openiddict-identity-service.md) | architecture | H |
 | [ADR 013: kiến trúc BFF](../adr/013-bff-architecture.md) | architecture | H |
 | [ADR 015: chính sách NIST AAL](../adr/015-nist-aal-assurance-policy.md) | architecture | H |
 | [ADR 006: RBAC theo permission](../adr/006-permission-based-rbac.md) | architecture | H |
 | [ADR 010: quản lý token trên Redis](../adr/010-redis-backed-token-management.md) | architecture | H |
-| [Tài liệu hệ thống Identity toàn diện](../architecture/identity-service-complete-guide.vi.md) | architecture | H |
-| [Mô hình vận hành enterprise của Identity](../architecture/identity-service-enterprise-operating-model.vi.md) | architecture | H |
-| [MFA thích ứng ưu tiên passkey](../security/adaptive-passkey-first-mfa.md) | architecture | H |
-| [Workload identity lai (Kubernetes, SPIRE)](../security/hybrid-workload-identity.md) | architecture | H |
-| [SPIRE trong K3s](../security/k3s-spire-workload-identity.md) | architecture | H |
-| [OIDC và bảo mật frontend/mobile](../integration/identity-oidc-frontend-mobile-security.md) | architecture | H |
-| [Information architecture Identity trên admin-app](../integration/admin-app-identity-information-architecture.vi.md) | architecture | H |
-| [Tích hợp Identity P0–P2](../integration/identity-p0-p2-integration.vi.md) | architecture | H |
-| [Fine-grained RBAC: kiến trúc, flow, vận hành](../integration/fine-grained-rbac-flow.vi.md) | architecture | H |
+| [Tài liệu hệ thống Identity toàn diện](../architecture/identity-service-complete-guide.vi.md) | architecture | N |
+| [Mô hình vận hành enterprise của Identity](../architecture/identity-service-enterprise-operating-model.vi.md) | architecture | N |
+| [MFA thích ứng ưu tiên passkey](../security/adaptive-passkey-first-mfa.md) | architecture | N |
+| [Workload identity lai (Kubernetes, SPIRE)](../security/hybrid-workload-identity.md) | architecture | N |
+| [SPIRE trong K3s](../security/k3s-spire-workload-identity.md) | architecture | N |
+| [OIDC và bảo mật frontend/mobile](../integration/identity-oidc-frontend-mobile-security.md) | architecture | N |
+| [Information architecture Identity trên admin-app](../integration/admin-app-identity-information-architecture.vi.md) | architecture | N |
+| [Tích hợp Identity P0–P2](../integration/identity-p0-p2-integration.vi.md) | architecture | N |
+| [Fine-grained RBAC: kiến trúc, flow, vận hành](../integration/fine-grained-rbac-flow.vi.md) | architecture | N |
 
 ## 3. Runbook
 
@@ -68,29 +80,29 @@ e-mail hay tên người.
 
 | Tài liệu | Loại | TT |
 |---|---|---|
-| [Đăng nhập phân tầng, step-up, chính sách rủi ro](runbooks/tiered-auth-step-up.md) | runbook | H |
-| [Truy cập console OpenShip qua nhóm IAM và break-glass bốn mắt](runbooks/openship-console-access.md) | runbook | H |
-| [Thu hồi phiên khi nghỉ việc (HR, SCIM, admin, LDAP)](runbooks/leaver-session-revocation.md) | runbook | H |
-| [Database Access phần A](runbooks/db-access-operations.md) | runbook | H |
-| [E-mail bảo mật (outbox + Cloudflare Email Sending)](runbooks/identity-email-delivery.md) | runbook | H |
-| [Scorecard Zero Trust và scrape `/metrics`](runbooks/zero-trust-scorecard.md) | runbook | H |
-| [Thiết bị đã biết, number matching, "Không phải tôi"](runbooks/known-devices-and-not-me.md) | runbook | H |
-| [Runbook OIDC](../runbooks/identity-service-oidc.md) | runbook | H |
-| [Secret bảo mật Identity trên production](../operations/identity-security-secrets.md) | runbook | H |
-| [Scale Identity theo từng nấc](../operations/identity-scale-migration-runbook.vi.md) | runbook | H |
-| [Tích hợp external gates](../runbooks/identity-external-integrations.vi.md) | runbook | H |
-| [Tích hợp đối tác OIDC bên ngoài](../integration/oidc-external-partner.md) | runbook | H |
-| [Lộ credential](../runbooks/credential-exposure-response.md) | runbook | H |
-| [Sổ tay ứng phó sự cố (OPS-IRP-001)](../operations/incident-response.md) | runbook | H |
+| [Đăng nhập phân tầng, step-up, chính sách rủi ro](runbooks/tiered-auth-step-up.md) | runbook | N |
+| [Truy cập console OpenShip qua nhóm IAM và break-glass bốn mắt](runbooks/openship-console-access.md) | runbook | N |
+| [Thu hồi phiên khi nghỉ việc (HR, SCIM, admin, LDAP)](runbooks/leaver-session-revocation.md) | runbook | N |
+| [Database Access phần A](runbooks/db-access-operations.md) | runbook | N |
+| [E-mail bảo mật (outbox + Cloudflare Email Sending)](runbooks/identity-email-delivery.md) | runbook | N |
+| [Scorecard Zero Trust và scrape `/metrics`](runbooks/zero-trust-scorecard.md) | runbook | N |
+| [Thiết bị đã biết, number matching, "Không phải tôi"](runbooks/known-devices-and-not-me.md) | runbook | N |
+| [Runbook OIDC](../runbooks/identity-service-oidc.md) | runbook | N |
+| [Secret bảo mật Identity trên production](../operations/identity-security-secrets.md) | runbook | N |
+| [Scale Identity theo từng nấc](../operations/identity-scale-migration-runbook.vi.md) | runbook | N |
+| [Tích hợp external gates](../runbooks/identity-external-integrations.vi.md) | runbook | N |
+| [Tích hợp đối tác OIDC bên ngoài](../integration/oidc-external-partner.md) | runbook | N |
+| [Lộ credential](../runbooks/credential-exposure-response.md) | runbook | N |
+| [Sổ tay ứng phó sự cố (OPS-IRP-001)](../operations/incident-response.md) | runbook | N |
 
 ## 4. Runbook cảnh báo (`alert-runbook`)
 
 | Cảnh báo | Runbook |
 |---|---|
 | `IdentityZeroTrustScorecardRed`, `IdentityZeroTrustScorecardStale` | Repo openship `docs/runbooks/<AlertName>.md`; phía IdentityService: [scorecard](runbooks/zero-trust-scorecard.md) |
-| `TokenIssueLatencyHigh`, `LoginSuccessRateLow`, `IntrospectionLatencyHigh`, `VaultUnhealthy` | [Identity SLO runbook](../runbooks/identity-slo-runbook.md) (runbook, H) |
-| Đăng nhập thất bại tăng đột biến / khoá tài khoản | [Brute force](../runbooks/brute-force.md) (runbook, H) |
-| Lộ hoặc trộm JWT, cần thu hồi token | [Token theft](../runbooks/token-theft.md) (runbook, H) |
+| `TokenIssueLatencyHigh`, `LoginSuccessRateLow`, `IntrospectionLatencyHigh`, `VaultUnhealthy` | [Identity SLO runbook](../runbooks/identity-slo-runbook.md) (runbook, N) |
+| Đăng nhập thất bại tăng đột biến / khoá tài khoản | [Brute force](../runbooks/brute-force.md) (runbook, N) |
+| Lộ hoặc trộm JWT, cần thu hồi token | [Token theft](../runbooks/token-theft.md) (runbook, N) |
 
 ## 5. Hồ sơ và bằng chứng (`record`)
 

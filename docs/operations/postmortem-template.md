@@ -1,3 +1,14 @@
+---
+title: Mẫu Post-Mortem — His.Hope EMR
+type: standard
+area: governance
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 12m
+---
+
 # Mẫu Post-Mortem — His.Hope EMR
 
 > **Tài liệu:** OPS-PM-001

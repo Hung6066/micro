@@ -1,3 +1,14 @@
+---
+title: BAA Onboarding Checklist
+type: standard
+area: governance
+owner: Bảo mật & tuân thủ
+status: draft
+classification: internal
+last_reviewed: 2026-07-17
+review_cycle: 12m
+---
+
 # BAA Onboarding Checklist
 
 > **Document Version:** 1.0  

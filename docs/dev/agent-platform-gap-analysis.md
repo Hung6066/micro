@@ -1,3 +1,14 @@
+---
+title: Enterprise Agent Platform — Gap Analysis
+type: research
+area: platform
+owner: Nền tảng AI agent
+status: archived
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: none
+---
+
 # Enterprise Agent Platform — Gap Analysis
 
 > Date: 2026-07-18

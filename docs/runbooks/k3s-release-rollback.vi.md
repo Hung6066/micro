@@ -1,3 +1,14 @@
+---
+title: Runbook rollback release K3s
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Runbook rollback release K3s
 
 ## Nguyên tắc
@@ -28,7 +39,7 @@ pwsh ./scripts/validate-k3s-release.ps1 -Environment prod -RequireCluster -Requi
 
 ## Khi rollback không đủ
 
-- Nếu schema đã contract/destructive: dừng promotion, chuyển sang DR restore theo [disaster-recovery.md](disaster-recovery.md).
+- Nếu schema đã contract/destructive: dừng promotion, chuyển sang DR restore theo [disaster-recovery.md](../operations/disaster-recovery.md).
 - Nếu image pull/signature fail: không tắt admission policy; sửa registry digest/signature và tạo PR mới.
 - Nếu cluster health fail: giữ traffic ở load balancer, thu thập evidence và dùng control-plane restore đã được phê duyệt.
 

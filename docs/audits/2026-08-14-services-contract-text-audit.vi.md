@@ -1,3 +1,14 @@
+---
+title: Audit type/text xuyên services
+type: record
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Audit type/text xuyên services
 
 ## Kết luận

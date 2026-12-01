@@ -3,7 +3,7 @@ title: "Trạng thái triển khai blueprint Identity Control Plane"
 type: record
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-11-03
 review_cycle: none

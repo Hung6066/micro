@@ -1,3 +1,14 @@
+---
+title: Cấu hình E2E cho môi trường
+type: runbook
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Cấu hình E2E cho môi trường
 
 Playwright không còn cố định app URL trong test. Các biến sau được dùng theo thứ tự:

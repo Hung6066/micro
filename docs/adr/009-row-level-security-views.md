@@ -1,3 +1,14 @@
+---
+title: "ADR 009: Database Row-Level Security via Views"
+type: architecture
+area: data
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # ADR 009: Database Row-Level Security via Views
 
 **Status**: Accepted

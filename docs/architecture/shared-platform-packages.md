@@ -1,3 +1,14 @@
+---
+title: Shared Platform Package Boundaries
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-27
+review_cycle: 6m
+---
+
 # Shared Platform Package Boundaries
 
 This document describes the dependency boundary for the backend platform packages and the relationship to the shared Angular foundation. It reflects the current checkout and is intended to stay close to the project files that define the graph.

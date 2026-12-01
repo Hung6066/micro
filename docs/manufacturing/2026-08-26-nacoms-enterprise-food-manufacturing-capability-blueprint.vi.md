@@ -1,3 +1,14 @@
+---
+title: Nacoms — capability blueprint cho food manufacturing enterprise
+type: plan
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-27
+review_cycle: 6m
+---
+
 # Nacoms — capability blueprint cho food manufacturing enterprise
 
 Ngày: 2026-08-26  

@@ -1,3 +1,14 @@
+---
+title: "ADR 005: RabbitMQ with Outbox Pattern for Async Events"
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # ADR 005: RabbitMQ with Outbox Pattern for Async Events
 
 **Status**: Accepted

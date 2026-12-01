@@ -1,3 +1,14 @@
+---
+title: "ADR 016: Conglomerate Tenant Model on Azure Phase 0"
+type: architecture
+area: identity
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # ADR 016: Conglomerate Tenant Model on Azure Phase 0
 
 ## Status

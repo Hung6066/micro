@@ -1,3 +1,14 @@
+---
+title: Đánh giá capacity 5 host production
+type: record
+area: host
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # Đánh giá capacity 5 host production
 
 ## Bằng chứng SSH read-only ngày 2026-08-06 sau reset

@@ -1,3 +1,14 @@
+---
+title: "Nghiên cứu chuẩn tham chiếu: truy xuất, an toàn thực phẩm và tự động hóa sản xuất Nacoms"
+type: research
+area: platform
+owner: Sản phẩm Manufacturing
+status: archived
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: none
+---
+
 # Nghiên cứu chuẩn tham chiếu: truy xuất, an toàn thực phẩm và tự động hóa sản xuất Nacoms
 
 Ngày: 2026-08-25  

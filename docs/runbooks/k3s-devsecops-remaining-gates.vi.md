@@ -1,3 +1,14 @@
+---
+title: Runbook xử lý các gate DevSecOps còn lại
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Runbook xử lý các gate DevSecOps còn lại
 
 Runbook này không tự ý thay đổi production. Mỗi bước phải có change ticket,

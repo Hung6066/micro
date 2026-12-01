@@ -1,3 +1,14 @@
+---
+title: Lộ trình nâng cấp K3s lên production enterprise
+type: plan
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Lộ trình nâng cấp K3s lên production enterprise
 
 > Mã: ARCH-K3S-ENT-001  

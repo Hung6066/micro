@@ -1,3 +1,14 @@
+---
+title: Event-driven production scale
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Event-driven production scale
 
 ## Mục tiêu

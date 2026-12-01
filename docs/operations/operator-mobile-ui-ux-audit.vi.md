@@ -1,3 +1,14 @@
+---
+title: Audit UI/UX operator-mobile
+type: record
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: none
+---
+
 # Audit UI/UX operator-mobile
 
 Ngày audit: 2026-08-29

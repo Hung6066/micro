@@ -1,3 +1,14 @@
+---
+title: His.Hope Error Management Guide
+type: standard
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 12m
+---
+
 # His.Hope Error Management Guide
 
 > **Document:** DEV-ERR-001

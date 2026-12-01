@@ -1,3 +1,14 @@
+---
+title: "Migration review: StandardizePhysicalIdentifiers"
+type: record
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: none
+---
+
 # Migration review: StandardizePhysicalIdentifiers
 
 Migration: `20260827081000_StandardizePhysicalIdentifiers`

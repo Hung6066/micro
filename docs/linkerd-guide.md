@@ -1,3 +1,14 @@
+---
+title: Linkerd Service Mesh - His.Hope Setup Guide
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-14
+review_cycle: 6m
+---
+
 # Linkerd Service Mesh - His.Hope Setup Guide
 
 ## Installation

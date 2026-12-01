@@ -1,3 +1,14 @@
+---
+title: His.Hope BAA Vendor Registry
+type: record
+area: governance
+owner: Bảo mật & tuân thủ
+status: draft
+classification: internal
+last_reviewed: 2026-07-17
+review_cycle: none
+---
+
 # His.Hope BAA Vendor Registry
 
 > **Document Version:** 1.0  

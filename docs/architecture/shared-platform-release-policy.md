@@ -1,3 +1,14 @@
+---
+title: Shared Platform Release Policy
+type: policy
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-27
+review_cycle: 12m
+---
+
 # Shared Platform Release Policy
 
 ## Versioning

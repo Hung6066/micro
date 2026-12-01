@@ -1,3 +1,14 @@
+---
+title: His.Hope Security Hardening Summary
+type: record
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: none
+---
+
 # His.Hope Security Hardening Summary
 
 > **Date:** 2026-07-16  

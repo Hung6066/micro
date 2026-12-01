@@ -13,7 +13,7 @@ Exit 1 on errors; with --strict also on warnings.
 
 Usage:
   python3 scripts/docs/check_docs.py [--strict] [--root DIR]
-      whole docs/ tree against the portal docs/README.md (openship behaviour)
+      whole docs/ tree against the portal docs/README.md (micro portal; openship behaviour)
   python3 scripts/docs/check_docs.py --index docs/identity/README.md --paths docs/identity --linked
       the Identity portal, everything under docs/identity, and every doc the portal links to
 """
@@ -32,9 +32,20 @@ CLASSES = {"public", "internal", "sensitive", "secret"}
 CYCLES = {"3m": 92, "6m": 183, "12m": 366, "none": None}
 REQUIRED = ("title", "type", "area", "owner", "status", "classification", "last_reviewed", "review_cycle")
 
-# Not governed (historical evidence trees, generated or third-party material).
-SKIP_DIRS = ("docs/implementation/", "docs/superpowers/", "docs/i18n/", "docs/screenshots/", "docs/diagrams/",
-             "docs/design-references/", "docs/ecc-imported-skills/")
+# Not governed (historical evidence trees, generated, machine-read or third-party material), with the reason.
+NON_GOVERNED = {
+    "docs/implementation/": "openship: wave plans and evidence kept as written (record trees)",
+    "docs/i18n/": "openship: translations generated from governed sources",
+    "docs/screenshots/": "openship: images and captures, no prose",
+    "docs/diagrams/": "openship: diagram sources rendered into governed docs",
+    "docs/superpowers/": "micro: specs/plans written per batch by the agent workflow; tool output, not controlled docs",
+    "docs/design-references/": "micro: cloned third-party design repositories (nested git clones), not ours to edit",
+    "docs/ecc-imported-skills/": "micro: agent skills imported verbatim from ECC; format owned upstream",
+    "docs/design-systems/": "micro: Open Design package (manifest.json entry DESIGN.md) read by design tooling",
+    "docs/knowledge/": "micro: agent knowledge base; its own front-matter (id/type/domain/tags) is parsed by "
+                       "docs/knowledge/scripts/generate-index.ps1 and opencode.json points agents at it",
+}
+SKIP_DIRS = tuple(NON_GOVERNED)
 # Governed docs that may legitimately have no front-matter: records and alert runbooks.
 RECORD_RE = re.compile(r"(change-log|drill|review-\d|evidence|report|incident-contacts\.json)", re.I)
 ALERT_RE = re.compile(r"^docs/runbooks/[A-Z][A-Za-z0-9]+\.md$")

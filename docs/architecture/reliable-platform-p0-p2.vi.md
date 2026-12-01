@@ -1,3 +1,14 @@
+---
+title: His.Hope Reliable Platform — P0 đến P2
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # His.Hope Reliable Platform — P0 đến P2
 
 Tài liệu này là hợp đồng triển khai reliability dùng chung cho các microservice. Mục tiêu là đạt các building block tương đương về hành vi với Dapr nhưng không buộc Identity/OIDC hoặc clinical write path phải chạy qua sidecar.

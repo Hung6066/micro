@@ -1,3 +1,14 @@
+---
+title: "Fine-grained RBAC cho microservices: chuẩn tham chiếu và blueprint nâng cấp"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Fine-grained RBAC cho microservices: chuẩn tham chiếu và blueprint nâng cấp
 
 **Ngày:** 2026-08-13  

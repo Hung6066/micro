@@ -1,3 +1,14 @@
+---
+title: Customer tenant pilot runbook
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: draft
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # Customer tenant pilot runbook
 
 Pilot tenants: **customer-acme** (tech-vendor) and **customer-factory-x** (manufacturing) — ADR 017.

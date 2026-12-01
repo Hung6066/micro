@@ -1,3 +1,14 @@
+---
+title: His.Hope unified runtime contract
+type: standard
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 12m
+---
+
 # His.Hope unified runtime contract
 
 `config/runtime-contract.v1.json` là hợp đồng chuẩn cho các giá trị mà workload

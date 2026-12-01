@@ -1,3 +1,14 @@
+---
+title: Runbook kiểm chứng scale, failover và DR
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: 6m
+---
+
 # Runbook kiểm chứng scale, failover và DR
 
 ## Load tenant/outbox

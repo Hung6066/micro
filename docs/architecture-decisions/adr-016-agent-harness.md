@@ -1,3 +1,14 @@
+---
+title: "ADR-016: .NET 8 Hybrid Agent Harness"
+type: architecture
+area: platform
+owner: Nền tảng AI agent
+status: approved
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # ADR-016: .NET 8 Hybrid Agent Harness
 
 ## Status

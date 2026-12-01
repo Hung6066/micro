@@ -1,3 +1,14 @@
+---
+title: BFF Service Level Objectives
+type: standard
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 12m
+---
+
 # BFF Service Level Objectives
 
 | SLI | Target | Window |

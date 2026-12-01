@@ -1,3 +1,14 @@
+---
+title: Manufacturing Service — Microservices và Clean Architecture
+type: architecture
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # Manufacturing Service — Microservices và Clean Architecture
 
 ## Phạm vi

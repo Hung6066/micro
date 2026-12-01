@@ -1,3 +1,14 @@
+---
+title: Error Response Runbook
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-17
+review_cycle: 6m
+---
+
 # Error Response Runbook
 
 > **Document:** RUNBOOK-ERR-001

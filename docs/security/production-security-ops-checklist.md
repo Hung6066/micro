@@ -1,3 +1,14 @@
+---
+title: Production Security Ops Checklist
+type: standard
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-11-13
+review_cycle: 12m
+---
+
 # Production Security Ops Checklist
 
 > **Audience:** Platform / security / release engineering  

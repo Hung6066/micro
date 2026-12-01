@@ -1,3 +1,14 @@
+---
+title: His.Hope — Hệ thống Quản lý Bệnh viện Điện tử
+type: architecture
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-17
+review_cycle: 6m
+---
+
 # His.Hope — Hệ thống Quản lý Bệnh viện Điện tử
 
 > Enterprise Microservices Architecture — .NET 8 + Angular 17 + CockroachDB + Linkerd + Cilium + AI

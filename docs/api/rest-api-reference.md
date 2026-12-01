@@ -1,3 +1,14 @@
+---
+title: His.Hope REST API Reference
+type: architecture
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # His.Hope REST API Reference
 
 ## Tổng quan

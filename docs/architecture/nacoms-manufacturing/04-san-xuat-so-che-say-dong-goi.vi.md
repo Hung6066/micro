@@ -1,3 +1,14 @@
+---
+title: "04 — Sản xuất: sơ chế, sấy và đóng gói"
+type: architecture
+area: platform
+owner: Sản phẩm Manufacturing
+status: draft
+classification: internal
+last_reviewed: 2026-08-26
+review_cycle: 6m
+---
+
 # 04 — Sản xuất: sơ chế, sấy và đóng gói
 
 ## Mục tiêu

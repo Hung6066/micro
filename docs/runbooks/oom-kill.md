@@ -1,3 +1,14 @@
+---
+title: OOM Kill (Memory Limits / Memory Profile) Runbook
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # OOM Kill (Memory Limits / Memory Profile) Runbook
 
 | Field | Value |

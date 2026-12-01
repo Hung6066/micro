@@ -1,3 +1,14 @@
+---
+title: BFF API Endpoints
+type: architecture
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # BFF API Endpoints
 
 ## Overview

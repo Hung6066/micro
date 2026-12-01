@@ -3,7 +3,7 @@ title: "Hybrid workload identity for His.Hope"
 type: architecture
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-08-10
 review_cycle: 6m

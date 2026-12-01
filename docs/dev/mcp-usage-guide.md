@@ -1,3 +1,14 @@
+---
+title: His.Hope MCP Usage Guide
+type: runbook
+area: platform
+owner: Nền tảng AI agent
+status: draft
+classification: internal
+last_reviewed: 2026-07-17
+review_cycle: 6m
+---
+
 # His.Hope MCP Usage Guide
 
 > **Hướng dẫn sử dụng 16 MCP servers cho AI agents trong His.Hope**

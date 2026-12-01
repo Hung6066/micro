@@ -3,7 +3,7 @@ title: "Identity security production secrets"
 type: runbook
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-07-30
 review_cycle: 6m

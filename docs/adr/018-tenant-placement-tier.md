@@ -1,3 +1,14 @@
+---
+title: "ADR 018: Tenant Placement Tier (Shared Default, Dedicated Opt-In)"
+type: architecture
+area: data
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # ADR 018: Tenant Placement Tier (Shared Default, Dedicated Opt-In)
 
 ## Status

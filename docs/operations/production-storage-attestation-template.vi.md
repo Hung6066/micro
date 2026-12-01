@@ -1,3 +1,14 @@
+---
+title: Production Storage Attestation Template
+type: standard
+area: data
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: 12m
+---
+
 # Production Storage Attestation Template
 
 Mẫu này dùng cho platform/storage owner trước khi mở production promotion của

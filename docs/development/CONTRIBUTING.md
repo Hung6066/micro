@@ -1,3 +1,14 @@
+---
+title: Hướng dẫn Đóng góp — His.Hope
+type: standard
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 12m
+---
+
 # Hướng dẫn Đóng góp — His.Hope
 
 > Quy trình đóng góp cho hệ thống Quản lý Bệnh viện Điện tử (EMR/EHR)

@@ -1,3 +1,14 @@
+---
+title: Redis Failure Runbook
+type: runbook
+area: data
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-11-02
+review_cycle: 6m
+---
+
 # Redis Failure Runbook
 
 | Field | Value |

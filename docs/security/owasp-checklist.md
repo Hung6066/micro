@@ -1,3 +1,14 @@
+---
+title: OWASP Top 10 (2021) Compliance Checklist
+type: record
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-27
+review_cycle: none
+---
+
 # OWASP Top 10 (2021) Compliance Checklist
 
 ## A01: Broken Access Control

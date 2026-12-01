@@ -1,3 +1,14 @@
+---
+title: Alertmanager notification E2E
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Alertmanager notification E2E
 
 ## Mục đích

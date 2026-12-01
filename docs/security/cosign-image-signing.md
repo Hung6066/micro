@@ -1,3 +1,14 @@
+---
+title: Container Image Signing with Cosign
+type: runbook
+area: security
+owner: Bảo mật
+status: draft
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # Container Image Signing with Cosign
 
 > **Last Updated:** 2026-07-16  

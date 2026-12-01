@@ -3,7 +3,7 @@ title: "Ứng phó Sự cố Bảo mật — His.Hope EMR"
 type: policy
 area: security
 owner: Bảo mật
-status: approved
+status: draft
 classification: sensitive
 last_reviewed: 2026-07-16
 review_cycle: 12m

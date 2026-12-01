@@ -1,3 +1,14 @@
+---
+title: Azure Phase 0 — Four-Week Execution Runbook
+type: plan
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-11-13
+review_cycle: 6m
+---
+
 # Azure Phase 0 — Four-Week Execution Runbook
 
 > **Prerequisite:** Complete [conglomerate-software-first-four-week.md](./conglomerate-software-first-four-week.md) first.  

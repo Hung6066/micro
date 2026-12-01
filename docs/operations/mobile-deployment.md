@@ -1,3 +1,14 @@
+---
+title: His.Hope Mobile Deployment
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-11-07
+review_cycle: 6m
+---
+
 # His.Hope Mobile Deployment
 
 This document describes the supported deployment path for `mobile-app`, the Identity Service mobile APIs, and the native Android/iOS shells.

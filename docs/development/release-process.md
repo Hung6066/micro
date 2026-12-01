@@ -1,3 +1,14 @@
+---
+title: Quy trình Release — His.Hope
+type: runbook
+area: platform
+owner: Phát triển ứng dụng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Quy trình Release — His.Hope
 
 > Quy trình phát hành cho hệ thống EMR microservices với CI/CD tự động

@@ -1,3 +1,14 @@
+---
+title: Shared Package Governance
+type: standard
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-18
+review_cycle: 12m
+---
+
 # Shared Package Governance
 
 This is the operating contract for teams that change and consume shared Angular, mobile, and .NET platform packages across time zones.

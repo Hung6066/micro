@@ -1,3 +1,14 @@
+---
+title: Bootstrap Argo CD cho GitOps
+type: runbook
+area: k3s
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-11
+review_cycle: 6m
+---
+
 # Bootstrap Argo CD cho GitOps
 
 Argo CD phải được cài ở staging trước production. Script bootstrap dùng manifest chính thức được pin version và bắt buộc người vận hành cung cấp SHA-256 đã review; script không in secret hoặc kubeconfig.

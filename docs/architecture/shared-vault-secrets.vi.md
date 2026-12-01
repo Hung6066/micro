@@ -1,3 +1,14 @@
+---
+title: Shared Vault secrets platform
+type: architecture
+area: security
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Shared Vault secrets platform
 
 Các service ASP.NET dùng `His.Hope.Secrets` gián tiếp qua `AddHisHopeServiceDefaults`. Abstraction chung là `IVaultTransitClient`, gồm kiểm tra health/key version và `EncryptAsync`/`DecryptAsync`; service chỉ truyền tên key được cấp policy. Không service nào được log token hoặc plaintext PHI.

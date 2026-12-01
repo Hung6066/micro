@@ -1,3 +1,14 @@
+---
+title: "ADR 002: CockroachDB for Global Multi-Region"
+type: architecture
+area: data
+owner: Kiến trúc nền tảng His.Hope
+status: approved
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # ADR 002: CockroachDB for Global Multi-Region
 
 **Status**: Accepted

@@ -1,3 +1,14 @@
+---
+title: Vault PKI cho Harbor nội bộ
+type: runbook
+area: security
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Vault PKI cho Harbor nội bộ
 
 Vault hiện đã có root `pki` và intermediate `pki_int`. Không tạo root mới.

@@ -1,3 +1,14 @@
+---
+title: Chuẩn database dùng chung His.Hope
+type: standard
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-28
+review_cycle: 12m
+---
+
 # Chuẩn database dùng chung His.Hope
 
 ## Hợp đồng vật lý

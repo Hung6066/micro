@@ -1,3 +1,14 @@
+---
+title: Agent Harness Temporal Decision
+type: architecture
+area: platform
+owner: Nền tảng AI agent
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # Agent Harness Temporal Decision
 
 > Date: 2026-07-19

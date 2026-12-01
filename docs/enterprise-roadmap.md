@@ -1,3 +1,14 @@
+---
+title: His.Hope — Enterprise Roadmap to Google-Scale
+type: plan
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-14
+review_cycle: 6m
+---
+
 # His.Hope — Enterprise Roadmap to Google-Scale
 
 > Phân tích khoảng cách (gap analysis) giữa hệ thống hiện tại và kiến trúc enterprise tầm Google, kèm lộ trình nâng cấp.

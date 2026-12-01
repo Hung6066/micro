@@ -1,3 +1,14 @@
+---
+title: Audit chuẩn hóa service
+type: record
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: none
+---
+
 # Audit chuẩn hóa service
 
 ## Kết luận kiến trúc

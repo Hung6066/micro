@@ -1,3 +1,14 @@
+---
+title: CockroachDB Node Down / Replication Lag Runbook
+type: runbook
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # CockroachDB Node Down / Replication Lag Runbook
 
 | Field | Value |

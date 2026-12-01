@@ -1,3 +1,14 @@
+---
+title: Ma trận backup production
+type: architecture
+area: data
+owner: Dữ liệu và database His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Ma trận backup production
 
 | Thành phần | Azure/off-site | MinIO/local | Cách backup | Restore gate | Trạng thái hiện tại |

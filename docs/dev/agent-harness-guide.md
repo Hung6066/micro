@@ -1,3 +1,14 @@
+---
+title: Agent Harness & Loop Engineer — Developer Guide
+type: architecture
+area: platform
+owner: Nền tảng AI agent
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # Agent Harness & Loop Engineer — Developer Guide
 
 > Version: 1.0 | Last updated: 2026-07-18 | Maintainer: @architect

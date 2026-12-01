@@ -1,3 +1,14 @@
+---
+title: Manufacturing Docker Swarm deployment
+type: runbook
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: archived
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: none
+---
+
 # Manufacturing Docker Swarm deployment
 
 Stack riêng nằm ở `docker/swarm/manufacturing-stack.yml`. Stack chỉ quản lý

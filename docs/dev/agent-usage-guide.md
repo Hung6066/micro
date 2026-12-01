@@ -1,3 +1,14 @@
+---
+title: His.Hope Agent Usage Guide
+type: runbook
+area: platform
+owner: Nền tảng AI agent
+status: draft
+classification: internal
+last_reviewed: 2026-07-21
+review_cycle: 6m
+---
+
 # His.Hope Agent Usage Guide
 
 > **Tài liệu hướng dẫn chi tiết sử dụng hệ thống 16 AI Agents cho His.Hope**

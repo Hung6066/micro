@@ -1,3 +1,14 @@
+---
+title: Chính sách SLO & Error Budget — His.Hope EMR
+type: policy
+area: platform
+owner: Vận hành nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 12m
+---
+
 # Chính sách SLO & Error Budget — His.Hope EMR
 
 > **Tài liệu:** OPS-SLO-001

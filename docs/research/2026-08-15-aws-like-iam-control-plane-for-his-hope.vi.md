@@ -1,3 +1,14 @@
+---
+title: Phát triển Identity Service thành IAM Control Plane kiểu AWS cho His.Hope
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Phát triển Identity Service thành IAM Control Plane kiểu AWS cho His.Hope
 
 **Ngày:** 2026-08-15  

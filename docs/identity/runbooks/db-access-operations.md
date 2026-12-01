@@ -3,7 +3,7 @@ title: Database Access phần A - vận hành phía IdentityService và admin-ap
 type: runbook
 area: data
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-12-01
 review_cycle: 6m

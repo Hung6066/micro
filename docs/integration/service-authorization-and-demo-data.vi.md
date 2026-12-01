@@ -3,7 +3,7 @@ title: "Chuẩn hóa quyền và dữ liệu liên kết giữa các microservic
 type: standard
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-08-17
 review_cycle: 12m

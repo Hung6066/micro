@@ -1,3 +1,14 @@
+---
+title: Đánh giá Dapr building blocks và lộ trình reliability cho His.Hope
+type: research
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: archived
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # Đánh giá Dapr building blocks và lộ trình reliability cho His.Hope
 
 > Ngày đánh giá: 2026-08-03. Phạm vi: microservices backend, event bus,

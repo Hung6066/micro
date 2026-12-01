@@ -3,7 +3,7 @@ title: "Sổ tay Ứng phó Sự cố — His.Hope EMR"
 type: runbook
 area: platform
 owner: Vận hành nền tảng
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-07-23
 review_cycle: 6m

@@ -1,3 +1,14 @@
+---
+title: Enterprise Microservices Production Assessment
+type: record
+area: platform
+owner: Kiến trúc nền tảng His.Hope
+status: draft
+classification: internal
+last_reviewed: 2026-09-01
+review_cycle: none
+---
+
 # Enterprise Microservices Production Assessment
 
 Ngày đánh giá: 2026-08-31

@@ -3,7 +3,7 @@ title: "Identity Service — Tài liệu hệ thống toàn diện"
 type: architecture
 area: identity
 owner: Identity (IdentityService/admin-app)
-status: approved
+status: draft
 classification: internal
 last_reviewed: 2026-08-18
 review_cycle: 6m
