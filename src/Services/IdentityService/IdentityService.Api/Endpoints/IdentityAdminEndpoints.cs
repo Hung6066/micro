@@ -44,6 +44,7 @@ public static class IdentityAdminEndpoints
         admin.MapSupportElevationEndpoints();
         admin.MapDbAccessEndpoints();
         admin.MapDbAccessConsoleEndpoints();
+        admin.MapDbAccessSavedQueryEndpoints();
         var iamControlPlane = app.MapGroup(IdentityApiRoutes.AdminIam)
             .RequireAuthorization(AuthorizationConstants.Policies.HumanSuperAdmin)
             .RequireOperatorPortal()

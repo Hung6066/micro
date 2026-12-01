@@ -25,6 +25,13 @@ public static class DbAccessConsoleEndpoints
         var group = admin.MapGroup("/db-access/grants/{grantId:guid}/sessions").RequireOperatorPortal();
         group.MapPost("", OpenSession);
         group.MapPost("/{sessionId}/query", Query);
+        // 16.2: advanced console calls.
+        group.MapPost("/{sessionId}/explain", Explain);
+        group.MapGet("/{sessionId}/schema", Schema);
+        group.MapPost("/{sessionId}/cancel", (Guid grantId, string sessionId, HttpContext http, IdentityDbContext db,
+                DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+                TimeProvider clock, CancellationToken ct) =>
+            ForwardAsync(grantId, sessionId, "cancel", null, http, db, tokens, clients, options, clock, writeOnly: false, ct));
         group.MapPost("/{sessionId}/commit", (Guid grantId, string sessionId, HttpContext http, IdentityDbContext db,
                 DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
                 TimeProvider clock, CancellationToken ct) =>
@@ -37,7 +44,8 @@ public static class DbAccessConsoleEndpoints
         group.MapDelete("/{sessionId}", CloseSession);
     }
 
-    public sealed record QueryRequest(string? Sql, string? Source, string? Reason);
+    /// <param name="Offset">16.2: 0-900 in steps of 100 ("load more" within the 1 000-row limit).</param>
+    public sealed record QueryRequest(string? Sql, string? Source, string? Reason, int? Offset = null);
 
     public sealed record ExportRequest(string? Sql);
 
@@ -50,12 +58,41 @@ public static class DbAccessConsoleEndpoints
         return await SendAsync(clients, HttpMethod.Post, "/v1/sessions", token!, null, ct);
     }
 
-    public static async Task<IResult> Query(
+    public static Task<IResult> Query(
         Guid grantId, string sessionId, QueryRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct) =>
+        StatementAsync("query", grantId, sessionId, request, http, db, tokens, clients, options, clock, ct);
+
+    /// <summary>16.2: EXPLAIN (FORMAT JSON, VERBOSE, COSTS) without ANALYZE; the gateway checks the statement like a query.</summary>
+    public static Task<IResult> Explain(
+        Guid grantId, string sessionId, QueryRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct) =>
+        StatementAsync("explain", grantId, sessionId, request with { Offset = null }, http, db, tokens, clients, options, clock, ct);
+
+    /// <summary>16.2: tables, columns, keys and functions the grant's database user can see (cached 5 min by the gateway).</summary>
+    public static async Task<IResult> Schema(
+        Guid grantId, string sessionId, bool? refresh, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!IsSessionId(sessionId))
+            return Results.NotFound();
+        var (_, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        var path = $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/schema" + (refresh == true ? "?refresh=1" : "");
+        return await SendAsync(clients, HttpMethod.Get, path, token!, null, ct);
+    }
+
+    private static async Task<IResult> StatementAsync(
+        string action, Guid grantId, string sessionId, QueryRequest request, HttpContext http, IdentityDbContext db,
         DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
         TimeProvider clock, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
+        if (request.Offset is { } offset && (offset < 0 || offset > 900 || offset % 100 != 0))
+            errors["offset"] = ["Use 0-900 in steps of 100."];
         if (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > MaxSqlLength)
             errors["sql"] = [$"SQL of 1-{MaxSqlLength} characters is required."];
         if (request.Source is not (null or "replica" or "leader"))
@@ -76,7 +113,8 @@ public static class DbAccessConsoleEndpoints
         var body = new Dictionary<string, object?> { ["sql"] = request.Sql };
         if (request.Source is not null) body["source"] = request.Source;
         if (reason is not null) body["reason"] = reason;
-        return await SendAsync(clients, HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/query", token!, body, ct);
+        if (request.Offset is { } rowOffset) body["offset"] = rowOffset;
+        return await SendAsync(clients, HttpMethod.Post, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/{action}", token!, body, ct);
     }
 
     public static async Task<IResult> Export(
@@ -188,7 +226,7 @@ public static class DbAccessConsoleEndpoints
             if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
                 return Results.NoContent();
             var text = await response.Content.ReadAsStringAsync(ct);
-            // Gateway bodies are {session_id} / {columns, rows, ...} / {error, message}: pass them through.
+            // Gateway bodies ({session_id}, {columns, rows, ...}, {plan}, schema, {error, message, sqlstate, position, hint, detail}) pass through unchanged.
             return Results.Content(string.IsNullOrEmpty(text) ? "{}" : text, "application/json", null, (int)response.StatusCode);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)

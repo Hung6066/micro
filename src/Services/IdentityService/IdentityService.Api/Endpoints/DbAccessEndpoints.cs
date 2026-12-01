@@ -570,15 +570,15 @@ public static class DbAccessEndpoints
     // ── Audit view ──────────────────────────────────────────────────────────
 
     public static async Task<IResult> ListAudit(
-        string? db, Guid? grantId, string? userId, string? outcome, int? take, HttpContext http, IdentityDbContext context,
+        string? db, Guid? grantId, string? userId, string? outcome, int? take, bool? mine, HttpContext http, IdentityDbContext context,
         IOptionsMonitor<DbAccessOptions> options, CancellationToken ct)
     {
         if (CurrentUserId(http.User) is not { } me)
             return Results.Forbid();
         var everyone = IsSuperAdmin(http.User) || IsApproverOfAny(await GroupKeysAsync(context, me, ct), options.CurrentValue);
         var query = context.DbAccessAuditRecords.AsNoTracking();
-        // Non-approvers only see their own statements.
-        if (!everyone)
+        // Non-approvers only see their own statements; "mine" is the console's history for anyone.
+        if (!everyone || mine == true)
             query = query.Where(item => item.UserId == me.ToString("D"));
         else if (!string.IsNullOrWhiteSpace(userId))
             query = query.Where(item => item.UserId == userId);

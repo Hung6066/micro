@@ -39,6 +39,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
     public DbSet<DbColumnClassification> DbColumnClassifications => Set<DbColumnClassification>();
     public DbSet<DbColumnClassificationChange> DbColumnClassificationChanges => Set<DbColumnClassificationChange>();
     public DbSet<DbAccessAuditRecord> DbAccessAuditRecords => Set<DbAccessAuditRecord>();
+    public DbSet<DbAccessSavedQuery> DbAccessSavedQueries => Set<DbAccessSavedQuery>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<AccessReviewSignOff> AccessReviewSignOffs => Set<AccessReviewSignOff>();
@@ -1018,6 +1019,16 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.HasIndex(item => item.Time);
             entity.HasIndex(item => new { item.GrantId, item.Time });
             entity.HasIndex(item => new { item.Db, item.Time });
+        });
+
+        builder.Entity<DbAccessSavedQuery>(entity =>
+        {
+            entity.ToTable("db_access_saved_queries");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Db).HasMaxLength(63).IsRequired();
+            entity.Property(item => item.Name).HasMaxLength(128).IsRequired();
+            entity.Property(item => item.Sql).HasColumnType("text").IsRequired();
+            entity.HasIndex(item => new { item.UserId, item.Db, item.Name }).IsUnique();
         });
 
         builder.Entity<AccessRequest>(entity =>

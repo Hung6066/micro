@@ -150,3 +150,15 @@ public class DbAccessAuditRecord
     /// <summary>The workload client that posted the record.</summary>
     public string ClientId { get; set; } = string.Empty;
 }
+
+/// <summary>A query a person saved for a database in the SQL console (theirs only; may hold literals).</summary>
+public class DbAccessSavedQuery
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string Db { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Sql { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
