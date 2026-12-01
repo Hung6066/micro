@@ -287,9 +287,9 @@ export class SchemaTreeComponent {
     return kind === "table" ? "▦" : kind === "view" ? "◫" : kind === "matview" ? "◩" : "⇄";
   }
 
-  estimate(rows: number): string {
+  estimate(rows: number | null): string {
     // Postgres reports -1 for a table that was never analysed: the count is unknown, not zero.
-    if (rows < 0) return "—";
+    if (rows == null || rows < 0) return "—";
     if (rows >= 1_000_000) return `${(rows / 1_000_000).toFixed(1)}M`;
     if (rows >= 1_000) return `${(rows / 1_000).toFixed(1)}k`;
     return String(Math.max(0, rows));

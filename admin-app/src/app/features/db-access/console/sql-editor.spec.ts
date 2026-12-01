@@ -26,6 +26,17 @@ describe("sql-editor completion", () => {
     expect(complete("SELECT * FROM audit.|")!.options.map((o) => o.label)).toEqual(["events"]);
   });
 
+  it("still completes tables when Postgres has no row estimate (never analyzed, gateway sends null)", () => {
+    const unanalyzed: DbSchema = {
+      ...SCHEMA,
+      schemas: SCHEMA.schemas.map((s) => ({ ...s, tables: s.tables.map((t) => ({ ...t, row_estimate: null })) })),
+    };
+    const qualified = complete("SELECT * FROM audit.|", unanalyzed)!;
+    expect(qualified.options.map((o) => o.label)).toEqual(["events"]);
+    expect(qualified.options[0].detail).not.toContain("rows");
+    expect(complete("SELECT * FROM ord|", unanalyzed)!.options.map((o) => o.label)).toContain("orders");
+  });
+
   it("offers the foreign-key join condition after JOIN … ON", () => {
     const result = complete("SELECT * FROM orders o JOIN customers c ON |", SCHEMA, true)!;
     expect(result.options[0].label).toBe("o.customer_id = c.id");

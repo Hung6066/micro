@@ -196,8 +196,8 @@ export class ErdComponent implements OnChanges {
     return type.length > 18 ? `${type.slice(0, 17)}…` : type;
   }
 
-  estimate(rows: number): string {
-    if (rows < 0) return "—";
+  estimate(rows: number | null): string {
+    if (rows == null || rows < 0) return "—";
     if (rows >= 1_000_000) return `${(rows / 1_000_000).toFixed(1)}M`;
     if (rows >= 1_000) return `${(rows / 1_000).toFixed(1)}k`;
     return String(rows);

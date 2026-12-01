@@ -25,7 +25,8 @@ export interface DbSchemaForeignKey {
 export interface DbSchemaTable {
   name: string;
   kind: "table" | "view" | "matview" | "foreign";
-  row_estimate: number;
+  /** null when Postgres has no estimate yet (table never analyzed). */
+  row_estimate: number | null;
   columns: DbSchemaColumn[];
   primary_key: string[];
   foreign_keys: DbSchemaForeignKey[];

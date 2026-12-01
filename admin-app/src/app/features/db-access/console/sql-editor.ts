@@ -71,7 +71,7 @@ export function schemaCompletionSource(getSchema: () => DbSchema | null) {
           options: asSchema.tables.map((t) => ({
             label: quoteIdent(t.name),
             type: t.kind === "table" ? "class" : "interface",
-            detail: `${t.kind} · ~${t.row_estimate.toLocaleString("en-US")} rows`,
+            detail: tableDetail(t),
           })),
           validFor: /^"?[\w$]*$/,
         };
@@ -100,7 +100,7 @@ export function schemaCompletionSource(getSchema: () => DbSchema | null) {
         options.push({
           label: s.name === "public" ? quoteIdent(t.name) : `${quoteIdent(s.name)}.${quoteIdent(t.name)}`,
           type: t.kind === "table" ? "class" : "interface",
-          detail: `${t.kind} · ~${t.row_estimate.toLocaleString("en-US")} rows`,
+          detail: tableDetail(t),
         });
       }
     }
@@ -108,6 +108,13 @@ export function schemaCompletionSource(getSchema: () => DbSchema | null) {
       options.push({ label: fn.name, type: "function", detail: `(${fn.args}) → ${fn.returns}`, apply: `${fn.name}(`, boost: -20 });
     return { from: word.from, options, validFor: /^[\w$]*$/ };
   };
+}
+
+/** Postgres reports no estimate (reltuples = -1, gateway sends null) for tables never analyzed. */
+function tableDetail(t: { kind: string; row_estimate: number | null }): string {
+  return t.row_estimate == null || t.row_estimate < 0
+    ? t.kind
+    : `${t.kind} · ~${t.row_estimate.toLocaleString("en-US")} rows`;
 }
 
 function columnOptions(columns: DbSchema["schemas"][number]["tables"][number]["columns"], owner: string | null): Completion[] {

@@ -32,7 +32,7 @@ import {
   template: `
     <div class="bar">
       <strong>{{ schemaName }}.{{ table.name }}</strong>
-      <span class="muted">~{{ table.row_estimate < 0 ? "—" : table.row_estimate }} {{ "admin.dbAccessRowsLabel" | hhTranslate: "rows" }}</span>
+      <span class="muted">~{{ table.row_estimate == null || table.row_estimate < 0 ? "—" : table.row_estimate }} {{ "admin.dbAccessRowsLabel" | hhTranslate: "rows" }}</span>
       <label>
         {{ "admin.dbAccessSortBy" | hhTranslate: "Sort by" }}
         <select [value]="sortColumn" (change)="setSort($any($event.target).value, sortDirection)">
