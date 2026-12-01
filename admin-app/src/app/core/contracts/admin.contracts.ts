@@ -252,7 +252,16 @@ export interface AccessRequest {
   approvedBy?: string;
   requestedAt: string;
   decidedAt?: string;
+  /** Pending deadline: the request can only be approved before this time. */
   expiresAt: string;
+  /** Access duration once approved (hours, 1 to 72). */
+  accessDurationHours?: number;
+  /** JSON array of the role ids the approval actually added; null for legacy approvals. */
+  grantedRoleIdsJson?: string | null;
+  /** End of the approved access window; null for legacy approvals (never auto-revoked). */
+  accessExpiresAt?: string | null;
+  /** When the granted roles were removed (expiry or early revocation). */
+  accessRevokedAt?: string | null;
 }
 
 export interface AccessReview {

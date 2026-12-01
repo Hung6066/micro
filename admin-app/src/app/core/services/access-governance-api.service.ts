@@ -222,6 +222,19 @@ export class AccessGovernanceApiService {
     );
   }
 
+  revokeAccessRequest(
+    id: string,
+  ): Observable<
+    Pick<AccessRequest, "id" | "status" | "accessExpiresAt" | "accessRevokedAt">
+  > {
+    return this.http.post<
+      Pick<AccessRequest, "id" | "status" | "accessExpiresAt" | "accessRevokedAt">
+    >(
+      `${this.baseUrl}${identityWorkbenchActionPath(IDENTITY_WORKBENCH_RESOURCES.accessRequests, id, "revoke")}`,
+      {},
+    );
+  }
+
   getAccessReviews(): Observable<AccessReview[]> {
     return this.http.get<AccessReview[]>(
       `${this.baseUrl}${identityWorkbenchPath(IDENTITY_WORKBENCH_RESOURCES.accessReviews)}`,

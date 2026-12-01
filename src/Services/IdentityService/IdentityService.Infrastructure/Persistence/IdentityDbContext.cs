@@ -1052,7 +1052,9 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Reason).HasMaxLength(2000).IsRequired();
             entity.Property(item => item.Status).HasMaxLength(32).IsRequired();
             entity.Property(item => item.ApprovedBy).HasMaxLength(256);
+            entity.Property(item => item.GrantedRoleIdsJson).HasMaxLength(4000);
             entity.HasIndex(item => new { item.SubjectUserId, item.Status, item.ExpiresAt });
+            entity.HasIndex(item => item.AccessExpiresAt);
         });
 
         builder.Entity<AccessReview>(entity =>

@@ -165,6 +165,15 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
                   [label]="'admin.reject' | hhTranslate: 'Reject'"
                   [disabled]="busy || !canWrite"
                   (pressed)="rejectByRow(row)"
+                />
+                <hh-action-button
+                  *ngIf="canRevokeRow(row)"
+                  kind="danger"
+                  mode="icon-only"
+                  icon="block"
+                  [label]="'admin.revokeAccess' | hhTranslate: 'Revoke access'"
+                  [disabled]="busy || !canWrite"
+                  (pressed)="revokeByRow(row)"
                 /></div></ng-template></hh-data-table></mat-card-content
       ></mat-card>
     </hh-page-layout>
@@ -236,6 +245,16 @@ export class JitAccessPageComponent implements OnInit {
         format: "dateTime",
       },
       {
+        key: "accessExpiresAt",
+        label: this.i18n.t("admin.accessExpiresAt", "Access until"),
+        format: "dateTime",
+      },
+      {
+        key: "accessRevokedAt",
+        label: this.i18n.t("admin.accessRevokedAt", "Revoked"),
+        format: "dateTime",
+      },
+      {
         key: "actions",
         label: this.i18n.t("admin.actions", "Actions"),
         sortable: false,
@@ -258,8 +277,10 @@ export class JitAccessPageComponent implements OnInit {
         tap((state) => {
           this.users = state.users;
           this.roles = state.roles;
+          // Approved grants stay listed until their access window ends.
           this.requests = state.requests.filter(
-            (x) => new Date(x.expiresAt).getTime() > Date.now(),
+            (x) =>
+              new Date(x.accessExpiresAt ?? x.expiresAt).getTime() > Date.now(),
           );
           this.cdr.markForCheck();
         }),
@@ -314,6 +335,32 @@ export class JitAccessPageComponent implements OnInit {
       "admin.accessRequestRejected",
       "JIT request rejected.",
     );
+  }
+  canRevoke(item: AccessRequest, now = Date.now()): boolean {
+    return (
+      item.status === "approved" &&
+      !item.accessRevokedAt &&
+      !!item.accessExpiresAt &&
+      new Date(item.accessExpiresAt).getTime() > now
+    );
+  }
+  canRevokeRow(row: Record<string, unknown>): boolean {
+    const item = this.requests.find((request) => request.id === row["id"]);
+    return !!item && this.canRevoke(item);
+  }
+  revoke(item: AccessRequest): void {
+    if (!this.canWrite || !this.canRevoke(item)) return;
+    this.mutate(
+      this.api.revokeAccessRequest(item.id),
+      "admin.accessRequestRevoked",
+      "JIT access revoked.",
+    );
+  }
+  revokeByRow(row: Record<string, unknown>): void {
+    const item = this.requests.find((request) => request.id === row["id"]);
+    if (item) {
+      this.revoke(item);
+    }
   }
   approveByRow(row: Record<string, unknown>): void {
     const item = this.requests.find((request) => request.id === row["id"]);

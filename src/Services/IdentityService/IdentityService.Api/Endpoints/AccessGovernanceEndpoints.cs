@@ -9,6 +9,7 @@ using His.Hope.SharedKernel.Authorization;
 using His.Hope.SharedKernel.Domain.Common;
 using His.Hope.IdentityService.Application.Authorization;
 using His.Hope.IdentityService.Api.Authorization;
+using His.Hope.IdentityService.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using System.Security.Cryptography;
@@ -410,7 +411,8 @@ public static class AccessGovernanceEndpoints
                 .Take(200)
                 .Select(item => new AccessRequestDto(item.Id, item.SubjectUserId, item.RequestedBy,
                     item.RoleIdsJson, item.Reason, item.Status, item.ApprovedBy,
-                    item.RequestedAt, item.DecidedAt, item.ExpiresAt))
+                    item.RequestedAt, item.DecidedAt, item.ExpiresAt,
+                    item.AccessDurationHours, item.GrantedRoleIdsJson, item.AccessExpiresAt, item.AccessRevokedAt))
                 .ToListAsync(ct);
             return Results.Ok(requests);
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesRead)
@@ -442,14 +444,19 @@ public static class AccessGovernanceEndpoints
                 return Results.Conflict(new { errorCode = "role_sod_conflict", conflict });
 
             var requestedBy = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.FindFirstValue(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Subject) ?? "unknown";
+            // ExpiryHours is both the pending window (ExpiresAt, unchanged contract) and the
+            // access duration once approved (AccessExpiresAt = approval time + duration).
+            var durationHours = AccessRequestGrantService.ClampAccessHours(request.ExpiryHours);
+            var requestedAt = DateTime.UtcNow;
             var item = new AccessRequest
             {
                 SubjectUserId = request.SubjectUserId,
                 RequestedBy = requestedBy,
                 RoleIdsJson = JsonSerializer.Serialize(request.RoleIds),
                 Reason = request.Reason.Trim(),
-                RequestedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddHours(Math.Clamp(request.ExpiryHours, 1, 72)),
+                RequestedAt = requestedAt,
+                ExpiresAt = requestedAt.AddHours(durationHours),
+                AccessDurationHours = durationHours,
                 Status = "pending"
             };
             db.AccessRequests.Add(item);
@@ -587,7 +594,15 @@ public static class AccessGovernanceEndpoints
                 var role = await roleManager.FindByIdAsync(roleId);
                 if (role is not null) roleNames.Add(role.Name!);
             }
-            if (roleNames.Count > 0) await userManager.RemoveFromRolesAsync(subject, roleNames);
+            // Only roles still held: one may already be gone (an expired time-bound access request,
+            // an admin), and RemoveFromRolesAsync fails as a whole on a role the user lacks.
+            var heldRoles = await userManager.GetRolesAsync(subject);
+            roleNames = roleNames.Where(name => heldRoles.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (roleNames.Count > 0)
+            {
+                var removal = await userManager.RemoveFromRolesAsync(subject, roleNames);
+                if (!removal.Succeeded) return Results.Problem(string.Join(", ", removal.Errors.Select(error => error.Description)), statusCode: 400);
+            }
             review.Status = "revoked";
             review.DecisionReason = "Access revoked during periodic review.";
             review.DecidedAt = DateTime.UtcNow;
@@ -628,29 +643,74 @@ public static class AccessGovernanceEndpoints
                 db, http.User, item.SubjectUserId, roleIds, ct);
             if (governanceError is not null)
                 return Results.Problem(governanceError, statusCode: governanceError.StartsWith("FACILITY_SCOPE_DENIED", StringComparison.Ordinal) ? 403 : 400);
-            var roleNames = new List<string>();
+            var requestedRoles = new List<Role>();
             foreach (var roleId in roleIds)
             {
                 var role = await roleManager.FindByIdAsync(roleId);
                 if (role is null) return Results.Conflict(new { errorCode = "role_missing", roleId });
-                roleNames.Add(role.Name!);
+                if (requestedRoles.All(existing => existing.Id != role.Id)) requestedRoles.Add(role);
             }
+            var roleNames = requestedRoles.Select(role => role.Name!).ToList();
             if (RoleSeparationOfDuties.TryFindConflict(roleNames, out var conflict))
                 return Results.Conflict(new { errorCode = "role_sod_conflict", conflict });
             var user = await userManager.FindByIdAsync(item.SubjectUserId.ToString());
             user = Guard.Against.NotFound(user, "User", item.SubjectUserId);
+            // Time-bound access is additive: existing roles are kept, and only the requested
+            // roles the subject does not hold yet are added (and later removed again). Because
+            // the result is the union, separation of duties is checked against the union too.
             var currentRoles = await userManager.GetRolesAsync(user);
-            if (currentRoles.Count > 0) await userManager.RemoveFromRolesAsync(user, currentRoles);
-            var result = await userManager.AddToRolesAsync(user, roleNames);
-            if (!result.Succeeded) return Results.Problem(string.Join(", ", result.Errors.Select(error => error.Description)), statusCode: 400);
+            if (RoleSeparationOfDuties.TryFindConflict(currentRoles.Concat(roleNames), out var combinedConflict))
+                return Results.Conflict(new { errorCode = "role_sod_conflict", conflict = combinedConflict });
+            var rolesToAdd = requestedRoles
+                .Where(role => !currentRoles.Contains(role.Name!, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (rolesToAdd.Count > 0)
+            {
+                var result = await userManager.AddToRolesAsync(user, rolesToAdd.Select(role => role.Name!));
+                if (!result.Succeeded) return Results.Problem(string.Join(", ", result.Errors.Select(error => error.Description)), statusCode: 400);
+            }
+            var approvedAt = DateTime.UtcNow;
             item.Status = "approved";
             item.ApprovedBy = approver;
-            item.DecidedAt = DateTime.UtcNow;
+            item.DecidedAt = approvedAt;
+            item.GrantedRoleIdsJson = AccessRequestGrantService.SerializeRoleIds(rolesToAdd.Select(role => role.Id));
+            item.AccessExpiresAt = AccessRequestGrantService.ComputeAccessExpiry(approvedAt, item.AccessDurationHours);
             await db.SaveChangesAsync(ct);
             await tokenBlacklist.RevokeAllUserTokensAsync(item.SubjectUserId.ToString(), ct);
-            await AdminAudit.LogAuthorizationChangeAsync(db, http, "ACCESS_APPROVE", "AccessRequest", id.ToString(), item.Reason, null, item.RoleIdsJson, ct);
+            await AdminAudit.LogAuthorizationChangeAsync(db, http, "ACCESS_APPROVE", "AccessRequest", id.ToString(), item.Reason, null,
+                JsonSerializer.Serialize(new { requestedRoleIds = item.RoleIdsJson, grantedRoleIds = item.GrantedRoleIdsJson, item.AccessExpiresAt }), ct);
             await AdminAudit.LogAsync(audit, http, "ACCESS_APPROVE", "AccessRequest", id.ToString(), ct);
-            return Results.Ok(new { item.Id, item.Status, item.ApprovedBy, item.DecidedAt });
+            return Results.Ok(new { item.Id, item.Status, item.ApprovedBy, item.DecidedAt, item.GrantedRoleIdsJson, item.AccessExpiresAt });
+        }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesWrite)
+            .WithTenantMutationScope();
+
+        // Early end of a time-bound grant: removes only the roles this request added (unless
+        // another still-active approved request of the subject also asked for them), ends the
+        // subject's sessions and audits it. Legacy approvals have no recorded grant and are refused.
+        group.MapPost("/access-requests/{id:guid}/revoke", async (
+            Guid id,
+            HttpContext http,
+            IdentityDbContext identityDb,
+            AccessRequestGrantService grants,
+            IAuditService audit,
+            CancellationToken ct) =>
+        {
+            if (StepUpAuthenticationGuard.RequireFreshMfa(http) is { } stepUp) return stepUp;
+            var item = Guard.Against.NotFound(
+                await identityDb.AccessRequests.FirstOrDefaultAsync(request => request.Id == id, ct), "AccessRequest", id);
+            var filter = IamTenantHttpContext.RequireFilter(http);
+            if (await IamTenantAccessGuard.EnsureUserAccessAsync(identityDb, item.SubjectUserId, filter, ct) is { } accessError)
+                return accessError;
+            if (item.Status != "approved" || item.AccessRevokedAt is not null)
+                return Results.Conflict(new { errorCode = "access_not_active" });
+            if (!AccessRequestGrantService.IsRevocable(item))
+                return Results.Conflict(new { errorCode = "access_request_legacy" });
+            var before = item.GrantedRoleIdsJson;
+            var outcome = await grants.RevokeAsync(item, DateTime.UtcNow, ct);
+            await AdminAudit.LogAuthorizationChangeAsync(identityDb, http, "ACCESS_REVOKE", "AccessRequest", id.ToString(),
+                "Time-bound access revoked before expiry.", before, AccessRequestGrantService.Snapshot(item, outcome), ct);
+            await AdminAudit.LogAsync(audit, http, "ACCESS_REVOKE", "AccessRequest", id.ToString(), ct);
+            return Results.Ok(new { item.Id, item.Status, item.AccessExpiresAt, item.AccessRevokedAt, removedRoles = outcome.RemovedRoles, retainedRoles = outcome.RetainedRoles });
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesWrite)
             .WithTenantMutationScope();
 
@@ -912,7 +972,8 @@ public static class AccessGovernanceEndpoints
     public sealed record AuthorizationPolicyDto(Guid Id, string Key, string Description, string Owner, int Version, string LifecycleStatus, string RulesJson, string? CreatedBy, DateTime CreatedAt, DateTime? PublishedAt, string? PublishedBy);
     public sealed record RebacListObjectsRequest(Guid SubjectId, string Relation, string ObjectType);
     public sealed record AccessRequestCreateRequest(Guid SubjectUserId, string[] RoleIds, string Reason, int ExpiryHours = 24);
-    public sealed record AccessRequestDto(Guid Id, Guid SubjectUserId, string RequestedBy, string RoleIdsJson, string Reason, string Status, string? ApprovedBy, DateTime RequestedAt, DateTime? DecidedAt, DateTime ExpiresAt);
+    /// <summary>ExpiresAt is the pending deadline; AccessExpiresAt ends the approved access (null for legacy approvals); GrantedRoleIdsJson lists the roles the approval actually added.</summary>
+    public sealed record AccessRequestDto(Guid Id, Guid SubjectUserId, string RequestedBy, string RoleIdsJson, string Reason, string Status, string? ApprovedBy, DateTime RequestedAt, DateTime? DecidedAt, DateTime ExpiresAt, int AccessDurationHours, string? GrantedRoleIdsJson, DateTime? AccessExpiresAt, DateTime? AccessRevokedAt);
     public sealed record AccessReviewCreateRequest(Guid SubjectUserId, string[] RoleIds, int DueDays = 30);
     public sealed record AccessReviewDto(Guid Id, Guid SubjectUserId, string Reviewer, string RoleIdsJson, string Status, string? DecisionReason, DateTime CreatedAt, DateTime DueAt, DateTime? DecidedAt);
 

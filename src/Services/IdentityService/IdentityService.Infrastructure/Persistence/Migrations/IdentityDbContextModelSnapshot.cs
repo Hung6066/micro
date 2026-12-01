@@ -29,6 +29,18 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("AccessDurationHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("access_duration_hours");
+
+                    b.Property<DateTime?>("AccessExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_expires_at");
+
+                    b.Property<DateTime?>("AccessRevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_revoked_at");
+
                     b.Property<string>("ApprovedBy")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
@@ -61,6 +73,11 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<string>("GrantedRoleIdsJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("granted_role_ids_json");
 
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -111,6 +128,9 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_access_requests");
+
+                    b.HasIndex("AccessExpiresAt")
+                        .HasDatabaseName("ix_access_requests_access_expires_at");
 
                     b.HasIndex("SubjectUserId", "Status", "ExpiresAt")
                         .HasDatabaseName("ix_access_requests_subject_user_id_status_expires_at");

@@ -759,6 +759,10 @@ public static class IdentityServiceRegistrationExtensions
             builder.Services.AddHostedService<OpenShipManagedClientTransitionExpiryWorker>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<AccessReviewExpiryWorker>();
+        // Time-bound access requests: removes the roles an approval added once its window ends.
+        builder.Services.AddScoped<His.Hope.IdentityService.Api.Services.AccessRequestGrantService>();
+        if (!builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddHostedService<AccessRequestExpiryWorker>();
         // Zero Trust 3.6: quarterly review campaign (inactive unless AccessReviews:Quarterly:Enabled).
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<AccessReviewQuarterlyCampaignWorker>();

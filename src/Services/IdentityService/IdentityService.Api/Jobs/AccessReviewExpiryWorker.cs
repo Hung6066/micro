@@ -108,6 +108,11 @@ public sealed class AccessReviewExpiryWorker : BackgroundService
                         roleNames.Add(role.Name);
                 }
 
+                // A role may already be gone (an expired time-bound access request, an admin);
+                // RemoveFromRolesAsync fails as a whole on a role the user does not hold.
+                var heldRoles = await userManager.GetRolesAsync(subject);
+                roleNames = roleNames.Where(name => heldRoles.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+
                 if (roleNames.Count > 0)
                 {
                     var result = await userManager.RemoveFromRolesAsync(subject, roleNames);

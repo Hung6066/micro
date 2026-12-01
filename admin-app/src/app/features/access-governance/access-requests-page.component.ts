@@ -168,6 +168,15 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
                   [label]="'admin.reject' | hhTranslate: 'Reject'"
                   [disabled]="busy || !canWrite"
                   (pressed)="rejectByRow(row)"
+                />
+                <hh-action-button
+                  *ngIf="canRevokeRow(row)"
+                  kind="danger"
+                  mode="icon-only"
+                  icon="block"
+                  [label]="'admin.revokeAccess' | hhTranslate: 'Revoke access'"
+                  [disabled]="busy || !canWrite"
+                  (pressed)="revokeByRow(row)"
                 /></div></ng-template></hh-data-table></mat-card-content
       ></mat-card>
     </hh-page-layout>
@@ -239,6 +248,16 @@ export class AccessRequestsPageComponent implements OnInit {
       {
         key: "expiresAt",
         label: this.i18n.t("admin.expires", "Expires"),
+        format: "dateTime",
+      },
+      {
+        key: "accessExpiresAt",
+        label: this.i18n.t("admin.accessExpiresAt", "Access until"),
+        format: "dateTime",
+      },
+      {
+        key: "accessRevokedAt",
+        label: this.i18n.t("admin.accessRevokedAt", "Revoked"),
         format: "dateTime",
       },
       {
@@ -321,6 +340,36 @@ export class AccessRequestsPageComponent implements OnInit {
       "admin.accessRequestRejected",
       "Access request rejected.",
     );
+  }
+  /**
+   * An approved, time-bound grant that is still active can be ended early. Legacy approvals
+   * (no access expiry) and already revoked or expired grants cannot.
+   */
+  canRevoke(item: AccessRequest, now = Date.now()): boolean {
+    return (
+      item.status === "approved" &&
+      !item.accessRevokedAt &&
+      !!item.accessExpiresAt &&
+      new Date(item.accessExpiresAt).getTime() > now
+    );
+  }
+  canRevokeRow(row: Record<string, unknown>): boolean {
+    const item = this.requests.find((request) => request.id === row["id"]);
+    return !!item && this.canRevoke(item);
+  }
+  revoke(item: AccessRequest): void {
+    if (!this.canWrite || !this.canRevoke(item)) return;
+    this.mutate(
+      this.api.revokeAccessRequest(item.id),
+      "admin.accessRequestRevoked",
+      "Access revoked.",
+    );
+  }
+  revokeByRow(row: Record<string, unknown>): void {
+    const item = this.requests.find((request) => request.id === row["id"]);
+    if (item) {
+      this.revoke(item);
+    }
   }
   approveByRow(row: Record<string, unknown>): void {
     const item = this.requests.find((request) => request.id === row["id"]);
