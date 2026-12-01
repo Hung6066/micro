@@ -2,6 +2,7 @@ import { HttpClient, HttpResponse } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { Observable } from "rxjs";
 import { environment } from "../../../environments/environment";
+import type { DbSchema } from "../../features/db-access/console/sql-text";
 
 export type DbAccessLevel = "read" | "read-unmasked" | "write" | "ddl";
 export type DbDataClass = "public" | "internal" | "sensitive" | "secret";
@@ -179,6 +180,8 @@ export interface DbAccessAuditRecord {
 }
 
 export interface DbAccessAuditFilter {
+  /** Only the caller's own statements (console history), whatever their role. */
+  mine?: boolean;
   db?: string;
   grantId?: string;
   outcome?: string;
@@ -198,6 +201,32 @@ export interface DbQueryRequest {
   sql: string;
   source?: "replica" | "leader";
   reason?: string;
+  /** 16.2: 0-900 in steps of 100, "load more" within the 1 000-row limit. */
+  offset?: number;
+}
+
+/** Gateway error body (16.1/16.2), passed through by the BFF. `position` is Postgres' 1-based offset. */
+export interface DbStatementError {
+  error: string;
+  message: string;
+  sqlstate?: string;
+  position?: number;
+  hint?: string;
+  detail?: string;
+}
+
+/** `EXPLAIN (FORMAT JSON, VERBOSE, COSTS)` without ANALYZE. */
+export interface DbExplainResult {
+  plan: unknown;
+}
+
+export interface DbSavedQuery {
+  id: string;
+  db: string;
+  name: string;
+  sql: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /**
@@ -290,6 +319,7 @@ export class DbAccessApiService {
 
   audit(filter: DbAccessAuditFilter = {}): Observable<DbAccessAuditRecord[]> {
     const params: Record<string, string> = {};
+    if (filter.mine) params["mine"] = "true";
     if (filter.db) params["db"] = filter.db;
     if (filter.grantId) params["grantId"] = filter.grantId;
     if (filter.outcome) params["outcome"] = filter.outcome;
@@ -314,6 +344,25 @@ export class DbAccessApiService {
     );
   }
 
+  /** Tables, columns, keys, indexes and functions visible to the grant's user (cached 5 min on the gateway). */
+  schema(grantId: string, sessionId: string, refresh = false): Observable<DbSchema> {
+    return this.http.get<DbSchema>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/schema`, {
+      params: refresh ? { refresh: "true" } : {},
+    });
+  }
+
+  explain(grantId: string, sessionId: string, request: DbQueryRequest): Observable<DbExplainResult> {
+    return this.http.post<DbExplainResult>(
+      `${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/explain`,
+      { sql: request.sql, source: request.source, reason: request.reason },
+    );
+  }
+
+  /** Cancels the statement running in this session (pg_cancel_backend on its own backend). */
+  cancel(grantId: string, sessionId: string): Observable<{ cancelled: boolean }> {
+    return this.http.post<{ cancelled: boolean }>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/cancel`, {});
+  }
+
   commit(grantId: string, sessionId: string): Observable<unknown> {
     return this.http.post(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/commit`, {});
   }
@@ -333,5 +382,23 @@ export class DbAccessApiService {
 
   closeSession(grantId: string, sessionId: string): Observable<unknown> {
     return this.http.delete(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}`);
+  }
+
+  // ── Saved queries (the caller's own) ────────────────────────────────────
+
+  savedQueries(db?: string): Observable<DbSavedQuery[]> {
+    return this.http.get<DbSavedQuery[]>(`${this.baseUrl}/saved-queries`, { params: db ? { db } : {} });
+  }
+
+  saveQuery(query: { db: string; name: string; sql: string }): Observable<DbSavedQuery> {
+    return this.http.post<DbSavedQuery>(`${this.baseUrl}/saved-queries`, query);
+  }
+
+  updateSavedQuery(id: string, query: { db: string; name: string; sql: string }): Observable<DbSavedQuery> {
+    return this.http.put<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}`, query);
+  }
+
+  deleteSavedQuery(id: string): Observable<unknown> {
+    return this.http.delete(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}`);
   }
 }

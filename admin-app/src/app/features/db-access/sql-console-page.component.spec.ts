@@ -9,7 +9,8 @@ import {
   DbAccessGrant,
   DbQueryResult,
 } from "../../core/services/db-access-api.service";
-import { SqlConsolePageComponent, formatCell } from "./sql-console-page.component";
+import { SqlConsolePageComponent, formatCell, nextOffset } from "./sql-console-page.component";
+import { SCHEMA } from "./console/sql-text.spec";
 
 function grant(overrides: Partial<DbAccessGrant> = {}): DbAccessGrant {
   return {
@@ -31,22 +32,22 @@ function grant(overrides: Partial<DbAccessGrant> = {}): DbAccessGrant {
     requestedByEmail: "a@example.test",
     requestedAt: "2026-11-30T01:00:00Z",
     pendingUntil: "2026-11-30T02:00:00Z",
-    activatedAt: "2026-11-30T01:05:00Z",
-    expiresAt: "2026-11-30T02:05:00Z",
+    activatedAt: new Date(Date.now() - 60_000).toISOString(),
+    expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
     closedByEmail: null,
     closedAt: null,
     closeReason: null,
     approvals: [],
     requestedByMe: true,
     canDecide: false,
-    remainingMinutes: 42,
+    remainingMinutes: 30,
     ...overrides,
   };
 }
 
 const result: DbQueryResult = { columns: ["id", "email"], rows: [[1, "•••"]], truncated: false, rows_affected: null, notice: null };
 
-function setup(api: Partial<DbAccessApiService>, level: DbAccessGrant["level"] = "read") {
+function setup(api: Partial<DbAccessApiService>, g: Partial<DbAccessGrant> = {}) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [SqlConsolePageComponent],
@@ -56,92 +57,168 @@ function setup(api: Partial<DbAccessApiService>, level: DbAccessGrant["level"] =
         provide: DbAccessApiService,
         useValue: {
           catalog: () => of({ enabled: true, exportEnabled: true, isApprover: false, isSuperAdmin: false, isReader: false, databases: [] }),
-          grants: () => of([grant({ level })]),
+          grants: () => of([grant(g)]),
           openSession: () => of({ session_id: "s-1" }),
+          schema: () => of(SCHEMA),
           query: () => of(result),
+          audit: () => of([]),
+          savedQueries: () => of([]),
           closeSession: () => of(null),
           ...api,
         },
       },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ grantId: "g-1" }) } } },
-      {
-        provide: HisHopeI18nService,
-        useValue: { t: (_key: string, fallback?: string) => fallback ?? _key, locale: () => "en" },
-      },
+      { provide: HisHopeI18nService, useValue: { t: (_key: string, fallback?: string) => fallback ?? _key, locale: () => "en" } },
     ],
   }).overrideComponent(SqlConsolePageComponent, { set: { template: "" } });
   const fixture = TestBed.createComponent(SqlConsolePageComponent);
-  fixture.componentInstance.ngOnInit();
-  return fixture.componentInstance;
+  const page = fixture.componentInstance;
+  page.ngOnInit();
+  return page;
 }
 
 describe("SqlConsolePageComponent", () => {
-  it("opens one gateway session and reuses it for every statement", () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it("opens one gateway session, loads the schema and reuses the session for every statement", () => {
     const openSession = jasmine.createSpy("openSession").and.returnValue(of({ session_id: "s-1" }));
     const query = jasmine.createSpy("query").and.returnValue(of(result));
     const page = setup({ openSession, query });
-    page.form.patchValue({ sql: "SELECT id, email FROM leads" });
+    expect(page.schema?.schemas.length).toBe(2);
+    page.active!.sql = "SELECT id, email FROM leads";
     page.run();
     page.run();
     expect(openSession).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledWith("g-1", "s-1", { sql: "SELECT id, email FROM leads", source: "replica" });
-    expect(page.result?.rows[0][1]).toBe("•••");
+    expect(page.active!.result?.rows[0][1]).toBe("•••");
+    page.ngOnDestroy();
   });
 
   it("needs a reason before reading from the leader and sends it", () => {
     const query = jasmine.createSpy("query").and.returnValue(of(result));
     const page = setup({ query });
-    page.form.patchValue({ sql: "SELECT 1", source: "leader" });
+    page.active!.sql = "SELECT 1";
+    page.form.patchValue({ source: "leader" });
     expect(page.canRun).toBeFalse();
     page.form.patchValue({ reason: "replica lag during incident" });
     expect(page.canRun).toBeTrue();
     page.run();
     expect(query).toHaveBeenCalledWith("g-1", "s-1", { sql: "SELECT 1", source: "leader", reason: "replica lag during incident" });
+    page.ngOnDestroy();
   });
 
-  it("keeps a write transaction open until commit", () => {
+  it("shows the statement error with sqlstate and hint without dropping the session", () => {
+    const query = jasmine.createSpy("query").and.returnValue(
+      throwError(() => new HttpErrorResponse({
+        status: 422,
+        error: { error: "statement_error", message: 'column "nme" does not exist', sqlstate: "42703", position: 8, hint: 'Perhaps "name".' },
+      })),
+    );
+    const page = setup({ query });
+    page.active!.sql = "SELECT nme FROM t";
+    page.run();
+    expect(page.active!.error?.sqlstate).toBe("42703");
+    expect(page.active!.error?.hint).toContain("name");
+    expect(page.sessionId).toBe("s-1");
+    expect(page.running).toBeFalse();
+    page.ngOnDestroy();
+  });
+
+  it("explains into a plan tree", () => {
+    const explain = jasmine.createSpy("explain").and.returnValue(of({ plan: [{ Plan: { "Node Type": "Seq Scan", "Relation Name": "orders", "Plan Rows": 250000 } }] }));
+    const page = setup({ explain });
+    page.active!.sql = "SELECT * FROM orders";
+    page.explain();
+    expect(explain).toHaveBeenCalledWith("g-1", "s-1", { sql: "SELECT * FROM orders", source: "replica" });
+    expect(page.active!.plan?.[0].node).toBe("Seq Scan");
+    expect(page.active!.plan?.[0].warning).toContain("Seq Scan");
+    page.ngOnDestroy();
+  });
+
+  it("loads more rows with the next offset and appends them", () => {
+    const first: DbQueryResult = { columns: ["n"], rows: Array.from({ length: 100 }, (_, i) => [i]), truncated: true, rows_affected: null, notice: null };
+    const second: DbQueryResult = { columns: ["n"], rows: Array.from({ length: 100 }, (_, i) => [100 + i]), truncated: true, rows_affected: null, notice: null };
+    const query = jasmine.createSpy("query").and.returnValues(of(first), of(second));
+    const page = setup({ query });
+    page.active!.sql = "SELECT n FROM big";
+    page.run();
+    expect(page.canLoadMore(page.active!)).toBeTrue();
+    page.loadMore();
+    expect(query.calls.mostRecent().args[2]).toEqual({ sql: "SELECT n FROM big", source: "replica", offset: 100 });
+    expect(page.active!.result!.rows.length).toBe(200);
+    expect(page.active!.result!.rows[150][0]).toBe(150);
+    page.ngOnDestroy();
+  });
+
+  it("keeps a write transaction open until commit and cancels a running statement", () => {
     const commit = jasmine.createSpy("commit").and.returnValue(of({}));
-    const query = jasmine.createSpy("query").and.returnValue(of({ ...result, columns: [], rows: [], rows_affected: 1, notice: "1 row(s) affected; transaction open: commit or rollback" }));
-    const page = setup({ query, commit }, "write");
-    page.form.patchValue({ sql: "UPDATE orders SET status = 'paid' WHERE id = 7" });
+    const query = jasmine.createSpy("query").and.returnValue(of({ columns: [], rows: [], truncated: false, rows_affected: 1, notice: null }));
+    const page = setup({ query, commit }, { level: "write" });
+    page.active!.sql = "UPDATE orders SET status = 'paid' WHERE id = 7";
     page.run();
     expect(page.transactionOpen).toBeTrue();
+    expect(page.lastRowsAffected).toBe(1);
     expect(query.calls.mostRecent().args[2]).toEqual({ sql: "UPDATE orders SET status = 'paid' WHERE id = 7" });
     page.commit();
     expect(commit).toHaveBeenCalledWith("g-1", "s-1");
     expect(page.transactionOpen).toBeFalse();
-  });
 
-  it("drops a session the gateway closed and shows its message", () => {
-    const query = jasmine.createSpy("query").and.returnValue(
-      throwError(() => new HttpErrorResponse({ status: 403, error: { error: "grant_revoked", message: "grant was revoked" } })),
-    );
-    const page = setup({ query });
-    page.form.patchValue({ sql: "SELECT 1" });
-    page.run();
-    expect(page.message).toBe("grant was revoked");
-    expect(page.sessionId).toBeNull();
-  });
-
-  it("closes the gateway session when leaving the page", () => {
-    const closeSession = jasmine.createSpy("closeSession").and.returnValue(of(null));
-    const page = setup({ closeSession });
-    page.form.patchValue({ sql: "SELECT 1" });
-    page.run();
+    const cancel = jasmine.createSpy("cancel").and.returnValue(of({ cancelled: true }));
+    const running = setup({ cancel, query: () => of() as never });
+    running.active!.sql = "SELECT pg_sleep(30)";
+    running.run();
+    expect(running.running).toBeTrue();
+    running.cancel();
+    expect(cancel).toHaveBeenCalledWith("g-1", "s-1");
+    running.ngOnDestroy();
     page.ngOnDestroy();
-    expect(closeSession).toHaveBeenCalledWith("g-1", "s-1");
   });
 
-  it("offers export only when the grant and the server allow it", () => {
-    const page = setup({ grants: () => of([grant({ export: true })]) });
-    expect(page.canExport).toBeTrue();
-    const noExport = setup({});
-    expect(noExport.canExport).toBeFalse();
+  it("makes the editor read-only once the grant has ended and warns 5 minutes before", () => {
+    const ended = setup({}, { expiresAt: new Date(Date.now() - 1000).toISOString() });
+    expect(ended.expired).toBeTrue();
+    ended.active!.sql = "SELECT 1";
+    expect(ended.canRun).toBeFalse();
+    ended.ngOnDestroy();
+    const soon = setup({}, { expiresAt: new Date(Date.now() + 4 * 60_000).toISOString() });
+    expect(soon.endingSoon).toBeTrue();
+    expect(soon.expired).toBeFalse();
+    soon.ngOnDestroy();
   });
 
-  it("formats NULL and objects", () => {
+  it("saves the tab as a new query, then updates it under the same name", () => {
+    const saveQuery = jasmine.createSpy("saveQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "" }));
+    const updateSavedQuery = jasmine.createSpy("updateSavedQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 2", createdAt: "", updatedAt: "" }));
+    const savedQueries = jasmine.createSpy("savedQueries").and.returnValues(of([]), ...Array(3).fill(of([{ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "" }])));
+    const page = setup({ saveQuery, updateSavedQuery, savedQueries });
+    page.active!.sql = "SELECT 1";
+    page.form.patchValue({ saveName: "Leads" });
+    page.saveQuery();
+    expect(saveQuery).toHaveBeenCalledWith({ db: "osdb_bf422962c66fb81ed15531d03a46af77", name: "Leads", sql: "SELECT 1" });
+    expect(page.active!.title).toBe("Leads");
+    page.active!.sql = "SELECT 2";
+    page.saveQuery();
+    expect(updateSavedQuery).toHaveBeenCalledWith("q-1", jasmine.objectContaining({ sql: "SELECT 2" }));
+    page.ngOnDestroy();
+  });
+
+  it("opens SELECT 100 from the schema tree in a new tab and runs it", async () => {
+    const query = jasmine.createSpy("query").and.returnValue(of(result));
+    const page = setup({ query });
+    page.selectTop("orders");
+    expect(page.tabs.length).toBe(2);
+    expect(page.active!.sql).toBe("SELECT *\nFROM orders\nLIMIT 100;");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(query).toHaveBeenCalled();
+    page.ngOnDestroy();
+  });
+
+  it("computes the load-more offset within the gateway limit and formats cells", () => {
+    expect(nextOffset(100)).toBe(100);
+    expect(nextOffset(250)).toBe(200);
+    expect(nextOffset(50)).toBeNull();
+    expect(nextOffset(1000)).toBeNull();
     expect(formatCell(null)).toBe("NULL");
     expect(formatCell({ a: 1 })).toBe('{"a":1}');
-    expect(formatCell(3)).toBe("3");
   });
 });

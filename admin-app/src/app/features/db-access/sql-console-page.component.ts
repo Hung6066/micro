@@ -2,36 +2,44 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  HostListener,
   OnDestroy,
   OnInit,
+  QueryList,
+  ViewChildren,
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
-import { MatCardModule } from "@angular/material/card";
-import { MatFormFieldModule } from "@angular/material/form-field";
-import { MatInputModule } from "@angular/material/input";
-import { MatSelectModule } from "@angular/material/select";
+import { Observable } from "rxjs";
 import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
 } from "@his-hope/frontend-foundation/ui";
-import {
-  HisHopeI18nService,
-  HisHopeTranslatePipe,
-} from "@his-hope/frontend-foundation/i18n";
+import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import {
   DbAccessApiService,
+  DbAccessAuditRecord,
   DbAccessCatalog,
   DbAccessGrant,
   DbQueryRequest,
   DbQueryResult,
+  DbSavedQuery,
+  DbStatementError,
 } from "../../core/services/db-access-api.service";
+import { SqlEditorComponent } from "./console/sql-editor.component";
+import { SchemaTreeComponent } from "./console/schema-tree.component";
+import { ResultGridComponent } from "./console/result-grid.component";
+import { PlanTreeComponent } from "./console/plan-tree.component";
+import { DbSchema, PlanRow, Statement, errorOffset, flattenPlan, formatCountdown } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
+/** Gateway limit (section 6): at most 1 000 rows, fetched in pages of 100 with `offset`. */
+export const MAX_ROWS = 1000;
+export const WARN_BEFORE_END_MS = 5 * 60_000;
 
 /** Renders one result cell; masked values arrive already masked from the gateway. */
 export function formatCell(value: unknown): string {
@@ -40,10 +48,29 @@ export function formatCell(value: unknown): string {
   return String(value);
 }
 
+/** Offset for "load more": the gateway takes 0-900 in steps of 100 (contract 16.2). */
+export function nextOffset(loadedRows: number): number | null {
+  const offset = Math.floor(loadedRows / 100) * 100;
+  return offset >= 100 && offset <= 900 ? offset : null;
+}
+
+export interface ConsoleTab {
+  id: number;
+  title: string;
+  sql: string;
+  result: DbQueryResult | null;
+  plan: PlanRow[] | null;
+  error: DbStatementError | null;
+  lastStatement: Statement | null;
+  lastRequest: DbQueryRequest | null;
+  durationMs: number | null;
+  savedQueryId: string | null;
+}
+
 /**
- * SQL console for one active grant. Every call goes to IdentityService, which mints a fresh
- * session token and forwards to db-access-gateway; statements are checked, limited, masked and
- * audited there. Writes run in a transaction that must be committed or rolled back here.
+ * SQL console for one active grant (design section 17, contract 16.2). Every call goes to IdentityService,
+ * which mints a fresh session token and forwards to db-access-gateway; statements are checked, limited,
+ * masked and audited there. Several tabs share one gateway session (one connection, one transaction).
  */
 @Component({
   selector: "app-sql-console-page",
@@ -53,177 +80,295 @@ export function formatCell(value: unknown): string {
     CommonModule,
     ReactiveFormsModule,
     RouterLink,
-    MatCardModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
     HisHopeActionButtonComponent,
     HisHopePageHeaderComponent,
     HisHopePageLayoutComponent,
     HisHopeTranslatePipe,
+    SqlEditorComponent,
+    SchemaTreeComponent,
+    ResultGridComponent,
+    PlanTreeComponent,
   ],
   template: `
     <hh-page-layout>
-      <hh-page-header
-        hhPageHeader
-        [title]="'admin.dbAccessConsole' | hhTranslate: 'SQL console'"
-        [subtitle]="subtitle"
-      >
+      <hh-page-header hhPageHeader [title]="'admin.dbAccessConsole' | hhTranslate: 'SQL console'" [subtitle]="subtitle">
+        <span class="countdown" [class.warn]="endingSoon" [class.over]="expired" role="timer" aria-live="polite">
+          {{ "admin.dbAccessTimeLeft" | hhTranslate: "Time left" }}: {{ countdown }}
+        </span>
         <a routerLink="/iam/db-access">{{ "admin.back" | hhTranslate: "Back" }}</a>
       </hh-page-header>
 
       @if (message) {
         <p class="error" role="alert">{{ message }}</p>
       }
-      @if (grant && grant.status !== "active") {
-        <p class="warning">{{ "admin.dbAccessGrantInactive" | hhTranslate: "This grant is not active any more." }}</p>
+      @if (endingSoon && !expired) {
+        <p class="warning" role="status">{{ "admin.dbAccessEndingSoon" | hhTranslate: "The grant ends in less than 5 minutes." }}</p>
+      }
+      @if (expired) {
+        <p class="warning" role="status">
+          {{ "admin.dbAccessGrantInactive" | hhTranslate: "This grant is not active any more." }}
+          {{ "admin.dbAccessReadOnlyEditor" | hhTranslate: "The editor is read-only; your text is kept." }}
+        </p>
       }
 
-      <mat-card>
-        <mat-card-content>
-          <form [formGroup]="form" (ngSubmit)="run()">
-            <mat-form-field appearance="outline" class="sql">
-              <mat-label>SQL</mat-label>
-              <textarea
-                matInput
-                formControlName="sql"
-                rows="8"
-                spellcheck="false"
-                data-testid="sql"
-              ></textarea>
-              <mat-hint>{{
-                "admin.dbAccessOneStatement"
-                  | hhTranslate
-                    : "One statement at a time; results are limited to 1 000 rows and sensitive columns are masked."
-              }}</mat-hint>
-            </mat-form-field>
-            <div class="controls">
-              @if (isRead) {
-                <mat-form-field appearance="outline">
-                  <mat-label>{{ "admin.dbAccessSource" | hhTranslate: "Source" }}</mat-label>
-                  <mat-select formControlName="source">
-                    <mat-option value="replica">{{ "admin.dbAccessReplica" | hhTranslate: "Replica" }}</mat-option>
-                    <mat-option value="leader">{{ "admin.dbAccessLeader" | hhTranslate: "Leader (needs a reason)" }}</mat-option>
-                  </mat-select>
-                </mat-form-field>
-                @if (form.controls.source.value === "leader") {
-                  <mat-form-field appearance="outline" class="reason">
-                    <mat-label>{{ "admin.dbAccessLeaderReason" | hhTranslate: "Why read from the leader?" }}</mat-label>
-                    <input matInput formControlName="reason" maxlength="500" data-testid="leader-reason" />
-                  </mat-form-field>
-                }
-              }
-              <hh-action-button
-                type="submit"
-                kind="primary"
-                icon="play_arrow"
-                [disabled]="!canRun"
-                [label]="'admin.dbAccessRun' | hhTranslate: 'Run'"
-              />
-              @if (isWrite) {
-                <hh-action-button
-                  kind="primary"
-                  icon="done_all"
-                  [disabled]="busy || !transactionOpen"
-                  [label]="'admin.dbAccessCommit' | hhTranslate: 'Commit'"
-                  (pressed)="commit()"
-                />
-                <hh-action-button
-                  kind="secondary"
-                  icon="undo"
-                  [disabled]="busy || !transactionOpen"
-                  [label]="'admin.dbAccessRollback' | hhTranslate: 'Roll back'"
-                  (pressed)="rollback()"
-                />
-              }
-              @if (canExport) {
-                <hh-action-button
-                  kind="secondary"
-                  icon="download"
-                  [disabled]="!canRun"
-                  [label]="'admin.dbAccessExportCsv' | hhTranslate: 'Export CSV'"
-                  (pressed)="exportCsv()"
-                />
-              }
-            </div>
-          </form>
-        </mat-card-content>
-      </mat-card>
+      <div class="layout">
+        <aside class="side">
+          <h2 class="panel-title">{{ "admin.dbAccessSchema" | hhTranslate: "Schema" }}</h2>
+          <app-schema-tree
+            [schema]="schema"
+            [loading]="schemaLoading"
+            (insert)="insertText($event)"
+            (selectTop)="selectTop($event)"
+            (refresh)="loadSchema(true)"
+          />
+          <h2 class="panel-title">{{ "admin.dbAccessSaved" | hhTranslate: "Saved queries" }}</h2>
+          <ul class="list">
+            @for (query of savedQueries; track query.id) {
+              <li>
+                <button type="button" class="link" (click)="openSaved(query)">{{ query.name }}</button>
+                <button type="button" class="link danger" (click)="deleteSaved(query)" [attr.aria-label]="'admin.delete' | hhTranslate: 'Delete'">✕</button>
+              </li>
+            } @empty {
+              <li class="muted">{{ "admin.dbAccessNoSaved" | hhTranslate: "No saved queries for this database." }}</li>
+            }
+          </ul>
+          <h2 class="panel-title">{{ "admin.dbAccessHistory" | hhTranslate: "My history" }}</h2>
+          <ul class="list history">
+            @for (item of history; track item.id) {
+              <li>
+                <button type="button" class="link mono" (click)="insertText(item.statementNormalized ?? '')" [title]="item.time">
+                  {{ item.statementNormalized }}
+                </button>
+                <span class="muted">{{ item.outcome }}</span>
+              </li>
+            } @empty {
+              <li class="muted">{{ "admin.dbAccessNoAudit" | hhTranslate: "No statements yet." }}</li>
+            }
+          </ul>
+        </aside>
 
-      @if (result) {
-        @if (result.notice) {
-          <p class="notice" data-testid="notice">{{ result.notice }}</p>
-        }
-        @if (result.rows_affected !== null) {
-          <p class="notice">
-            {{ "admin.dbAccessRowsAffected" | hhTranslate: "Rows affected" }}: {{ result.rows_affected }}
-          </p>
-        }
-        @if (result.columns.length) {
-          <div class="result" role="region" [attr.aria-label]="'admin.dbAccessResult' | hhTranslate: 'Result'">
-            <table>
-              <thead>
-                <tr>
-                  @for (column of result.columns; track $index) {
-                    <th scope="col">{{ column }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of result.rows; track $index) {
-                  <tr>
-                    @for (cell of row; track $index) {
-                      <td>{{ format(cell) }}</td>
-                    }
-                  </tr>
+        <section class="main">
+          <div class="tabs" role="tablist">
+            @for (tab of tabs; track tab.id) {
+              <span class="tab" [class.active]="tab.id === activeId">
+                <button type="button" role="tab" [attr.aria-selected]="tab.id === activeId" (click)="activate(tab.id)">{{ tab.title }}</button>
+                @if (tabs.length > 1) {
+                  <button type="button" class="close" (click)="closeTab(tab.id)" [attr.aria-label]="'admin.close' | hhTranslate: 'Close'">✕</button>
                 }
-              </tbody>
-            </table>
+              </span>
+            }
+            <button type="button" class="tab add" (click)="addTab()" [attr.aria-label]="'admin.dbAccessNewTab' | hhTranslate: 'New tab'">+</button>
           </div>
-        }
-      }
+
+          @for (tab of tabs; track tab.id) {
+            <div class="editor-wrap" [hidden]="tab.id !== activeId">
+              <app-sql-editor
+                [value]="tab.sql"
+                [schema]="schema"
+                [readOnly]="expired"
+                (valueChange)="tab.sql = $event"
+                (runRequested)="run()"
+                (explainRequested)="explain()"
+              />
+            </div>
+          }
+
+          <form class="controls" [formGroup]="form" (ngSubmit)="run()">
+            <hh-action-button type="submit" kind="primary" icon="play_arrow" [disabled]="!canRun" [label]="'admin.dbAccessRun' | hhTranslate: 'Run'" />
+            <hh-action-button kind="secondary" icon="account_tree" [disabled]="!canRun" [label]="'admin.dbAccessExplain' | hhTranslate: 'Explain'" (pressed)="explain()" />
+            @if (running) {
+              <hh-action-button kind="danger" icon="stop" [label]="'admin.dbAccessStop' | hhTranslate: 'Stop'" (pressed)="cancel()" />
+            }
+            <hh-action-button kind="secondary" icon="format_align_left" [disabled]="expired" [label]="'admin.dbAccessFormat' | hhTranslate: 'Format'" (pressed)="format()" />
+            @if (isRead) {
+              <select formControlName="source" [attr.aria-label]="'admin.dbAccessSource' | hhTranslate: 'Source'">
+                <option value="replica">{{ "admin.dbAccessReplica" | hhTranslate: "Replica" }}</option>
+                <option value="leader">{{ "admin.dbAccessLeader" | hhTranslate: "Leader (needs a reason)" }}</option>
+              </select>
+              @if (form.controls.source.value === "leader") {
+                <input formControlName="reason" maxlength="500" class="reason" [placeholder]="'admin.dbAccessLeaderReason' | hhTranslate: 'Why read from the leader?'" data-testid="leader-reason" />
+              }
+            }
+            <input formControlName="saveName" maxlength="128" class="save-name" [placeholder]="'admin.dbAccessSaveName' | hhTranslate: 'Name to save as'" />
+            <hh-action-button kind="secondary" icon="bookmark" [disabled]="!canSave" [label]="'admin.save' | hhTranslate: 'Save'" (pressed)="saveQuery()" />
+            @if (canExport) {
+              <hh-action-button kind="secondary" icon="download" [disabled]="!canRun" [label]="'admin.dbAccessExportCsv' | hhTranslate: 'Export CSV'" (pressed)="exportCsv()" />
+            }
+          </form>
+
+          @if (isWrite && transactionOpen) {
+            <div class="txbar" role="status">
+              <span>{{ "admin.dbAccessTransactionOpen" | hhTranslate: "Transaction open" }} · {{ "admin.dbAccessRowsAffected" | hhTranslate: "Rows affected" }}: {{ lastRowsAffected }}</span>
+              <hh-action-button kind="primary" icon="done_all" [disabled]="busy" [label]="'admin.dbAccessCommit' | hhTranslate: 'Commit'" (pressed)="commit()" />
+              <hh-action-button kind="secondary" icon="undo" [disabled]="busy" [label]="'admin.dbAccessRollback' | hhTranslate: 'Roll back'" (pressed)="rollback()" />
+            </div>
+          }
+
+          @if (active; as tab) {
+            @if (tab.error) {
+              <div class="error-box" role="alert">
+                <strong>{{ tab.error.sqlstate ? "[" + tab.error.sqlstate + "] " : "" }}{{ tab.error.message }}</strong>
+                @if (tab.error.detail) {
+                  <div>{{ tab.error.detail }}</div>
+                }
+                @if (tab.error.hint) {
+                  <div class="muted">{{ "admin.dbAccessHint" | hhTranslate: "Hint" }}: {{ tab.error.hint }}</div>
+                }
+              </div>
+            }
+            @if (tab.plan) {
+              <app-plan-tree [rows]="tab.plan" />
+            } @else if (tab.result) {
+              <p class="notice" data-testid="notice">
+                {{ tab.result.rows.length }} {{ "admin.dbAccessRowsLabel" | hhTranslate: "rows" }}
+                @if (tab.durationMs !== null) {
+                  · {{ tab.durationMs }} ms
+                }
+                @if (tab.result.truncated) {
+                  · {{ "admin.dbAccessTruncated" | hhTranslate: "truncated" }}
+                }
+                @if (tab.result.notice) {
+                  · {{ tab.result.notice }}
+                }
+              </p>
+              @if (tab.result.columns.length) {
+                <app-result-grid [columns]="tab.result.columns" [rows]="tab.result.rows" [canLoadMore]="canLoadMore(tab)" (loadMore)="loadMore()" />
+              }
+            }
+          }
+        </section>
+      </div>
     </hh-page-layout>
   `,
   styles: [
     `
-      .sql {
-        width: 100%;
-        font-family: var(--font-mono, monospace);
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(14rem, 18rem) 1fr;
+        gap: var(--space-md);
+        align-items: start;
+      }
+      .side {
+        max-height: 80vh;
+        overflow: auto;
+      }
+      .panel-title {
+        font-size: 0.85rem;
+        margin: var(--space-md) 0 var(--space-xs, 0.25rem);
+      }
+      .main {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .tabs {
+        display: flex;
+        gap: var(--space-xs, 0.25rem);
+        flex-wrap: wrap;
+      }
+      .tab {
+        display: inline-flex;
+        gap: var(--space-xs, 0.25rem);
+        border: thin solid var(--color-border, #d0d4da);
+        border-radius: var(--radius-sm, 0.25rem);
+        padding: 0 var(--space-sm);
+        background: var(--color-surface, #fff);
+      }
+      .tab button {
+        background: none;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+      }
+      .tab.active {
+        border-color: var(--color-primary, #1d4ed8);
+        font-weight: 600;
+      }
+      .editor-wrap {
+        height: 16rem;
       }
       .controls {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--space-md);
-        align-items: flex-start;
-        margin-top: var(--space-md);
+        gap: var(--space-sm);
+        align-items: center;
       }
       .reason {
-        flex: 1 1 20rem;
+        flex: 1 1 14rem;
       }
-      .result {
-        overflow: auto;
-        max-height: 60vh;
-        margin-top: var(--space-md);
+      .save-name {
+        width: 12rem;
       }
-      table {
-        border-collapse: collapse;
-        font-family: var(--font-mono, monospace);
-        font-size: 0.85rem;
+      .txbar {
+        display: flex;
+        gap: var(--space-md);
+        align-items: center;
+        padding: var(--space-sm);
+        background: var(--color-warning-soft, #fef3c7);
+        border-radius: var(--radius-sm, 0.25rem);
       }
-      th,
-      td {
-        border: 1px solid var(--color-border, #ddd);
-        padding: var(--space-xs, 0.125rem) var(--space-sm, 0.375rem);
+      .error-box {
+        padding: var(--space-sm);
+        border-left: thick solid var(--color-danger, #b91c1c);
+        background: var(--color-danger-soft, #fee2e2);
+      }
+      .countdown {
+        font-variant-numeric: tabular-nums;
+        margin-right: var(--space-md);
+      }
+      .countdown.warn {
+        color: var(--color-warning, #b45309);
+        font-weight: 600;
+      }
+      .countdown.over {
+        color: var(--color-danger, #b91c1c);
+      }
+      .list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.8rem;
+      }
+      .list li {
+        display: flex;
+        gap: var(--space-xs, 0.25rem);
+        justify-content: space-between;
+      }
+      .history .mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 14rem;
         text-align: left;
-        white-space: pre;
+      }
+      .link {
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        color: var(--color-primary, #1d4ed8);
+        font: inherit;
+      }
+      .danger {
+        color: var(--color-danger, #b91c1c);
+      }
+      .muted {
+        color: var(--color-text-muted, #6b7280);
       }
       .notice,
       .warning,
       .error {
-        margin: var(--space-sm) 0;
+        margin: var(--space-xs, 0.25rem) 0;
       }
       .error {
         color: var(--color-danger);
+      }
+      @media (max-width: 64rem) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
       }
     `,
   ],
@@ -234,20 +379,40 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly route = inject(ActivatedRoute);
 
+  @ViewChildren(SqlEditorComponent) editors!: QueryList<SqlEditorComponent>;
+
   readonly form = new FormGroup({
-    sql: new FormControl<string>("", { nonNullable: true }),
     source: new FormControl<"replica" | "leader">("replica", { nonNullable: true }),
     reason: new FormControl<string>("", { nonNullable: true }),
+    saveName: new FormControl<string>("", { nonNullable: true }),
   });
 
   grantId = "";
   grant: DbAccessGrant | null = null;
   catalog: DbAccessCatalog | null = null;
+  schema: DbSchema | null = null;
+  schemaLoading = false;
   sessionId: string | null = null;
-  result: DbQueryResult | null = null;
+  tabs: ConsoleTab[] = [];
+  activeId = 0;
+  history: DbAccessAuditRecord[] = [];
+  savedQueries: DbSavedQuery[] = [];
   transactionOpen = false;
+  lastRowsAffected: number | null = null;
+  running = false;
   busy = false;
   message = "";
+  now = Date.now();
+  private nextTabId = 1;
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    this.addTab();
+  }
+
+  get active(): ConsoleTab | undefined {
+    return this.tabs.find((tab) => tab.id === this.activeId);
+  }
 
   get isRead(): boolean {
     return this.grant?.level === "read" || this.grant?.level === "read-unmasked";
@@ -261,17 +426,36 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     return !!this.catalog?.exportEnabled && !!this.grant?.export;
   }
 
+  get remainingMs(): number {
+    return this.grant?.expiresAt ? Date.parse(this.grant.expiresAt) - this.now : 0;
+  }
+
+  get expired(): boolean {
+    return !this.grant || this.grant.status !== "active" || this.remainingMs <= 0;
+  }
+
+  get endingSoon(): boolean {
+    return !!this.grant && this.remainingMs <= WARN_BEFORE_END_MS;
+  }
+
+  get countdown(): string {
+    return formatCountdown(this.remainingMs);
+  }
+
   get subtitle(): string {
-    if (!this.grant) return "";
-    return `${this.grant.db} · ${this.grant.level} · ${this.grant.remainingMinutes} min`;
+    return this.grant ? `${this.grant.db} · ${this.grant.level}` : "";
   }
 
   get canRun(): boolean {
+    if (this.busy || this.running || this.expired) return false;
+    if (!(this.active?.sql ?? "").trim()) return false;
     const value = this.form.getRawValue();
-    if (this.busy || this.grant?.status !== "active" || !value.sql.trim()) return false;
-    if (this.isRead && value.source === "leader" && value.reason.trim().length < LEADER_REASON_MIN_LENGTH)
-      return false;
-    return true;
+    return !(this.isRead && value.source === "leader" && value.reason.trim().length < LEADER_REASON_MIN_LENGTH);
+  }
+
+  get canSave(): boolean {
+    const name = this.form.controls.saveName.value.trim();
+    return !this.busy && !!this.grant && name.length > 0 && name.length <= 128 && !!(this.active?.sql ?? "").trim();
   }
 
   ngOnInit(): void {
@@ -286,40 +470,211 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
       next: (grants) => {
         this.grant = grants.find((grant) => grant.id === this.grantId) ?? null;
         if (!this.grant) this.message = this.i18n.t("admin.dbAccessGrantMissing", "Grant not found.");
+        else {
+          this.loadSaved();
+          this.loadHistory();
+          if (!this.expired) this.openSessionAndSchema();
+        }
+        this.cdr.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
+    this.timer = setInterval(() => {
+      this.now = Date.now();
+      this.cdr.markForCheck();
+    }, 1000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+    // Closing rolls back an open transaction and revokes the Vault lease on the gateway.
+    if (this.sessionId) this.api.closeSession(this.grantId, this.sessionId).subscribe({ error: () => undefined });
+  }
+
+  /** Section 17: warn before leaving with an open transaction. */
+  @HostListener("window:beforeunload", ["$event"])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.transactionOpen) event.preventDefault();
+  }
+
+  // ── tabs ─────────────────────────────────────────────────────────────────
+
+  addTab(sql = "", title?: string, savedQueryId: string | null = null): void {
+    const id = this.nextTabId++;
+    this.tabs = [
+      ...this.tabs,
+      {
+        id, title: title ?? `Query ${id}`, sql, result: null, plan: null, error: null, lastStatement: null, lastRequest: null,
+        durationMs: null, savedQueryId,
+      },
+    ];
+    this.activeId = id;
+  }
+
+  activate(id: number): void {
+    this.activeId = id;
+  }
+
+  closeTab(id: number): void {
+    if (this.tabs.length <= 1) return;
+    if (this.transactionOpen && !confirm(this.i18n.t("admin.dbAccessCloseWithTransaction", "A transaction is still open. Close this tab anyway?")))
+      return;
+    this.tabs = this.tabs.filter((tab) => tab.id !== id);
+    if (this.activeId === id) this.activeId = this.tabs[this.tabs.length - 1].id;
+  }
+
+  private editorFor(tab: ConsoleTab | undefined): SqlEditorComponent | undefined {
+    if (!tab || !this.editors) return undefined;
+    const index = this.tabs.indexOf(tab);
+    return this.editors.toArray()[index];
+  }
+
+  // ── schema, history, saved ───────────────────────────────────────────────
+
+  loadSchema(refresh = false): void {
+    if (!this.sessionId) return;
+    this.schemaLoading = true;
+    this.api.schema(this.grantId, this.sessionId, refresh).subscribe({
+      next: (schema) => {
+        this.schema = schema;
+        this.schemaLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        // The console still works without the schema (no completion, empty tree).
+        this.schemaLoading = false;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  loadHistory(): void {
+    if (!this.grant) return;
+    this.api.audit({ mine: true, db: this.grant.db, take: 100 }).subscribe({
+      next: (records) => {
+        this.history = records.filter((record) => !!record.statementNormalized);
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  loadSaved(): void {
+    if (!this.grant) return;
+    this.api.savedQueries(this.grant.db).subscribe({
+      next: (queries) => {
+        this.savedQueries = queries;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  openSaved(query: DbSavedQuery): void {
+    this.addTab(query.sql, query.name, query.id);
+    this.form.controls.saveName.setValue(query.name);
+  }
+
+  saveQuery(): void {
+    const tab = this.active;
+    if (!this.canSave || !tab || !this.grant) return;
+    const body = { db: this.grant.db, name: this.form.controls.saveName.value.trim(), sql: tab.sql };
+    const existing = this.savedQueries.find((query) => query.name === body.name);
+    const request = existing ? this.api.updateSavedQuery(existing.id, body) : this.api.saveQuery(body);
+    this.busy = true;
+    request.subscribe({
+      next: (saved) => {
+        this.busy = false;
+        tab.title = saved.name;
+        tab.savedQueryId = saved.id;
+        this.loadSaved();
         this.cdr.markForCheck();
       },
       error: (error: HttpErrorResponse) => this.fail(error),
     });
   }
 
-  ngOnDestroy(): void {
-    // Closing rolls back an open transaction and revokes the Vault lease on the gateway.
-    if (this.sessionId) this.api.closeSession(this.grantId, this.sessionId).subscribe({ error: () => undefined });
+  deleteSaved(query: DbSavedQuery): void {
+    this.api.deleteSavedQuery(query.id).subscribe({ next: () => this.loadSaved(), error: (error: HttpErrorResponse) => this.fail(error) });
   }
 
-  format(value: unknown): string {
-    return formatCell(value);
+  insertText(text: string): void {
+    this.editorFor(this.active)?.insert(text);
   }
 
-  run(): void {
-    if (!this.canRun) return;
+  selectTop(qualified: string): void {
+    this.addTab(`SELECT *\nFROM ${qualified}\nLIMIT 100;`, qualified);
+    this.cdr.markForCheck();
+    setTimeout(() => this.run(), 0);
+  }
+
+  format(): void {
+    this.editorFor(this.active)?.format();
+  }
+
+  // ── statements ───────────────────────────────────────────────────────────
+
+  private buildRequest(statement: Statement): DbQueryRequest {
     const value = this.form.getRawValue();
-    const request: DbQueryRequest = { sql: value.sql };
+    const request: DbQueryRequest = { sql: statement.text };
     if (this.isRead) {
       request.source = value.source;
       if (value.source === "leader") request.reason = value.reason.trim();
     }
-    this.withSession((sessionId) =>
-      this.api.query(this.grantId, sessionId, request).subscribe({
-        next: (result) => {
-          this.busy = false;
-          this.result = result;
-          if (this.isWrite && result.rows_affected !== null) this.transactionOpen = true;
-          this.cdr.markForCheck();
-        },
-        error: (error: HttpErrorResponse) => this.fail(error),
-      }),
-    );
+    return request;
+  }
+
+  private target(tab: ConsoleTab): Statement | null {
+    const editor = this.editorFor(tab);
+    const fromEditor = editor?.runTarget();
+    if (fromEditor) return fromEditor;
+    const text = tab.sql.trim();
+    return text ? { from: tab.sql.indexOf(text), to: tab.sql.indexOf(text) + text.length, text } : null;
+  }
+
+  run(): void {
+    const tab = this.active;
+    if (!tab || !this.canRun) return;
+    const statement = this.target(tab);
+    if (!statement) return;
+    const request = this.buildRequest(statement);
+    this.execute(tab, statement, request, (sessionId) => this.api.query(this.grantId, sessionId, request), (result: DbQueryResult) => {
+      tab.result = result;
+      tab.plan = null;
+      if (this.isWrite && result.rows_affected !== null) {
+        this.transactionOpen = true;
+        this.lastRowsAffected = result.rows_affected;
+      }
+    });
+  }
+
+  explain(): void {
+    const tab = this.active;
+    if (!tab || !this.canRun) return;
+    const statement = this.target(tab);
+    if (!statement) return;
+    const request = this.buildRequest(statement);
+    this.execute(tab, statement, request, (sessionId) => this.api.explain(this.grantId, sessionId, request), (result: { plan: unknown }) => {
+      tab.plan = flattenPlan(result.plan, this.schema);
+    });
+  }
+
+  canLoadMore(tab: ConsoleTab): boolean {
+    return !!tab.result?.truncated && !!tab.lastRequest && nextOffset(tab.result.rows.length) !== null && tab.result.rows.length < MAX_ROWS;
+  }
+
+  loadMore(): void {
+    const tab = this.active;
+    if (!tab?.result || !tab.lastRequest || !tab.lastStatement || !this.canLoadMore(tab)) return;
+    const offset = nextOffset(tab.result.rows.length)!;
+    const request = { ...tab.lastRequest, offset };
+    const previous = tab.result;
+    this.execute(tab, tab.lastStatement, request, (sessionId) => this.api.query(this.grantId, sessionId, request), (page: DbQueryResult) => {
+      tab.result = { ...page, rows: [...previous.rows.slice(0, offset), ...page.rows] };
+    });
+  }
+
+  cancel(): void {
+    if (!this.sessionId || !this.running) return;
+    this.api.cancel(this.grantId, this.sessionId).subscribe({ error: (error: HttpErrorResponse) => this.fail(error) });
   }
 
   commit(): void {
@@ -331,10 +686,13 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   }
 
   exportCsv(): void {
-    if (!this.canRun || !this.canExport) return;
-    const sql = this.form.controls.sql.value;
+    const tab = this.active;
+    if (!tab || !this.canRun || !this.canExport) return;
+    const statement = this.target(tab);
+    if (!statement) return;
+    this.busy = true;
     this.withSession((sessionId) =>
-      this.api.export(this.grantId, sessionId, sql).subscribe({
+      this.api.export(this.grantId, sessionId, statement.text).subscribe({
         next: (response) => {
           this.busy = false;
           const blob = response.body;
@@ -353,27 +711,75 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     );
   }
 
+  private execute<T>(
+    tab: ConsoleTab,
+    statement: Statement,
+    request: DbQueryRequest,
+    call: (sessionId: string) => Observable<T>,
+    done: (result: T) => void,
+  ): void {
+    this.message = "";
+    tab.error = null;
+    this.editorFor(tab)?.clearError();
+    this.running = true;
+    const started = performance.now();
+    this.withSession((sessionId) =>
+      call(sessionId).subscribe({
+        next: (result) => {
+          this.running = false;
+          tab.lastStatement = statement;
+          tab.lastRequest = { ...request, offset: undefined };
+          tab.durationMs = Math.round(performance.now() - started);
+          done(result);
+          this.loadHistory();
+          this.cdr.markForCheck();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.running = false;
+          this.statementFailed(tab, statement, error);
+        },
+      }),
+    );
+  }
+
+  private statementFailed(tab: ConsoleTab, statement: Statement, error: HttpErrorResponse): void {
+    const body = error.error as DbStatementError | null;
+    if (body?.error && error.status === 422) {
+      tab.error = body;
+      tab.plan = null;
+      const offset = errorOffset(statement, body.position);
+      if (offset !== null) this.editorFor(tab)?.showError(offset, body.message);
+      this.loadHistory();
+      this.cdr.markForCheck();
+      return;
+    }
+    this.fail(error);
+  }
+
   private finishTransaction(commit: boolean): void {
     if (!this.sessionId || !this.transactionOpen) return;
     this.busy = true;
     this.message = "";
-    const request = commit
-      ? this.api.commit(this.grantId, this.sessionId)
-      : this.api.rollback(this.grantId, this.sessionId);
+    const request = commit ? this.api.commit(this.grantId, this.sessionId) : this.api.rollback(this.grantId, this.sessionId);
     request.subscribe({
       next: () => {
         this.busy = false;
         this.transactionOpen = false;
-        this.result = null;
+        this.lastRowsAffected = null;
         this.cdr.markForCheck();
       },
       error: (error: HttpErrorResponse) => this.fail(error),
     });
   }
 
+  private openSessionAndSchema(): void {
+    this.withSession(() => {
+      this.loadSchema();
+      this.cdr.markForCheck();
+    });
+  }
+
   private withSession(call: (sessionId: string) => void): void {
-    this.busy = true;
-    this.message = "";
     if (this.sessionId) {
       call(this.sessionId);
       return;
@@ -389,13 +795,10 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
 
   private fail(error: HttpErrorResponse): void {
     this.busy = false;
-    const body = error.error as { error?: string; message?: string; errorCode?: string; detail?: string } | null;
-    // A closed or unknown gateway session: open a new one on the next run.
-    if (error.status === 404 && body?.error) {
-      this.sessionId = null;
-      this.transactionOpen = false;
-    }
-    if (error.status === 403 && body?.error) {
+    this.running = false;
+    const body = error.error as (Partial<DbStatementError> & { errorCode?: string; detail?: string }) | null;
+    // A closed or unknown gateway session: open a new one on the next run (an open transaction is gone).
+    if ((error.status === 404 || error.status === 403) && body?.error) {
       this.sessionId = null;
       this.transactionOpen = false;
     }
