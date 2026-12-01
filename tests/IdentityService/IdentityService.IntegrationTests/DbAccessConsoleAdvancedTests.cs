@@ -135,7 +135,95 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
         Assert.Equal(IdentityTestData.AdminId.ToString("D"), Assert.Single(mine.EnumerateArray()).GetProperty("userId").GetString());
     }
 
+    [Fact]
+    public async Task Shared_query_reaches_only_people_with_an_active_grant_on_that_database_and_needs_membership_to_share()
+    {
+        using var session = await fixture.CreateAuthenticatedSessionAsync();
+        var db = $"itest_{Guid.NewGuid():N}"[..20];
+        var created = await session.PostWithCookiesAsync($"{Root}/saved-queries", new { db, name = "By email", sql = "SELECT * FROM t WHERE email = 'a@b.c'" });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+        await RemoveFromSharingGroupsAsync(context, IdentityTestData.AdminId);
+
+        // Not a member of openship-db-readers or an approver group: cannot share.
+        var refused = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = true });
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+
+        await AddMemberAsync(context, DbAccessPolicy.ReaderGroup, IdentityTestData.AdminId);
+        var shared = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = true });
+        Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
+        Assert.True((await shared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shared").GetBoolean());
+        Assert.True(await context.AuditLogs.AsNoTracking().AnyAsync(item =>
+            item.Action == "AUTHZ_DB_ACCESS_SAVED_QUERY_SHARE" && item.ResourceId == id.ToString("D") &&
+            (item.Details == null || !item.Details.Contains("a@b.c"))));
+
+        // A reader without an active grant on this database does not see it; with one, read-only.
+        var reader = Guid.NewGuid();
+        var noGrant = Assert.IsType<Ok<DbAccessSavedQueryEndpoints.SavedQueryDto[]>>(
+            await DbAccessSavedQueryEndpoints.List(db, Principal(reader), context, CancellationToken.None)).Value!;
+        Assert.Empty(noGrant);
+        await SeedGrantOnAsync(context, reader, db);
+        var visible = Assert.Single(Assert.IsType<Ok<DbAccessSavedQueryEndpoints.SavedQueryDto[]>>(
+            await DbAccessSavedQueryEndpoints.List(null, Principal(reader), context, CancellationToken.None)).Value!);
+        Assert.False(visible.Mine);
+        Assert.Equal(IdentityTestData.AdminEmail, visible.OwnerEmail, ignoreCase: true);
+        Assert.Equal(StatusCodes.Status404NotFound, Status(await DbAccessSavedQueryEndpoints.Update(id,
+            new DbAccessSavedQueryEndpoints.SavedQueryRequest(db, "hijack", "SELECT 1"), Principal(reader), context, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status404NotFound, Status(await DbAccessSavedQueryEndpoints.Share(id,
+            new DbAccessSavedQueryEndpoints.ShareRequest(false), Principal(reader), context, clock, CancellationToken.None)));
+
+        // Unsharing hides it again.
+        Assert.Equal(HttpStatusCode.OK, (await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = false })).StatusCode);
+        Assert.Empty(Assert.IsType<Ok<DbAccessSavedQueryEndpoints.SavedQueryDto[]>>(
+            await DbAccessSavedQueryEndpoints.List(db, Principal(reader), context, CancellationToken.None)).Value!);
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
+
+    private static async Task RemoveFromSharingGroupsAsync(IdentityDbContext db, Guid userId)
+    {
+        var groupIds = await db.IamGroups.Where(item => item.Key.StartsWith("openship-db-")).Select(item => item.Id).ToListAsync();
+        await db.IamGroupMemberships.Where(item => item.UserId == userId && groupIds.Contains(item.GroupId)).ExecuteDeleteAsync();
+    }
+
+    private static async Task AddMemberAsync(IdentityDbContext db, string groupKey, Guid userId)
+    {
+        var group = await db.IamGroups.FirstOrDefaultAsync(item => item.Key == groupKey);
+        if (group is null)
+        {
+            var scopeId = await db.IamScopes.Select(item => (Guid?)item.Id).FirstOrDefaultAsync();
+            if (scopeId is null)
+            {
+                var created = new IamScope { Key = $"db-access-test-{Guid.NewGuid():N}"[..30], DisplayName = "DB access tests", Kind = "tenant" };
+                db.IamScopes.Add(created);
+                scopeId = created.Id;
+            }
+            group = new IamGroup { Key = groupKey, DisplayName = groupKey, ScopeId = scopeId.Value };
+            db.IamGroups.Add(group);
+            await db.SaveChangesAsync();
+        }
+        if (!await db.IamGroupMemberships.AnyAsync(item => item.GroupId == group.Id && item.UserId == userId))
+        {
+            db.IamGroupMemberships.Add(new IamGroupMembership { GroupId = group.Id, UserId = userId });
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task SeedGrantOnAsync(IdentityDbContext db, Guid userId, string dbName)
+    {
+        var now = DateTime.UtcNow;
+        db.DbAccessGrants.Add(new DbAccessGrant
+        {
+            Id = Guid.NewGuid(), DatabaseId = Guid.NewGuid(), DbName = dbName, DataClass = "internal", Level = "read",
+            Reason = "Shared query visibility test", DurationMinutes = 60, ApproverGroupKey = DbAccessPolicy.DefaultApproverGroup,
+            Status = DbAccessGrant.StatusActive, RequestedBy = userId, RequestedByEmail = "reader@example.test",
+            RequestedAt = now, PendingUntil = now.AddHours(1), ActivatedAt = now, ExpiresAt = now.AddMinutes(60),
+        });
+        await db.SaveChangesAsync();
+    }
 
     private static int? Status(IResult result) => Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode;
 

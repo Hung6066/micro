@@ -1029,6 +1029,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Name).HasMaxLength(128).IsRequired();
             entity.Property(item => item.Sql).HasColumnType("text").IsRequired();
             entity.HasIndex(item => new { item.UserId, item.Db, item.Name }).IsUnique();
+            entity.HasIndex(item => new { item.Db, item.Shared });
         });
 
         builder.Entity<AccessRequest>(entity =>

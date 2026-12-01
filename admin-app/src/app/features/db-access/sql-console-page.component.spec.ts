@@ -200,9 +200,9 @@ describe("SqlConsolePageComponent", () => {
   });
 
   it("saves the tab as a new query, then updates it under the same name", () => {
-    const saveQuery = jasmine.createSpy("saveQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "" }));
-    const updateSavedQuery = jasmine.createSpy("updateSavedQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 2", createdAt: "", updatedAt: "" }));
-    const savedQueries = jasmine.createSpy("savedQueries").and.returnValues(of([]), ...Array(3).fill(of([{ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "" }])));
+    const saveQuery = jasmine.createSpy("saveQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }));
+    const updateSavedQuery = jasmine.createSpy("updateSavedQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }));
+    const savedQueries = jasmine.createSpy("savedQueries").and.returnValues(of([]), ...Array(3).fill(of([{ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }])));
     const page = setup({ saveQuery, updateSavedQuery, savedQueries });
     page.active!.sql = "SELECT 1";
     page.form.patchValue({ saveName: "Leads" });
@@ -272,6 +272,29 @@ describe("SqlConsolePageComponent", () => {
     expect(page.active!.kind).toBe("sql");
     expect(page.active!.sql).toContain("$1");
     expect(page.sqlTabs.length).toBe(2);
+    page.ngOnDestroy();
+  });
+
+  it("shares an own query only after the warning and opens a query shared by someone else as a copy", () => {
+    const shareSavedQuery = jasmine.createSpy("shareSavedQuery").and.returnValue(of({}));
+    const page = setup({ shareSavedQuery });
+    const mine = { id: "q-1", db: "x", name: "Mine", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null };
+    const theirs = { id: "q-2", db: "x", name: "Theirs", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: true, mine: false, ownerEmail: "b@example.test" };
+    const confirmSpy = spyOn(window, "confirm").and.returnValue(false);
+    page.toggleShare(mine);
+    expect(shareSavedQuery).not.toHaveBeenCalled();
+    confirmSpy.and.returnValue(true);
+    page.toggleShare(mine);
+    expect(shareSavedQuery).toHaveBeenCalledWith("q-1", true);
+    expect(confirmSpy.calls.mostRecent().args[0]).toContain("values");
+    page.toggleShare({ ...mine, shared: true });
+    expect(shareSavedQuery).toHaveBeenCalledWith("q-1", false);
+    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    page.toggleShare(theirs);
+    expect(shareSavedQuery).toHaveBeenCalledTimes(2);
+    page.openSaved(theirs);
+    expect(page.active!.savedQueryId).toBeNull();
+    expect(page.active!.sql).toBe("SELECT 2");
     page.ngOnDestroy();
   });
 });

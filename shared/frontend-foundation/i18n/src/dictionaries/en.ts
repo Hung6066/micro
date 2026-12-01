@@ -885,6 +885,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     previous: "Previous",
     next: "Next",
     all: "All",
+    dbAccessShare: "Share with readers who hold access",
+    dbAccessUnshare: "Stop sharing",
+    dbAccessShareWarning: "Share the full text of this query, including any values in it (emails, IDs…), with everyone who currently holds access to this database? The share is audited.",
     dbAccessStatus: {
       pending: "pending",
       active: "active",

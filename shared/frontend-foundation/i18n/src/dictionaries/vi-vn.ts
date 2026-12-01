@@ -887,6 +887,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     previous: "Trước",
     next: "Sau",
     all: "Tất cả",
+    dbAccessShare: "Chia sẻ với người đang có quyền",
+    dbAccessUnshare: "Ngừng chia sẻ",
+    dbAccessShareWarning: "Chia sẻ toàn bộ nội dung câu lệnh này, kể cả các giá trị trong đó (email, ID…), với mọi người đang có quyền vào cơ sở dữ liệu này? Việc chia sẻ được ghi audit.",
     dbAccessStatus: {
       pending: "chờ duyệt",
       active: "đang hiệu lực",

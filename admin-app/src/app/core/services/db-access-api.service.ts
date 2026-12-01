@@ -227,6 +227,11 @@ export interface DbSavedQuery {
   sql: string;
   createdAt: string;
   updatedAt: string;
+  /** Shared with people who hold an active grant on this database. */
+  shared: boolean;
+  /** False for a query someone else shared (read-only). */
+  mine: boolean;
+  ownerEmail: string | null;
 }
 
 /**
@@ -396,6 +401,11 @@ export class DbAccessApiService {
 
   updateSavedQuery(id: string, query: { db: string; name: string; sql: string }): Observable<DbSavedQuery> {
     return this.http.put<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}`, query);
+  }
+
+  /** Owner only; needs openship-db-readers or an approver group. The full text is shared. */
+  shareSavedQuery(id: string, shared: boolean): Observable<DbSavedQuery> {
+    return this.http.post<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}/share`, { shared });
   }
 
   deleteSavedQuery(id: string): Observable<unknown> {

@@ -1833,6 +1833,14 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("Shared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("shared");
+
+                    b.Property<DateTime?>("SharedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shared_at");
+
                     b.Property<string>("Sql")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1853,6 +1861,9 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_db_access_saved_queries");
+
+                    b.HasIndex("Db", "Shared")
+                        .HasDatabaseName("ix_db_access_saved_queries_db_shared");
 
                     b.HasIndex("UserId", "Db", "Name")
                         .IsUnique()

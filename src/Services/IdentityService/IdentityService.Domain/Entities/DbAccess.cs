@@ -161,4 +161,10 @@ public class DbAccessSavedQuery
     public string Sql { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>
+    /// Shared with people who currently hold an active grant on <see cref="Db"/> (the owner must be in
+    /// openship-db-readers or an approver group). The full text is shared, literals included.
+    /// </summary>
+    public bool Shared { get; set; }
+    public DateTime? SharedAt { get; set; }
 }

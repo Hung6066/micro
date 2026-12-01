@@ -135,8 +135,26 @@ export interface ConsoleTab {
           <ul class="list">
             @for (query of savedQueries; track query.id) {
               <li>
-                <button type="button" class="link" (click)="openSaved(query)">{{ query.name }}</button>
-                <button type="button" class="link danger" (click)="deleteSaved(query)" [attr.aria-label]="'admin.delete' | hhTranslate: 'Delete'">✕</button>
+                <button type="button" class="link name" (click)="openSaved(query)" [title]="query.mine ? query.name : query.name + ' — ' + query.ownerEmail">
+                  {{ query.name }}
+                  @if (!query.mine) {
+                    <span class="muted">· {{ query.ownerEmail }}</span>
+                  }
+                </button>
+                @if (query.mine) {
+                  <span class="saved-actions">
+                    <button
+                      type="button"
+                      class="link share"
+                      [class.on]="query.shared"
+                      (click)="toggleShare(query)"
+                      [title]="query.shared ? ('admin.dbAccessUnshare' | hhTranslate: 'Stop sharing') : ('admin.dbAccessShare' | hhTranslate: 'Share with readers who hold access')"
+                      [attr.aria-pressed]="query.shared"
+                      [attr.aria-label]="('admin.dbAccessShare' | hhTranslate: 'Share with readers who hold access') + ' ' + query.name"
+                    >🔗</button>
+                    <button type="button" class="link danger" (click)="deleteSaved(query)" [attr.aria-label]="('admin.delete' | hhTranslate: 'Delete') + ' ' + query.name">✕</button>
+                  </span>
+                }
               </li>
             } @empty {
               <li class="muted">{{ "admin.dbAccessNoSaved" | hhTranslate: "No saved queries for this database." }}</li>
@@ -430,6 +448,24 @@ export interface ConsoleTab {
         cursor: pointer;
         color: var(--color-primary, #1d4ed8);
         font: inherit;
+      }
+      .list .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: left;
+        min-width: 0;
+      }
+      .saved-actions {
+        display: inline-flex;
+        gap: var(--space-xs, 0.25rem);
+        flex: none;
+      }
+      .share {
+        opacity: 0.4;
+      }
+      .share.on {
+        opacity: 1;
       }
       .danger {
         color: var(--color-danger, #b91c1c);
@@ -750,7 +786,8 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   }
 
   openSaved(query: DbSavedQuery): void {
-    this.addTab(query.sql, query.name, query.id);
+    // A query someone else shared opens as a copy: saving it makes the user's own query.
+    this.addTab(query.sql, query.name, query.mine ? query.id : null);
     this.form.controls.saveName.setValue(query.name);
   }
 
@@ -758,7 +795,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     const tab = this.active;
     if (!this.canSave || !tab || !this.grant) return;
     const body = { db: this.grant.db, name: this.form.controls.saveName.value.trim(), sql: tab.sql };
-    const existing = this.savedQueries.find((query) => query.name === body.name);
+    const existing = this.savedQueries.find((query) => query.mine && query.name === body.name);
     const request = existing ? this.api.updateSavedQuery(existing.id, body) : this.api.saveQuery(body);
     this.busy = true;
     request.subscribe({
@@ -769,6 +806,28 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
         this.loadSaved();
         this.cdr.markForCheck();
       },
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
+  }
+
+  /**
+   * Sharing gives the full text (values included) to everyone who holds an active grant on this database, so the
+   * user confirms it first. Stopping needs no confirmation.
+   */
+  toggleShare(query: DbSavedQuery): void {
+    if (!query.mine) return;
+    if (
+      !query.shared &&
+      !confirm(
+        this.i18n.t(
+          "admin.dbAccessShareWarning",
+          "Share the full text of this query, including any values in it (emails, IDs…), with everyone who currently holds access to this database? The share is audited.",
+        ),
+      )
+    )
+      return;
+    this.api.shareSavedQuery(query.id, !query.shared).subscribe({
+      next: () => this.loadSaved(),
       error: (error: HttpErrorResponse) => this.fail(error),
     });
   }
