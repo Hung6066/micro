@@ -69,6 +69,51 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
     }
 
     [Fact]
+    public async Task Section_18_calls_are_validated_and_forwarded_with_a_session_token()
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var (db, options, clock, tokens) = Services(scope);
+        var gateway = new RecordingGateway();
+        var http = AdminContext(scope);
+        var read = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");
+        var write = await SeedActiveGrantAsync(IdentityTestData.AdminId, "write");
+        var key = new Dictionary<string, JsonElement> { ["id"] = JsonDocument.Parse("7").RootElement };
+        var values = new Dictionary<string, JsonElement> { ["name"] = JsonDocument.Parse("\"x\"").RootElement };
+
+        Assert.Equal(StatusCodes.Status200OK, Status(await DbAccessConsoleEndpoints.Stats(read, "s1", "mean", 20, http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status200OK, Status(await DbAccessConsoleEndpoints.Objects(read, "s1", "policy", http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status200OK, Status(await DbAccessConsoleEndpoints.IndexAdvisor(read, "s1",
+            new DbAccessConsoleEndpoints.QueryRequest("SELECT * FROM t WHERE a = 1", null, null, 300), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status200OK, Status(await DbAccessConsoleEndpoints.Normalize(read, "s1",
+            new DbAccessConsoleEndpoints.ExportRequest("SELECT 1"), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status200OK, Status(await DbAccessConsoleEndpoints.Rows(write, "s1",
+            new DbAccessConsoleEndpoints.RowsRequest("app", "t", "update", key, values), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+
+        Assert.Equal(["GET /v1/sessions/s1/stats?order=mean&limit=20", "GET /v1/sessions/s1/objects?type=policy", "POST /v1/sessions/s1/index-advisor",
+                "POST /v1/sessions/s1/normalize", "POST /v1/sessions/s1/rows"],
+            gateway.Requests.Select(item => $"{item.Method} {item.PathAndQuery}"));
+        Assert.All(gateway.Requests, item => Assert.False(string.IsNullOrEmpty(item.Token)));
+        Assert.DoesNotContain("offset", gateway.Requests[2].Body);
+        using (var body = JsonDocument.Parse(gateway.Requests[4].Body!))
+        {
+            Assert.Equal(7, body.RootElement.GetProperty("key").GetProperty("id").GetInt32());
+            Assert.Equal("x", body.RootElement.GetProperty("values").GetProperty("name").GetString());
+        }
+
+        // Refused before the gateway: bad order/limit/type, wrong op shapes, row edits on a read grant.
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.Stats(read, "s1", "rows", null, http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.Stats(read, "s1", null, 101, http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.Objects(read, "s1", "table", http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.Rows(write, "s1",
+            new DbAccessConsoleEndpoints.RowsRequest("app", "t", "delete", key, values), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.Rows(write, "s1",
+            new DbAccessConsoleEndpoints.RowsRequest("app", "t", "insert", key, values), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status409Conflict, Status(await DbAccessConsoleEndpoints.Rows(read, "s1",
+            new DbAccessConsoleEndpoints.RowsRequest("app", "t", "insert", null, values), http, db, tokens, gateway, options, clock, CancellationToken.None)));
+        Assert.Equal(5, gateway.Requests.Count);
+    }
+
+    [Fact]
     public async Task Statement_error_with_sqlstate_and_position_reaches_the_console_unchanged()
     {
         var grantId = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");

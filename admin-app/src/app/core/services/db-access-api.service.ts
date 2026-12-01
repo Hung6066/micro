@@ -220,6 +220,117 @@ export interface DbExplainResult {
   plan: unknown;
 }
 
+export type DbJsonScalar = string | number | boolean | null;
+
+export interface DbRowEdit {
+  schema: string;
+  table: string;
+  op: "insert" | "update" | "delete";
+  key?: Record<string, DbJsonScalar>;
+  values?: Record<string, DbJsonScalar>;
+}
+
+export type DbStatsOrder = "total" | "mean" | "calls";
+
+export interface DbStatementStat {
+  queryid: string;
+  query: string;
+  calls: number;
+  total_ms: number;
+  mean_ms: number;
+  max_ms: number;
+  rows: number;
+  shared_blks_hit: number;
+  shared_blks_read: number;
+}
+
+export interface DbStatsResult {
+  source: "replica" | "leader";
+  order: DbStatsOrder;
+  limit: number;
+  statements: DbStatementStat[];
+}
+
+export interface DbAdvisorFinding {
+  rule: string;
+  severity: "info" | "warning" | "critical";
+  object: string;
+  message: string;
+  suggestion_sql?: string | null;
+}
+
+export interface DbAdvisorResult {
+  generated_at: string;
+  source: "replica" | "leader";
+  findings: DbAdvisorFinding[];
+}
+
+export interface DbIndexCandidate {
+  schema: string;
+  table: string;
+  columns: string[];
+  cost: number;
+  reduction_pct: number;
+  create_sql: string;
+}
+
+export interface DbIndexAdvice {
+  baseline_cost: number;
+  considered: number;
+  candidates: DbIndexCandidate[];
+}
+
+export type DbObjectType = "policy" | "trigger" | "function" | "extension" | "role";
+
+export interface DbObjectItem {
+  policy: {
+    schema: string;
+    table: string;
+    name: string;
+    permissive: boolean;
+    roles: string[];
+    command: string;
+    using: string | null;
+    with_check: string | null;
+    rls_enabled: boolean;
+    rls_forced: boolean;
+  };
+  trigger: { schema: string; table: string; name: string; enabled: string; function: string; definition: string };
+  function: {
+    schema: string;
+    name: string;
+    args: string;
+    returns: string;
+    language: string;
+    kind: string;
+    security_definer: boolean;
+    volatility: string;
+    config: string[];
+    owner: string;
+    definition: string | null;
+    definition_hidden: boolean;
+  };
+  extension: { name: string; version: string; schema: string; allowed: boolean };
+  role: { name: string; can_login: boolean; inherit: boolean; member_of: string[]; member_count: number };
+}
+
+export type DbAiMode = "write" | "explain" | "fix";
+
+export interface DbAiRequest {
+  mode: DbAiMode;
+  description?: string | null;
+  sql?: string | null;
+  sqlstate?: string | null;
+  message?: string | null;
+}
+
+export interface DbAiResponse {
+  sql: string;
+  explanation: string;
+  warnings: string[];
+  model: string;
+}
+
 export interface DbSavedQuery {
   id: string;
   db: string;
@@ -406,6 +517,49 @@ export class DbAccessApiService {
     body: { chartType: string; columns: string[]; rowCount: number; sha256: string },
   ): Observable<unknown> {
     return this.http.post(`${this.baseUrl}/grants/${encodeURIComponent(grantId)}/chart-exports`, body);
+  }
+
+  /**
+   * Design 18.3: AI assistant (server-side). Only schema metadata, the gateway-normalized statement and the error's
+   * sqlstate/message are sent to the model; 404 db_access_ai_disabled while it is off.
+   */
+  askAi(grantId: string, sessionId: string, body: DbAiRequest): Observable<DbAiResponse> {
+    return this.http.post<DbAiResponse>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/ai`, body);
+  }
+
+  // ── Section 18 (gateway README "Section 18 endpoints") ──────────────────
+
+  /** 18.2: one row by primary key in the session transaction (write/ddl); 409 row_count_mismatch unless exactly 1 row. */
+  editRow(grantId: string, sessionId: string, body: DbRowEdit): Observable<{ rows_affected: number; notice: string | null }> {
+    return this.http.post<{ rows_affected: number; notice: string | null }>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/rows`, body);
+  }
+
+  /** 18.4: statement statistics (pg_stat_statements) on the session's server; 503 extension_missing until installed. */
+  stats(grantId: string, sessionId: string, order: DbStatsOrder = "total", limit = 50): Observable<DbStatsResult> {
+    return this.http.get<DbStatsResult>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/stats`, {
+      params: { order, limit: String(limit) },
+    });
+  }
+
+  /** 18.5: performance and security findings with suggested SQL (advice only). */
+  advisor(grantId: string, sessionId: string): Observable<DbAdvisorResult> {
+    return this.http.get<DbAdvisorResult>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/advisor`);
+  }
+
+  /** 18.6: hypothetical indexes (HypoPG) for one statement; no real index is created. */
+  indexAdvisor(grantId: string, sessionId: string, request: DbQueryRequest): Observable<DbIndexAdvice> {
+    return this.http.post<DbIndexAdvice>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/index-advisor`, {
+      sql: request.sql,
+      source: request.source,
+      reason: request.reason,
+    });
+  }
+
+  /** 18.8: policies, triggers, functions, extensions or group roles visible to the grant's user. */
+  objects<T extends DbObjectType>(grantId: string, sessionId: string, type: T): Observable<{ type: T; items: DbObjectItem[T][] }> {
+    return this.http.get<{ type: T; items: DbObjectItem[T][] }>(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}/objects`, {
+      params: { type },
+    });
   }
 
   closeSession(grantId: string, sessionId: string): Observable<unknown> {

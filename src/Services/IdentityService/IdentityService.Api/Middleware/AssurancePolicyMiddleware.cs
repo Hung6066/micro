@@ -24,7 +24,7 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex DbAccessConsoleSession = new(
         "^/api/v1/admin/db-access/grants/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/sessions" +
-        "(/[A-Za-z0-9_-]{1,128}(/(query|explain|cancel|commit|rollback|export))?)?/?$",
+        "(/[A-Za-z0-9_-]{1,128}(/(query|explain|cancel|commit|rollback|export|rows|normalize|index-advisor|ai))?)?/?$",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
         TimeSpan.FromMilliseconds(100));
 

@@ -31,6 +31,13 @@ import {
   DbQueryResult,
   DbSavedQuery,
   DbStatementError,
+  DbAiMode,
+  DbRowEdit,
+  DbIndexAdvice,
+  DbObjectType,
+  DbStatsOrder,
+  DbAiRequest,
+  DbAiResponse,
   sortSnippets,
 } from "../../core/services/db-access-api.service";
 import { SqlEditorComponent } from "./console/sql-editor.component";
@@ -41,6 +48,12 @@ import { TableViewerComponent } from "./console/table-viewer.component";
 import { ErdComponent } from "./console/erd.component";
 import { QueryHistoryComponent } from "./console/query-history.component";
 import { ChartExport, ResultChartComponent } from "./console/result-chart.component";
+import { AiAssistantComponent } from "./console/ai-assistant.component";
+import { PerformanceComponent } from "./console/performance.component";
+import { AdvisorComponent } from "./console/advisor.component";
+import { ObjectsComponent } from "./console/objects.component";
+import { IndexAdviceComponent } from "./console/index-advice.component";
+import { missingExtension } from "./console/advanced";
 import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, normalizeSchema, tableRefs } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
@@ -63,13 +76,18 @@ export function nextOffset(loadedRows: number): number | null {
 
 export interface ConsoleTab {
   id: number;
-  /** sql = editor; table = read-only table viewer; erd = schema diagram; history = my statements. */
-  kind: "sql" | "table" | "erd" | "history";
+  /**
+   * sql = editor; table = table viewer/editor; erd = schema diagram; history = my statements; performance, advisor,
+   * objects = section 18 views.
+   */
+  kind: "sql" | "table" | "erd" | "history" | "performance" | "advisor" | "objects";
   tableRef: { schema: string; table: string } | null;
   title: string;
   sql: string;
   result: DbQueryResult | null;
   plan: PlanRow[] | null;
+  /** 18.6: index advisor result for the last statement. */
+  advice: DbIndexAdvice | null;
   error: DbStatementError | null;
   lastStatement: Statement | null;
   lastRequest: DbQueryRequest | null;
@@ -104,6 +122,11 @@ export interface ConsoleTab {
     ErdComponent,
     QueryHistoryComponent,
     ResultChartComponent,
+    AiAssistantComponent,
+    PerformanceComponent,
+    AdvisorComponent,
+    ObjectsComponent,
+    IndexAdviceComponent,
   ],
   template: `
     <hh-page-layout>
@@ -219,6 +242,21 @@ export interface ConsoleTab {
               @if (!hasTab("history")) {
                 <button type="button" class="link" (click)="openHistory()">🕘 {{ "admin.dbAccessHistory" | hhTranslate: "My history" }}</button>
               }
+              @if (!hasTab("performance")) {
+                <button type="button" class="link" (click)="openTool('performance', 'admin.dbAccessPerformance', 'Performance')">
+                  ⏱ {{ "admin.dbAccessPerformance" | hhTranslate: "Performance" }}
+                </button>
+              }
+              @if (!hasTab("advisor")) {
+                <button type="button" class="link" (click)="openTool('advisor', 'admin.dbAccessAdvisor', 'Advisor')">
+                  ✓ {{ "admin.dbAccessAdvisor" | hhTranslate: "Advisor" }}
+                </button>
+              }
+              @if (!hasTab("objects")) {
+                <button type="button" class="link" (click)="openTool('objects', 'admin.dbAccessObjects', 'Objects')">
+                  ⚙ {{ "admin.dbAccessObjects" | hhTranslate: "Objects" }}
+                </button>
+              }
             </span>
             <span class="target" [formGroup]="form">
               <label for="run-target">{{ "admin.dbAccessRunOn" | hhTranslate: "Run on" }}:</label>
@@ -246,7 +284,15 @@ export interface ConsoleTab {
           @for (tab of tabs; track tab.id) {
             @if (tab.kind === "table" && tab.tableRef && tableOf(tab); as table) {
               <div [hidden]="tab.id !== activeId">
-                <app-table-viewer [schemaName]="tab.tableRef.schema" [table]="table" [maskedLevel]="maskedLevel" [run]="viewerRun" />
+                <app-table-viewer
+                  [schemaName]="tab.tableRef.schema"
+                  [table]="table"
+                  [maskedLevel]="maskedLevel"
+                  [run]="viewerRun"
+                  [level]="grant?.level"
+                  [edit]="isWrite && !expired ? rowEdit : null"
+                  (edited)="rowsEdited($event)"
+                />
               </div>
             } @else if (tab.kind === "erd") {
               <div [hidden]="tab.id !== activeId">
@@ -255,6 +301,18 @@ export interface ConsoleTab {
             } @else if (tab.kind === "history" && grant) {
               <div [hidden]="tab.id !== activeId">
                 <app-query-history [db]="grant.db" (open)="openStatement($event)" />
+              </div>
+            } @else if (tab.kind === "performance") {
+              <div [hidden]="tab.id !== activeId">
+                <app-db-performance [load]="loadStats" (open)="openStatement($event)" />
+              </div>
+            } @else if (tab.kind === "advisor") {
+              <div [hidden]="tab.id !== activeId">
+                <app-db-advisor [load]="loadAdvisor" [canDdl]="isDdl" (open)="openStatement($event)" />
+              </div>
+            } @else if (tab.kind === "objects") {
+              <div [hidden]="tab.id !== activeId">
+                <app-db-objects [load]="loadObjects" [canDdl]="isDdl && !expired" (open)="openStatement($event)" />
               </div>
             }
           }
@@ -282,10 +340,23 @@ export interface ConsoleTab {
                 [label]="('admin.dbAccessRun' | hhTranslate: 'Run') + ' (' + runShortcut + ')'"
               />
               <hh-action-button kind="secondary" icon="account_tree" [disabled]="!canRun" [label]="'admin.dbAccessExplain' | hhTranslate: 'Explain'" (pressed)="explain()" />
+              <hh-action-button
+                kind="secondary"
+                icon="tips_and_updates"
+                [disabled]="!canRun"
+                [label]="'admin.dbAccessSuggestIndexes' | hhTranslate: 'Suggest indexes'"
+                (pressed)="indexAdvice()"
+              />
               @if (running) {
                 <hh-action-button kind="danger" icon="stop" [label]="'admin.dbAccessStop' | hhTranslate: 'Stop'" (pressed)="cancel()" />
               }
               <hh-action-button kind="secondary" icon="format_align_left" [disabled]="expired" [label]="'admin.dbAccessFormat' | hhTranslate: 'Format'" (pressed)="format()" />
+              <hh-action-button
+                kind="secondary"
+                icon="auto_awesome"
+                [label]="'admin.dbAccessAi' | hhTranslate: 'AI assistant'"
+                (pressed)="openAi(aiOpen ? null : 'write')"
+              />
               @if (canExport) {
                 <hh-action-button kind="secondary" icon="download" [disabled]="!canRun" [label]="'admin.dbAccessExportCsv' | hhTranslate: 'Export CSV'" (pressed)="exportCsv()" />
               }
@@ -317,6 +388,18 @@ export interface ConsoleTab {
             </div>
           }
 
+          @if (aiOpen && active?.kind === "sql") {
+            <app-ai-assistant
+              [ask$]="aiAsk"
+              [statement]="aiStatement"
+              [error]="active?.error ?? null"
+              [disabled]="expired"
+              [initialMode]="aiMode"
+              (insert)="insertText($event)"
+              (closed)="openAi(null)"
+            />
+          }
+
           @if (active?.kind === "sql" ? active : null; as tab) {
             @if (tab.error) {
               <div class="error-box" role="alert">
@@ -327,9 +410,14 @@ export interface ConsoleTab {
                 @if (tab.error.hint) {
                   <div class="muted">{{ "admin.dbAccessHint" | hhTranslate: "Hint" }}: {{ tab.error.hint }}</div>
                 }
+                <div>
+                  <button type="button" class="link" (click)="openAi('fix')">{{ "admin.dbAccessAiFixThis" | hhTranslate: "Ask the AI assistant to fix it" }}</button>
+                </div>
               </div>
             }
-            @if (tab.plan) {
+            @if (tab.advice) {
+              <app-index-advice [advice]="tab.advice" (open)="openStatement($event)" />
+            } @else if (tab.plan) {
               <app-plan-tree [rows]="tab.plan" />
             } @else if (tab.result) {
               <p class="notice" data-testid="notice">
@@ -626,6 +714,9 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   schema: DbSchema | null = null;
   schemaLoading = false;
   sessionId: string | null = null;
+  /** AI assistant panel (design 18.3). */
+  aiOpen = false;
+  aiMode: DbAiMode | null = null;
   tabs: ConsoleTab[] = [];
   activeId = 0;
   history: DbAccessAuditRecord[] = [];
@@ -653,6 +744,10 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
 
   get isWrite(): boolean {
     return this.grant?.level === "write" || this.grant?.level === "ddl";
+  }
+
+  get isDdl(): boolean {
+    return this.grant?.level === "ddl";
   }
 
   get canExport(): boolean {
@@ -771,7 +866,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     this.tabs = [
       ...this.tabs,
       {
-        id, kind: "sql", tableRef: null, title: title ?? `Query ${id}`, sql, result: null, plan: null, error: null,
+        id, kind: "sql", tableRef: null, title: title ?? `Query ${id}`, sql, result: null, plan: null, advice: null, error: null,
         lastStatement: null, lastRequest: null, durationMs: null, savedQueryId, view: "table",
       },
     ];
@@ -799,10 +894,67 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     return this.grant?.level !== "read-unmasked";
   }
 
-  /** Runs a table-viewer SELECT on the console session, with the chosen replica/leader. */
-  readonly viewerRun = (sql: string): Observable<DbQueryResult> => {
-    const request = this.buildRequest({ from: 0, to: sql.length, text: sql });
-    const session = this.sessionId
+  /** Opens (or shows) one section 18 view tab. */
+  openTool(kind: "performance" | "advisor" | "objects", key: string, fallback: string): void {
+    const existing = this.tabs.find((tab) => tab.kind === kind);
+    if (existing) {
+      this.activeId = existing.id;
+      return;
+    }
+    this.addTab("", this.i18n.t(key, fallback));
+    this.tabs[this.tabs.length - 1].kind = kind;
+  }
+
+  readonly loadStats = (order: DbStatsOrder) =>
+    this.ensureSession().pipe(switchMap((sessionId) => this.api.stats(this.grantId, sessionId, order)));
+
+  readonly loadAdvisor = () => this.ensureSession().pipe(switchMap((sessionId) => this.api.advisor(this.grantId, sessionId)));
+
+  readonly loadObjects = (type: DbObjectType) =>
+    this.ensureSession().pipe(switchMap((sessionId) => this.api.objects(this.grantId, sessionId, type)));
+
+  /** 18.6: hypothetical indexes for the current statement (HypoPG; never creates an index). */
+  indexAdvice(): void {
+    const tab = this.active;
+    if (!tab || !this.canRun) return;
+    const statement = this.target(tab);
+    if (!statement) return;
+    const request = this.buildRequest(statement);
+    this.execute(tab, statement, request, (sessionId) => this.api.indexAdvisor(this.grantId, sessionId, request), (advice: DbIndexAdvice) => {
+      tab.advice = advice;
+      tab.plan = null;
+    });
+  }
+
+  /** 18.2: one row edit on the console session (write/ddl); the transaction bar then offers commit/rollback. */
+  readonly rowEdit = (body: DbRowEdit): Observable<{ rows_affected: number; notice: string | null }> =>
+    this.ensureSession().pipe(switchMap((sessionId) => this.api.editRow(this.grantId, sessionId, body)));
+
+  rowsEdited(rowsAffected: number): void {
+    this.transactionOpen = true;
+    this.lastRowsAffected = rowsAffected;
+    this.cdr.markForCheck();
+  }
+
+  /** Opens the AI assistant on a mode, or closes it (null). */
+  openAi(mode: DbAiMode | null): void {
+    this.aiOpen = mode !== null;
+    this.aiMode = mode;
+    this.cdr.markForCheck();
+  }
+
+  /** The statement the editor would run, for "explain" and "fix". */
+  get aiStatement(): string | null {
+    const tab = this.active;
+    return tab?.kind === "sql" ? (this.target(tab)?.text ?? null) : null;
+  }
+
+  /** AI request on the console session (opened on demand, like the table viewer). */
+  readonly aiAsk = (request: DbAiRequest): Observable<DbAiResponse> =>
+    this.ensureSession().pipe(switchMap((sessionId) => this.api.askAi(this.grantId, sessionId, request)));
+
+  private ensureSession(): Observable<string> {
+    return this.sessionId
       ? of(this.sessionId)
       : this.api.openSession(this.grantId).pipe(
           map((opened) => {
@@ -811,7 +963,12 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
             return opened.session_id;
           }),
         );
-    return session.pipe(switchMap((sessionId) => this.api.query(this.grantId, sessionId, request)));
+  }
+
+  /** Runs a table-viewer SELECT on the console session, with the chosen replica/leader. */
+  readonly viewerRun = (sql: string): Observable<DbQueryResult> => {
+    const request = this.buildRequest({ from: 0, to: sql.length, text: sql });
+    return this.ensureSession().pipe(switchMap((sessionId) => this.api.query(this.grantId, sessionId, request)));
   };
 
   tableOf(tab: ConsoleTab): DbSchema["schemas"][number]["tables"][number] | null {
@@ -1031,6 +1188,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     this.execute(tab, statement, request, (sessionId) => this.api.query(this.grantId, sessionId, request), (result: DbQueryResult) => {
       tab.result = result;
       tab.plan = null;
+      tab.advice = null;
       if (this.isWrite && result.rows_affected !== null) {
         this.transactionOpen = true;
         this.lastRowsAffected = result.rows_affected;
@@ -1046,6 +1204,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     const request = this.buildRequest(statement);
     this.execute(tab, statement, request, (sessionId) => this.api.explain(this.grantId, sessionId, request), (result: { plan: unknown }) => {
       tab.plan = flattenPlan(result.plan, this.schema);
+      tab.advice = null;
     });
   }
 
@@ -1152,6 +1311,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     if (body?.error && error.status === 422) {
       tab.error = body;
       tab.plan = null;
+      tab.advice = null;
       const offset = errorOffset(statement, body.position);
       if (offset !== null) this.editorFor(tab)?.showError(offset, body.message);
       this.loadHistory();
@@ -1207,7 +1367,10 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
       this.sessionId = null;
       this.transactionOpen = false;
     }
-    this.message = describeConsoleError(error, (key, fallback) => this.i18n.t(key, fallback));
+    const extension = missingExtension(error);
+    this.message = extension
+      ? `${this.i18n.t("admin.dbAccessExtensionMissing", "This view needs a database extension that is not installed yet")}: ${extension}`
+      : describeConsoleError(error, (key, fallback) => this.i18n.t(key, fallback));
     this.cdr.markForCheck();
   }
 }

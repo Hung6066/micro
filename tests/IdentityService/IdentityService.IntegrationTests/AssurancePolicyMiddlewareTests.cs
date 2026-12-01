@@ -106,6 +106,10 @@ public sealed class AssurancePolicyMiddlewareTests
     [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/commit")]
     [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/rollback")]
     [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/export")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/rows")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/normalize")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/index-advisor")]
+    [InlineData("POST", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1/ai")]
     [InlineData("DELETE", "/api/v1/admin/db-access/grants/f45f0df8-90fa-4d93-bd59-10d4d2f11e69/sessions/s1")]
     public async Task Sql_console_session_calls_are_not_held_to_the_admin_write_step_up(string method, string path)
     {

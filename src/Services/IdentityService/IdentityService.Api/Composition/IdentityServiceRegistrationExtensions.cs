@@ -837,6 +837,15 @@ public static class IdentityServiceRegistrationExtensions
                 $"{His.Hope.IdentityService.Application.DbAccess.DbAccessOptions.SectionName} is invalid (gateway URL, token minutes 1-15, audience db-access).")
             .ValidateOnStart();
         builder.Services.AddSingleton<His.Hope.IdentityService.Api.DbAccess.DbAccessSessionTokenIssuer>();
+        // 18.3: AI assistant, off by default until the Anthropic key is in Vault (DbAccess:Ai:Enabled).
+        builder.Services.AddOptions<His.Hope.IdentityService.Application.DbAccess.DbAccessAiOptions>()
+            .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Application.DbAccess.DbAccessAiOptions.SectionName))
+            .Validate(options => options.MaxRequestsPerHour is >= 1 and <= 1000 && !string.IsNullOrWhiteSpace(options.Model) &&
+                                 !string.IsNullOrWhiteSpace(options.ApiKeyFile),
+                $"{His.Hope.IdentityService.Application.DbAccess.DbAccessAiOptions.SectionName} is invalid (requests per hour 1-1000, model, API key file).")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<His.Hope.IdentityService.Application.DbAccess.IDbAccessAiClient,
+            His.Hope.IdentityService.Api.DbAccess.AnthropicDbAccessAiClient>();
         // 3.5/3.4: gateway risk events from Loki -> score -> step-up demand / auto-revoke.
         builder.Services.AddOptions<His.Hope.IdentityService.Application.DbAccess.DbAccessRiskOptions>()
             .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Application.DbAccess.DbAccessRiskOptions.SectionName))

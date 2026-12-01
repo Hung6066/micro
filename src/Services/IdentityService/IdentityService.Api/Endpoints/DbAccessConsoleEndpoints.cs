@@ -42,6 +42,18 @@ public static class DbAccessConsoleEndpoints
             ForwardAsync(grantId, sessionId, "rollback", null, http, db, tokens, clients, options, clock, writeOnly: true, ct));
         group.MapPost("/{sessionId}/export", Export);
         group.MapDelete("/{sessionId}", CloseSession);
+        // 18.3: AI assistant (server-side; the browser never sees the key, the model never sees data).
+        group.MapPost("/{sessionId}/ai", AskAi);
+        // Section 18 gateway calls (shapes in openship apps/db-access-gateway/README.md); bodies pass through unchanged.
+        group.MapPost("/{sessionId}/rows", Rows);
+        group.MapPost("/{sessionId}/normalize", Normalize);
+        group.MapGet("/{sessionId}/stats", Stats);
+        group.MapGet("/{sessionId}/advisor", (Guid grantId, string sessionId, HttpContext http, IdentityDbContext db,
+                DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+                TimeProvider clock, CancellationToken ct) =>
+            GetAsync(grantId, sessionId, "advisor", http, db, tokens, clients, options, clock, ct));
+        group.MapPost("/{sessionId}/index-advisor", IndexAdvisor);
+        group.MapGet("/{sessionId}/objects", Objects);
         // 18.7: a chart image is an export of (masked) result data: export flag + audit, nothing sent anywhere else.
         admin.MapGroup("/db-access/grants/{grantId:guid}/chart-exports").RequireOperatorPortal().MapPost("", RecordChartExport);
     }
@@ -90,6 +102,100 @@ public static class DbAccessConsoleEndpoints
     public sealed record QueryRequest(string? Sql, string? Source, string? Reason, int? Offset = null);
 
     public sealed record ExportRequest(string? Sql);
+
+    /// <summary>18.2 row edit: key = full primary key (update/delete), values = columns to set (insert/update).</summary>
+    public sealed record RowsRequest(string? Schema, string? Table, string? Op, Dictionary<string, System.Text.Json.JsonElement>? Key,
+        Dictionary<string, System.Text.Json.JsonElement>? Values);
+
+    private static readonly string[] RowOps = ["insert", "update", "delete"];
+    private static readonly string[] StatsOrders = ["total", "mean", "calls"];
+    private static readonly string[] ObjectTypes = ["policy", "trigger", "function", "extension", "role"];
+
+    /// <summary>
+    /// 18.2: one row insert/update/delete by primary key in the session transaction (write/ddl grants). The gateway
+    /// checks the table and columns against the user's schema, never writes masked columns and answers 409 when the
+    /// key does not match exactly one row.
+    /// </summary>
+    public static async Task<IResult> Rows(
+        Guid grantId, string sessionId, RowsRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(request.Schema) || request.Schema.Length > 63) errors["schema"] = ["Schema is required."];
+        if (string.IsNullOrWhiteSpace(request.Table) || request.Table.Length > 63) errors["table"] = ["Table is required."];
+        if (request.Op is null || !RowOps.Contains(request.Op)) errors["op"] = ["Use insert, update or delete."];
+        var hasKey = request.Key is { Count: > 0 };
+        var hasValues = request.Values is { Count: > 0 };
+        if (request.Op == "insert" && (hasKey || !hasValues)) errors["values"] = ["Insert takes values and no key."];
+        if (request.Op == "update" && (!hasKey || !hasValues)) errors["key"] = ["Update takes the primary key and values."];
+        if (request.Op == "delete" && (!hasKey || hasValues)) errors["key"] = ["Delete takes the primary key only."];
+        if ((request.Key?.Count ?? 0) + (request.Values?.Count ?? 0) > 1600) errors["values"] = ["Too many columns."];
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+        var body = new Dictionary<string, object?> { ["schema"] = request.Schema, ["table"] = request.Table, ["op"] = request.Op };
+        if (hasKey) body["key"] = request.Key;
+        if (hasValues) body["values"] = request.Values;
+        return await ForwardAsync(grantId, sessionId, "rows", body, http, db, tokens, clients, options, clock, writeOnly: true, ct);
+    }
+
+    /// <summary>18.3: literals to $n, nothing executed.</summary>
+    public static async Task<IResult> Normalize(
+        Guid grantId, string sessionId, ExportRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > MaxSqlLength)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["sql"] = [$"SQL of 1-{MaxSqlLength} characters is required."] });
+        return await ForwardAsync(grantId, sessionId, "normalize", new Dictionary<string, object?> { ["sql"] = request.Sql },
+            http, db, tokens, clients, options, clock, writeOnly: false, ct);
+    }
+
+    /// <summary>18.4: pg_stat_statements for this database on the session's server (503 extension_missing until installed).</summary>
+    public static Task<IResult> Stats(
+        Guid grantId, string sessionId, string? order, int? limit, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (order is not null && !StatsOrders.Contains(order))
+            return Task.FromResult(Results.ValidationProblem(new Dictionary<string, string[]> { ["order"] = ["Use total, mean or calls."] }));
+        if (limit is < 1 or > 100)
+            return Task.FromResult(Results.ValidationProblem(new Dictionary<string, string[]> { ["limit"] = ["Use 1-100."] }));
+        var query = new List<string>();
+        if (order is not null) query.Add($"order={order}");
+        if (limit is not null) query.Add($"limit={limit}");
+        return GetAsync(grantId, sessionId, "stats" + (query.Count > 0 ? "?" + string.Join("&", query) : ""), http, db, tokens, clients, options, clock, ct);
+    }
+
+    /// <summary>18.6: hypothetical indexes (HypoPG) for one statement; the same guard as explain.</summary>
+    public static Task<IResult> IndexAdvisor(
+        Guid grantId, string sessionId, QueryRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct) =>
+        StatementAsync("index-advisor", grantId, sessionId, request with { Offset = null }, http, db, tokens, clients, options, clock, ct);
+
+    /// <summary>18.8: policies, triggers, functions, extensions or group roles visible to the grant's user.</summary>
+    public static Task<IResult> Objects(
+        Guid grantId, string sessionId, string? type, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (type is null || !ObjectTypes.Contains(type))
+            return Task.FromResult(Results.ValidationProblem(new Dictionary<string, string[]> { ["type"] = ["Use policy, trigger, function, extension or role."] }));
+        return GetAsync(grantId, sessionId, $"objects?type={type}", http, db, tokens, clients, options, clock, ct);
+    }
+
+    private static async Task<IResult> GetAsync(
+        Guid grantId, string sessionId, string action, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!IsSessionId(sessionId))
+            return Results.NotFound();
+        var (_, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+        return await SendAsync(clients, HttpMethod.Get, $"/v1/sessions/{Uri.EscapeDataString(sessionId)}/{action}", token!, null, ct);
+    }
 
     public static async Task<IResult> OpenSession(
         Guid grantId, HttpContext http, IdentityDbContext db, DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients,
@@ -270,6 +376,154 @@ public static class DbAccessConsoleEndpoints
             return Refuse(StatusCodes.Status403Forbidden, "db_access_token_unavailable",
                 "A session token could not be issued for this grant; reload the page or request a new grant.", actor.Id);
         return (grant, issued.Token, null);
+    }
+
+    /// <param name="Description">write mode: what the user wants (their own words; no data should be pasted).</param>
+    /// <param name="Sql">explain/fix: the statement; it is normalized by the gateway before anything is sent.</param>
+    public sealed record AiRequest(string? Mode, string? Description, string? Sql, string? Sqlstate, string? Message);
+
+    public sealed record AiResponse(string Sql, string Explanation, IReadOnlyList<string> Warnings, string Model);
+
+    /// <summary>
+    /// Design 18.3. Data minimization: only the schema metadata from the gateway (masked columns by name only), the
+    /// statement normalized by the gateway (<c>POST /v1/sessions/{id}/normalize</c>; without it nothing is sent) and the
+    /// error's sqlstate/message (never detail). 30 requests per hour per person; each request is audited with the mode,
+    /// a hash of what was sent, the token counts and the model, never the content.
+    /// </summary>
+    public static async Task<IResult> AskAi(
+        Guid grantId, string sessionId, AiRequest request, HttpContext http, IdentityDbContext db,
+        DbAccessSessionTokenIssuer tokens, IHttpClientFactory clients, IOptionsMonitor<DbAccessOptions> options,
+        IOptionsMonitor<DbAccessAiOptions> aiOptions, IDbAccessAiClient ai, TimeProvider clock, CancellationToken ct)
+    {
+        var settings = aiOptions.CurrentValue;
+        if (!settings.Enabled)
+            return DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_ai_disabled", "The AI assistant is not enabled.");
+        var mode = request.Mode?.Trim();
+        var errors = new Dictionary<string, string[]>();
+        if (mode is null || !DbAccessAiModes.All.Contains(mode))
+            errors["mode"] = ["Use write, explain or fix."];
+        var description = request.Description?.Trim();
+        if (mode == DbAccessAiModes.Write && (string.IsNullOrEmpty(description) || description.Length > settings.MaxPromptChars))
+            errors["description"] = [$"Describe the query in 1-{settings.MaxPromptChars} characters."];
+        if (mode is DbAccessAiModes.Explain or DbAccessAiModes.Fix && (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > MaxSqlLength))
+            errors["sql"] = [$"SQL of 1-{MaxSqlLength} characters is required."];
+        if (mode == DbAccessAiModes.Fix && string.IsNullOrWhiteSpace(request.Message))
+            errors["message"] = ["The error message is required to fix a statement."];
+        if (!IsSessionId(sessionId))
+            errors["sessionId"] = ["Invalid session id."];
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var (grant, token, error) = await AuthorizeAsync(grantId, http, db, tokens, options, clock, ct);
+        if (error is not null) return error;
+
+        // 30 requests per hour per person (Redis counter per clock hour; fails closed when Redis is down).
+        var redis = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+        if (redis is not null)
+        {
+            try
+            {
+                var key = $"hishop:identity:dbaccess:ai:{grant!.RequestedBy:N}:{clock.GetUtcNow():yyyyMMddHH}";
+                var count = await redis.GetDatabase().StringIncrementAsync(key);
+                if (count == 1)
+                    await redis.GetDatabase().KeyExpireAsync(key, TimeSpan.FromHours(1));
+                if (count > settings.MaxRequestsPerHour)
+                    return DbAccessEndpoints.Problem(StatusCodes.Status429TooManyRequests, "db_access_ai_rate_limited",
+                        $"At most {settings.MaxRequestsPerHour} AI requests per hour.");
+            }
+            catch (StackExchange.Redis.RedisException)
+            {
+                return DbAccessEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, "db_access_ai_unavailable",
+                    "The AI assistant is unavailable right now.");
+            }
+        }
+
+        var sessionPath = $"/v1/sessions/{Uri.EscapeDataString(sessionId)}";
+        var (schemaStatus, schemaJson) = await GatewayJsonAsync(clients, HttpMethod.Get, $"{sessionPath}/schema", token!, null, ct);
+        if (schemaStatus != 200 || schemaJson is null)
+            return DbAccessEndpoints.Problem(StatusCodes.Status502BadGateway, "db_access_ai_schema_unavailable",
+                "The schema could not be read from the gateway; open the session first.");
+        string? normalized = null;
+        if (mode is DbAccessAiModes.Explain or DbAccessAiModes.Fix)
+        {
+            var (status, normalizedJson) = await GatewayJsonAsync(clients, HttpMethod.Post, $"{sessionPath}/normalize", token!,
+                new Dictionary<string, object?> { ["sql"] = request.Sql }, ct);
+            normalized = status == 200 ? NormalizedText(normalizedJson) : null;
+            if (normalized is null)
+                // Never send a statement the gateway has not normalized: it can hold literals (personal data).
+                return DbAccessEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, "db_access_ai_normalize_unavailable",
+                    "The gateway could not normalize the statement, so nothing was sent to the AI assistant.");
+        }
+
+        var aiRequest = new DbAccessAiRequest(
+            mode!, DbAccessAiPrompt.Instructions, DbAccessAiPrompt.SchemaBlock(schemaJson.RootElement, settings.MaxSchemaChars),
+            DbAccessAiPrompt.UserContent(mode!, description, normalized, Fit(request.Sqlstate, 5), Fit(request.Message, 500)),
+            DbAccessAiPrompt.Effort(mode!), Math.Clamp(settings.MaxTokens, 1024, 64000), settings.Model);
+        schemaJson.Dispose();
+
+        DbAccessAiResult result;
+        try
+        {
+            result = await ai.CompleteAsync(aiRequest, ct);
+        }
+        catch (DbAccessAiUnavailableException exception)
+        {
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbAccess.Ai").LogWarning("db_access_ai_unavailable {Reason}", exception.Message);
+            return DbAccessEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, "db_access_ai_unavailable", "The AI assistant is not configured yet.");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbAccess.Ai").LogWarning("db_access_ai_failed {Type}", exception.GetType().Name);
+            return DbAccessEndpoints.Problem(StatusCodes.Status502BadGateway, "db_access_ai_failed", "The AI assistant did not answer; try again.");
+        }
+
+        await AdminAudit.LogAuthorizationChangeAsync(db, http, "DB_ACCESS_AI_REQUEST", "DbAccessGrant", grantId.ToString("D"),
+            $"AI {mode} on {grant!.DbName}.", null,
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Mode = mode, PromptSha256 = DbAccessAiPrompt.PromptHash(aiRequest), result.Model, result.InputTokens, result.OutputTokens,
+                result.CacheReadTokens, result.Refused, result.RefusalCategory,
+            }), ct);
+        if (result.Refused)
+            return DbAccessEndpoints.Problem(StatusCodes.Status422UnprocessableEntity, "db_access_ai_refused",
+                "The AI assistant declined this request.");
+        return Results.Ok(new AiResponse(result.Sql, result.Explanation, result.Warnings, result.Model));
+    }
+
+    private static string? NormalizedText(System.Text.Json.JsonDocument? json)
+    {
+        if (json is null) return null;
+        using (json)
+        {
+            var root = json.RootElement;
+            foreach (var name in new[] { "normalized", "statement_normalized", "sql" })
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty(name, out var value) &&
+                    value.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
+                    return value.GetString();
+            return null;
+        }
+    }
+
+    private static string? Fit(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
+
+    private static async Task<(int Status, System.Text.Json.JsonDocument? Json)> GatewayJsonAsync(
+        IHttpClientFactory clients, HttpMethod method, string path, string token, object? body, CancellationToken ct)
+    {
+        var client = clients.CreateClient(HttpClientName);
+        using var message = NewRequest(method, path, token, body);
+        try
+        {
+            using var response = await client.SendAsync(message, ct);
+            if (!response.IsSuccessStatusCode)
+                return ((int)response.StatusCode, null);
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            return ((int)response.StatusCode, await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: ct));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException && !ct.IsCancellationRequested)
+        {
+            return (502, null);
+        }
     }
 
     private static HttpRequestMessage NewRequest(HttpMethod method, string path, string token, object? body)
