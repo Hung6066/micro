@@ -674,7 +674,20 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
 
   cancel(): void {
     if (!this.sessionId || !this.running) return;
-    this.api.cancel(this.grantId, this.sessionId).subscribe({ error: (error: HttpErrorResponse) => this.fail(error) });
+    this.api.cancel(this.grantId, this.sessionId).subscribe({
+      next: (response) => {
+        // 16.2: the gateway only cancels this session's own backend; behind a load-balanced replica port
+        // it may not reach it, and then the statement runs on until it ends or hits the 30 s timeout.
+        if (!response?.cancelled) {
+          this.message = this.i18n.t(
+            "admin.dbAccessCancelFailed",
+            "The statement could not be stopped; it ends on its own within the 30-second limit.",
+          );
+          this.cdr.markForCheck();
+        }
+      },
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
   }
 
   commit(): void {

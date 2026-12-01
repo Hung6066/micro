@@ -170,6 +170,14 @@ describe("SqlConsolePageComponent", () => {
     expect(running.running).toBeTrue();
     running.cancel();
     expect(cancel).toHaveBeenCalledWith("g-1", "s-1");
+    expect(running.message).toBe("");
+
+    const notReached = setup({ cancel: () => of({ cancelled: false }), query: () => of() as never });
+    notReached.active!.sql = "SELECT pg_sleep(30)";
+    notReached.run();
+    notReached.cancel();
+    expect(notReached.message).toContain("could not be stopped");
+    notReached.ngOnDestroy();
     running.ngOnDestroy();
     page.ngOnDestroy();
   });

@@ -853,6 +853,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     dbAccessPlanRows: "Số dòng ước lượng",
     dbAccessPlanDetail: "Chi tiết",
     delete: "Xoá",
+    dbAccessCancelFailed: "Không dừng được câu lệnh; câu sẽ tự kết thúc trong giới hạn 30 giây.",
     dbAccessStatus: {
       pending: "chờ duyệt",
       active: "đang hiệu lực",
