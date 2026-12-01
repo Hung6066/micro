@@ -1,3 +1,14 @@
+---
+title: "Information architecture Identity Service cho Admin-app"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Information architecture Identity Service cho Admin-app
 
 Cập nhật: 2026-08-14

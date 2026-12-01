@@ -1,3 +1,14 @@
+---
+title: "Workload identity: loại bỏ credential tĩnh khỏi His.Hope"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # Workload identity: loại bỏ credential tĩnh khỏi His.Hope
 
 Ngày nghiên cứu: 2026-08-03  

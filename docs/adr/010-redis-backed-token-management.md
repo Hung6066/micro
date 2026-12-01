@@ -1,3 +1,14 @@
+---
+title: "ADR 010: Redis-Backed Token Management (Not In-Memory)"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: 6m
+---
+
 # ADR 010: Redis-Backed Token Management (Not In-Memory)
 
 **Status**: Accepted

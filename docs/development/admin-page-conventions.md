@@ -1,3 +1,14 @@
+---
+title: "Admin Page Baseline"
+type: standard
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-19
+review_cycle: 12m
+---
+
 # Admin Page Baseline
 
 Use this convention for new admin list pages and create/edit dialogs. The Clients feature is the reference implementation.

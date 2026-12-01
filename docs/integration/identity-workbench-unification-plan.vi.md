@@ -1,3 +1,14 @@
+---
+title: "Kế hoạch hợp nhất Identity Service và Admin UI thành Identity Workbench"
+type: plan
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: in-progress
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Kế hoạch hợp nhất Identity Service và Admin UI thành Identity Workbench
 
 ## 1. Mục tiêu và nguyên tắc

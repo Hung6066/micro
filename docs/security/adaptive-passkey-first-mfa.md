@@ -1,3 +1,14 @@
+---
+title: "Adaptive passkey-first MFA"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-07-30
+review_cycle: 6m
+---
+
 # Adaptive passkey-first MFA
 
 **Status date:** 2026-07-30  

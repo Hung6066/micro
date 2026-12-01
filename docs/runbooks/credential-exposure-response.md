@@ -1,3 +1,14 @@
+---
+title: "Credential Exposure Response Runbook"
+type: runbook
+area: security
+owner: Bảo mật
+status: approved
+classification: internal
+last_reviewed: 2026-09-04
+review_cycle: 6m
+---
+
 # Credential Exposure Response Runbook
 
 ## Purpose

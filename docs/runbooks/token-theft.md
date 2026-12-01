@@ -1,3 +1,14 @@
+---
+title: "Token Theft (JWT Compromise / Token Revocation) Runbook"
+type: runbook
+area: security
+owner: Bảo mật
+status: approved
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # Token Theft (JWT Compromise / Token Revocation) Runbook
 
 | Field | Value |

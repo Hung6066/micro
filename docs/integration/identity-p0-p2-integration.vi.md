@@ -1,3 +1,14 @@
+---
+title: "Tài liệu tích hợp Identity Service P0–P2"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Tài liệu tích hợp Identity Service P0–P2
 
 Flow Fine-grained RBAC chi tiết: [fine-grained-rbac-flow.vi.md](fine-grained-rbac-flow.vi.md), gồm request lifecycle, resource/facility decision, workload principal, gRPC, P2 shadow/canary và frontend foundation.

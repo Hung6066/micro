@@ -1,3 +1,14 @@
+---
+title: "Identity Service — Security Hardening Remediation Plan"
+type: plan
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: in-progress
+classification: internal
+last_reviewed: 2026-08-23
+review_cycle: 6m
+---
+
 # Identity Service — Security Hardening Remediation Plan
 
 **Version**: 1.0  

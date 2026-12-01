@@ -1,3 +1,14 @@
+---
+title: "Identity Service OIDC Runbook"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # Identity Service OIDC Runbook
 
 ## OIDC Endpoints

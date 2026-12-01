@@ -1,3 +1,14 @@
+---
+title: "Identity Service SLO Runbook"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-07-23
+review_cycle: 6m
+---
+
 # Identity Service SLO Runbook
 
 ## SLO Targets

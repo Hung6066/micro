@@ -1,3 +1,14 @@
+---
+title: "His.Hope OIDC external partner integration"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-07-27
+review_cycle: 6m
+---
+
 # His.Hope OIDC external partner integration
 
 This document describes how an external partner application integrates with His.Hope Identity Service.

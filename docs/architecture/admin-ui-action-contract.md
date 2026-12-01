@@ -1,3 +1,14 @@
+---
+title: "Admin UI Action Contract"
+type: standard
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-18
+review_cycle: 12m
+---
+
 # Admin UI Action Contract
 
 All admin feature actions use `hh-action-button` from

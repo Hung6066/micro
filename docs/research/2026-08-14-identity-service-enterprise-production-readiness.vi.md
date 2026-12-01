@@ -1,3 +1,14 @@
+---
+title: "Đánh giá sẵn sàng enterprise production của Identity Service"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Đánh giá sẵn sàng enterprise production của Identity Service
 
 Ngày đánh giá: 2026-08-14  

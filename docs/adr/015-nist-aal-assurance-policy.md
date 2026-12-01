@@ -1,3 +1,14 @@
+---
+title: "ADR 015: NIST AAL Assurance Policy"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-23
+review_cycle: 6m
+---
+
 # ADR 015: NIST AAL Assurance Policy
 
 ## Status

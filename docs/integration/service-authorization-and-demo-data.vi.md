@@ -1,3 +1,14 @@
+---
+title: "Chuẩn hóa quyền và dữ liệu liên kết giữa các microservice"
+type: standard
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 12m
+---
+
 # Chuẩn hóa quyền và dữ liệu liên kết giữa các microservice
 
 ## Phạm vi

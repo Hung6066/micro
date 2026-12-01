@@ -1,3 +1,14 @@
+---
+title: "Legacy Auth Deprecation Timeline"
+type: plan
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: in-progress
+classification: internal
+last_reviewed: 2026-08-23
+review_cycle: 6m
+---
+
 # Legacy Auth Deprecation Timeline
 
 ## Status

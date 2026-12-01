@@ -1,3 +1,14 @@
+---
+title: "Identity Service Security Audit"
+type: record
+area: security
+owner: Bảo mật
+status: approved
+classification: internal
+last_reviewed: 2026-07-29
+review_cycle: none
+---
+
 # Identity Service Security Audit
 
 **Date:** 2026-07-23

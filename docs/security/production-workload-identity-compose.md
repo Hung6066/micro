@@ -1,3 +1,14 @@
+---
+title: "Production workload identity on Docker Compose"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # Production workload identity on Docker Compose
 
 This profile separates the local E2E setup from the production-shaped trust

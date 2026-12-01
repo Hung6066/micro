@@ -1,3 +1,14 @@
+---
+title: "Identity Service — live integration gates"
+type: plan
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: in-progress
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Identity Service — live integration gates
 
 Chi tiết biến môi trường, Docker/VM/Kubernetes mapping, SIEM/WORM, HA/DR và

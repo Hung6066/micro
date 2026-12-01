@@ -1,3 +1,14 @@
+---
+title: "Brute Force (Failed Login Spike / Account Lockout) Runbook"
+type: runbook
+area: security
+owner: Bảo mật
+status: approved
+classification: internal
+last_reviewed: 2026-07-18
+review_cycle: 6m
+---
+
 # Brute Force (Failed Login Spike / Account Lockout) Runbook
 
 | Field | Value |

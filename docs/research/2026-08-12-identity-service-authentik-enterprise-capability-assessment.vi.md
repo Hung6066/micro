@@ -1,3 +1,14 @@
+---
+title: "Đánh giá năng lực enterprise Authentik cho His.Hope Identity Service"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Đánh giá năng lực enterprise Authentik cho His.Hope Identity Service
 
 Ngày nghiên cứu: 2026-08-12  

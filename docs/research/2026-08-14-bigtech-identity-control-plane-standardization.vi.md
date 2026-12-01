@@ -1,3 +1,14 @@
+---
+title: "Chuẩn hóa Identity Service và admin-app theo các mô hình IAM enterprise"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: none
+---
+
 # Chuẩn hóa Identity Service và admin-app theo các mô hình IAM enterprise
 
 **Ngày:** 2026-08-14  

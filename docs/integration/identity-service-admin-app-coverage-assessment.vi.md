@@ -1,3 +1,14 @@
+---
+title: "Đánh giá tích hợp Identity Service với Admin-app"
+type: record
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: none
+---
+
 # Đánh giá tích hợp Identity Service với Admin-app
 
 Runbook chuẩn hóa test và quality gates: `docs/integration/identity-test-standardization.vi.md`.

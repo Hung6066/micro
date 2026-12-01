@@ -1,3 +1,14 @@
+---
+title: "His.Hope Identity Service: OIDC and Frontend/Mobile Security Guide"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: 6m
+---
+
 # His.Hope Identity Service: OIDC and Frontend/Mobile Security Guide
 
 **Audience:** Angular web apps, BFFs, Capacitor mobile app, partner integrations, and platform engineers  

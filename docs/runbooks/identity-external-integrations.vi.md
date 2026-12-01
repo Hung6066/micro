@@ -1,3 +1,14 @@
+---
+title: "Identity Service — runbook tích hợp external gates"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Identity Service — runbook tích hợp external gates
 
 Tài liệu này là checklist triển khai cho các tích hợp không thể chứng minh chỉ

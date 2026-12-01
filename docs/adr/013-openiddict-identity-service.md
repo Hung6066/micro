@@ -1,3 +1,14 @@
+---
+title: "ADR 013: OpenIddict OAuth2/OIDC Identity Service"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-07-24
+review_cycle: 6m
+---
+
 # ADR 013: OpenIddict OAuth2/OIDC Identity Service
 
 **Date:** 2026-07-23

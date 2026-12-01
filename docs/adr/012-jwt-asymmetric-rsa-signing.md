@@ -1,3 +1,15 @@
+---
+title: "ADR 012: JWT with Asymmetric RSA Signing (Not HMAC)"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: superseded
+classification: internal
+last_reviewed: 2026-07-16
+review_cycle: none
+superseded_by: 013-openiddict-identity-service.md
+---
+
 # ADR 012: JWT with Asymmetric RSA Signing (Not HMAC)
 
 **Status**: Accepted

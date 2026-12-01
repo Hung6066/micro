@@ -1,3 +1,14 @@
+---
+title: "Runbook scale Identity theo từng nấc"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # Runbook scale Identity theo từng nấc
 
 Tài liệu này là quy trình bắt buộc khi số user, token và audit tăng mạnh. Mục

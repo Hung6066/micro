@@ -1,3 +1,14 @@
+---
+title: "Identity Service — sơ đồ vận hành và mối liên hệ enterprise"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-29
+review_cycle: 6m
+---
+
 # Identity Service — sơ đồ vận hành và mối liên hệ enterprise
 
 > Tài liệu này mô tả Identity Service trong hệ sinh thái His.Hope: ai gọi ai,

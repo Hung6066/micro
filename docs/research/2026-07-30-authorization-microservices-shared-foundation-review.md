@@ -1,3 +1,14 @@
+---
+title: "Authorization microservices và shared foundation: review và hướng mở rộng"
+type: research
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-07-30
+review_cycle: none
+---
+
 # Authorization microservices và shared foundation: review và hướng mở rộng
 
 Ngày review: 2026-07-30  

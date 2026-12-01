@@ -1,3 +1,14 @@
+---
+title: "Fine-grained RBAC — kiến trúc, flow và vận hành"
+type: architecture
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: approved
+classification: internal
+last_reviewed: 2026-08-17
+review_cycle: 6m
+---
+
 # Fine-grained RBAC — kiến trúc, flow và vận hành
 
 ## 1. Mục tiêu và nguyên tắc

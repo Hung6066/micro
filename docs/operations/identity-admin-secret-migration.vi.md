@@ -1,3 +1,14 @@
+---
+title: "Migration mật khẩu admin Identity (production)"
+type: runbook
+area: identity
+owner: Identity (IdentityService/admin-app)
+status: archived
+classification: internal
+last_reviewed: 2026-08-10
+review_cycle: none
+---
+
 # Migration mật khẩu admin Identity (production)
 
 Mật khẩu bootstrap admin được lưu ngoài Git trong `D:\secure\his-hope\admin-user` và được đưa vào Vault tại:
