@@ -232,6 +232,21 @@ export interface DbSavedQuery {
   /** False for a query someone else shared (read-only). */
   mine: boolean;
   ownerEmail: string | null;
+  /** private (default) or team: visible to everyone holding an active grant on this database (design 18.1). */
+  visibility: "private" | "team";
+  folder: string | null;
+  /** The caller's own favorite mark. */
+  favorite: boolean;
+}
+
+/** Favorites first, then by folder (no folder last) and name. */
+export function sortSnippets(snippets: DbSavedQuery[]): DbSavedQuery[] {
+  return [...snippets].sort(
+    (a, b) =>
+      Number(b.favorite) - Number(a.favorite) ||
+      (a.folder ?? "\uffff").localeCompare(b.folder ?? "\uffff") ||
+      a.name.localeCompare(b.name),
+  );
 }
 
 /**
@@ -385,6 +400,14 @@ export class DbAccessApiService {
     );
   }
 
+  /** Design 18.7: a chart PNG counts as an export (export flag needed); audited with its hash, never values. */
+  recordChartExport(
+    grantId: string,
+    body: { chartType: string; columns: string[]; rowCount: number; sha256: string },
+  ): Observable<unknown> {
+    return this.http.post(`${this.baseUrl}/grants/${encodeURIComponent(grantId)}/chart-exports`, body);
+  }
+
   closeSession(grantId: string, sessionId: string): Observable<unknown> {
     return this.http.delete(`${this.sessions(grantId)}/${encodeURIComponent(sessionId)}`);
   }
@@ -395,17 +418,25 @@ export class DbAccessApiService {
     return this.http.get<DbSavedQuery[]>(`${this.baseUrl}/saved-queries`, { params: db ? { db } : {} });
   }
 
-  saveQuery(query: { db: string; name: string; sql: string }): Observable<DbSavedQuery> {
+  saveQuery(query: { db: string; name: string; sql: string; folder?: string | null }): Observable<DbSavedQuery> {
     return this.http.post<DbSavedQuery>(`${this.baseUrl}/saved-queries`, query);
   }
 
-  updateSavedQuery(id: string, query: { db: string; name: string; sql: string }): Observable<DbSavedQuery> {
+  updateSavedQuery(id: string, query: { db: string; name: string; sql: string; folder?: string | null }): Observable<DbSavedQuery> {
     return this.http.put<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}`, query);
   }
 
   /** Owner only; needs openship-db-readers or an approver group. The full text is shared. */
   shareSavedQuery(id: string, shared: boolean): Observable<DbSavedQuery> {
-    return this.http.post<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}/share`, { shared });
+    return this.http.post<DbSavedQuery>(`${this.baseUrl}/saved-queries/${encodeURIComponent(id)}/visibility`, {
+      visibility: shared ? "team" : "private",
+    });
+  }
+
+  /** Own snippets and team snippets one can see; the mark is private to the caller. */
+  favoriteSavedQuery(id: string, favorite: boolean): Observable<unknown> {
+    const url = `${this.baseUrl}/saved-queries/${encodeURIComponent(id)}/favorite`;
+    return favorite ? this.http.put(url, {}) : this.http.delete(url);
   }
 
   deleteSavedQuery(id: string): Observable<unknown> {

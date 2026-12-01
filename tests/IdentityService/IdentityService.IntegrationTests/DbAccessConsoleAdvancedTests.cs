@@ -136,7 +136,7 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
     }
 
     [Fact]
-    public async Task Shared_query_reaches_only_people_with_an_active_grant_on_that_database_and_needs_membership_to_share()
+    public async Task Team_snippet_reaches_only_people_with_an_active_grant_and_needs_a_grant_to_share()
     {
         using var session = await fixture.CreateAuthenticatedSessionAsync();
         var db = $"itest_{Guid.NewGuid():N}"[..20];
@@ -146,16 +146,16 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
         await using var scope = fixture.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-        await RemoveFromSharingGroupsAsync(context, IdentityTestData.AdminId);
-
-        // Not a member of openship-db-readers or an approver group: cannot share.
-        var refused = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = true });
+        // Design 18.1: sharing with the team needs an active grant on the snippet's database.
+        var refused = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/visibility", new { visibility = "team" });
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
 
-        await AddMemberAsync(context, DbAccessPolicy.ReaderGroup, IdentityTestData.AdminId);
-        var shared = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = true });
+        await SeedGrantOnAsync(context, IdentityTestData.AdminId, db);
+        var shared = await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/visibility", new { visibility = "team" });
         Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
-        Assert.True((await shared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shared").GetBoolean());
+        var sharedBody = await shared.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(sharedBody.GetProperty("shared").GetBoolean());
+        Assert.Equal("team", sharedBody.GetProperty("visibility").GetString());
         Assert.True(await context.AuditLogs.AsNoTracking().AnyAsync(item =>
             item.Action == "AUTHZ_DB_ACCESS_SAVED_QUERY_SHARE" && item.ResourceId == id.ToString("D") &&
             (item.Details == null || !item.Details.Contains("a@b.c"))));
@@ -175,7 +175,14 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
         Assert.Equal(StatusCodes.Status404NotFound, Status(await DbAccessSavedQueryEndpoints.Share(id,
             new DbAccessSavedQueryEndpoints.ShareRequest(false), Principal(reader), context, clock, CancellationToken.None)));
 
-        // Unsharing hides it again.
+        // The reader can favorite the team snippet; the favorite is theirs only.
+        Assert.Equal(StatusCodes.Status204NoContent, Status(await DbAccessSavedQueryEndpoints.SetFavoriteAsync(id, true, Principal(reader), context, clock, CancellationToken.None)));
+        Assert.True(Assert.Single(Assert.IsType<Ok<DbAccessSavedQueryEndpoints.SavedQueryDto[]>>(
+            await DbAccessSavedQueryEndpoints.List(db, Principal(reader), context, CancellationToken.None)).Value!).Favorite);
+        var ownerView = await (await session.GetWithCookiesAsync($"{Root}/saved-queries?db={db}")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(Assert.Single(ownerView.EnumerateArray()).GetProperty("favorite").GetBoolean());
+
+        // The old {shared} call still works; making it private hides it again.
         Assert.Equal(HttpStatusCode.OK, (await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/share", new { shared = false })).StatusCode);
         Assert.Empty(Assert.IsType<Ok<DbAccessSavedQueryEndpoints.SavedQueryDto[]>>(
             await DbAccessSavedQueryEndpoints.List(db, Principal(reader), context, CancellationToken.None)).Value!);
@@ -214,6 +221,78 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
 
     private static string? ErrorCode(IResult result) =>
         Assert.IsType<ProblemHttpResult>(result).ProblemDetails.Extensions.TryGetValue("errorCode", out var code) ? code?.ToString() : null;
+
+    [Fact]
+    public async Task Snippets_have_folders_a_64_kb_limit_favorites_and_an_audit_trail_without_the_text()
+    {
+        using var session = await fixture.CreateAuthenticatedSessionAsync();
+        var db = $"itest_{Guid.NewGuid():N}"[..20];
+        var tooBig = await session.PostWithCookiesAsync($"{Root}/saved-queries", new { db, name = "Big", sql = "SELECT '" + new string('x', 64 * 1024) + "'" });
+        Assert.Equal(HttpStatusCode.BadRequest, tooBig.StatusCode);
+        var badFolder = await session.PostWithCookiesAsync($"{Root}/saved-queries", new { db, name = "F", sql = "SELECT 1", folder = new string('f', 65) });
+        Assert.Equal(HttpStatusCode.BadRequest, badFolder.StatusCode);
+
+        var created = await session.PostWithCookiesAsync($"{Root}/saved-queries", new { db, name = "Daily", sql = "SELECT secret_value FROM t", folder = "Reports" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var body = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = body.GetProperty("id").GetGuid();
+        Assert.Equal("Reports", body.GetProperty("folder").GetString());
+        Assert.Equal("private", body.GetProperty("visibility").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await session.PutWithCookiesAsync($"{Root}/saved-queries/{id}/favorite")).StatusCode);
+        var listed = await (await session.GetWithCookiesAsync($"{Root}/saved-queries?db={db}")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(Assert.Single(listed.EnumerateArray()).GetProperty("favorite").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await session.DeleteWithCookiesAsync($"{Root}/saved-queries/{id}/favorite")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await session.PutWithCookiesAsync($"{Root}/saved-queries/{id}", new { db, name = "Daily v2", sql = "SELECT 2", folder = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await session.PostWithCookiesAsync($"{Root}/saved-queries/{id}/visibility", new { visibility = "public" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await session.DeleteWithCookiesAsync($"{Root}/saved-queries/{id}")).StatusCode);
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var actions = await context.AuditLogs.AsNoTracking().Where(item => item.ResourceId == id.ToString("D"))
+            .Select(item => new { item.Action, item.BeforeJson, item.AfterJson, item.Details }).ToListAsync();
+        Assert.Contains(actions, item => item.Action == "AUTHZ_DB_ACCESS_SAVED_QUERY_CREATE");
+        Assert.Contains(actions, item => item.Action == "AUTHZ_DB_ACCESS_SAVED_QUERY_UPDATE");
+        Assert.Contains(actions, item => item.Action == "AUTHZ_DB_ACCESS_SAVED_QUERY_DELETE");
+        Assert.All(actions, item => Assert.DoesNotContain("secret_value", (item.BeforeJson ?? "") + (item.AfterJson ?? "") + (item.Details ?? "")));
+        Assert.False(await context.DbAccessSnippetFavorites.AnyAsync(item => item.SavedQueryId == id));
+    }
+
+    [Fact]
+    public async Task Chart_png_export_needs_the_export_flag_and_is_audited_without_values()
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var (db, _, clock, _) = Services(scope);
+        var options = new StaticOptions(new DbAccessOptions { ExportEnabled = true });
+        var request = new DbAccessConsoleEndpoints.ChartExportRequest("bar", ["status", "count"], 12, new string('c', 64));
+
+        var noExport = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");
+        Assert.Equal(StatusCodes.Status403Forbidden, Status(await DbAccessConsoleEndpoints.RecordChartExport(
+            noExport, request, AdminContext(scope), db, options, clock, CancellationToken.None)));
+
+        var withExport = await SeedActiveGrantAsync(IdentityTestData.AdminId, "read");
+        await db.DbAccessGrants.Where(item => item.Id == withExport).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Export, true));
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(await DbAccessConsoleEndpoints.RecordChartExport(
+            withExport, request with { ChartType = "radar" }, AdminContext(scope), db, options, clock, CancellationToken.None)));
+        Assert.Equal(StatusCodes.Status204NoContent, Status(await DbAccessConsoleEndpoints.RecordChartExport(
+            withExport, request, AdminContext(scope), db, options, clock, CancellationToken.None)));
+        Assert.True(await db.AuditLogs.AsNoTracking().AnyAsync(item =>
+            item.Action == "AUTHZ_DB_ACCESS_CHART_EXPORT" && item.ResourceId == withExport.ToString("D") && item.AfterJson!.Contains("\"RowCount\":12")));
+
+        var disabled = new StaticOptions(new DbAccessOptions { ExportEnabled = false });
+        Assert.Equal(StatusCodes.Status403Forbidden, Status(await DbAccessConsoleEndpoints.RecordChartExport(
+            withExport, request, AdminContext(scope), db, disabled, clock, CancellationToken.None)));
+    }
+
+    private sealed class StaticOptions(DbAccessOptions value) : IOptionsMonitor<DbAccessOptions>
+    {
+        public DbAccessOptions CurrentValue => value;
+        public DbAccessOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<DbAccessOptions, string?> listener) => null;
+    }
 
     // ── helpers ────────────────────────────────────────────────────────────
 

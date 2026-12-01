@@ -40,6 +40,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
     public DbSet<DbColumnClassificationChange> DbColumnClassificationChanges => Set<DbColumnClassificationChange>();
     public DbSet<DbAccessAuditRecord> DbAccessAuditRecords => Set<DbAccessAuditRecord>();
     public DbSet<DbAccessSavedQuery> DbAccessSavedQueries => Set<DbAccessSavedQuery>();
+    public DbSet<DbAccessSnippetFavorite> DbAccessSnippetFavorites => Set<DbAccessSnippetFavorite>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<AccessReviewSignOff> AccessReviewSignOffs => Set<AccessReviewSignOff>();
@@ -1030,6 +1031,16 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Sql).HasColumnType("text").IsRequired();
             entity.HasIndex(item => new { item.UserId, item.Db, item.Name }).IsUnique();
             entity.HasIndex(item => new { item.Db, item.Shared });
+            entity.Property(item => item.Folder).HasMaxLength(64);
+        });
+
+        builder.Entity<DbAccessSnippetFavorite>(entity =>
+        {
+            entity.ToTable("db_access_snippet_favorites");
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.UserId, item.SavedQueryId }).IsUnique();
+            entity.HasIndex(item => item.SavedQueryId);
+            entity.HasOne<DbAccessSavedQuery>().WithMany().HasForeignKey(item => item.SavedQueryId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<AccessRequest>(entity =>

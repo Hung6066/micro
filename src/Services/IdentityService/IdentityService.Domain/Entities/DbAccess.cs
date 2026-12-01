@@ -167,4 +167,15 @@ public class DbAccessSavedQuery
     /// </summary>
     public bool Shared { get; set; }
     public DateTime? SharedAt { get; set; }
+    /// <summary>Optional folder/label (design 18.1).</summary>
+    public string? Folder { get; set; }
+}
+
+/// <summary>A person's favorite snippet (their own, or a team snippet they can see). Design 18.1.</summary>
+public class DbAccessSnippetFavorite
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public Guid SavedQueryId { get; set; }
+    public DateTime CreatedAt { get; set; }
 }

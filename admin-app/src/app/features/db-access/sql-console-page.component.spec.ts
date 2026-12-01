@@ -10,6 +10,7 @@ import {
   DbQueryResult,
 } from "../../core/services/db-access-api.service";
 import { SqlConsolePageComponent, formatCell, nextOffset } from "./sql-console-page.component";
+import { sortSnippets } from "../../core/services/db-access-api.service";
 import { SCHEMA } from "./console/sql-text.spec";
 
 function grant(overrides: Partial<DbAccessGrant> = {}): DbAccessGrant {
@@ -200,14 +201,14 @@ describe("SqlConsolePageComponent", () => {
   });
 
   it("saves the tab as a new query, then updates it under the same name", () => {
-    const saveQuery = jasmine.createSpy("saveQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }));
-    const updateSavedQuery = jasmine.createSpy("updateSavedQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }));
-    const savedQueries = jasmine.createSpy("savedQueries").and.returnValues(of([]), ...Array(3).fill(of([{ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null }])));
+    const saveQuery = jasmine.createSpy("saveQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null, visibility: "private" as const, folder: null, favorite: false }));
+    const updateSavedQuery = jasmine.createSpy("updateSavedQuery").and.returnValue(of({ id: "q-1", db: "x", name: "Leads", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null, visibility: "private" as const, folder: null, favorite: false }));
+    const savedQueries = jasmine.createSpy("savedQueries").and.returnValues(of([]), ...Array(3).fill(of([{ id: "q-1", db: "x", name: "Leads", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null, visibility: "private" as const, folder: null, favorite: false }])));
     const page = setup({ saveQuery, updateSavedQuery, savedQueries });
     page.active!.sql = "SELECT 1";
     page.form.patchValue({ saveName: "Leads" });
     page.saveQuery();
-    expect(saveQuery).toHaveBeenCalledWith({ db: "osdb_bf422962c66fb81ed15531d03a46af77", name: "Leads", sql: "SELECT 1" });
+    expect(saveQuery).toHaveBeenCalledWith({ db: "osdb_bf422962c66fb81ed15531d03a46af77", name: "Leads", sql: "SELECT 1", folder: null });
     expect(page.active!.title).toBe("Leads");
     page.active!.sql = "SELECT 2";
     page.saveQuery();
@@ -280,8 +281,8 @@ describe("SqlConsolePageComponent", () => {
   it("shares an own query only after the warning and opens a query shared by someone else as a copy", () => {
     const shareSavedQuery = jasmine.createSpy("shareSavedQuery").and.returnValue(of({}));
     const page = setup({ shareSavedQuery });
-    const mine = { id: "q-1", db: "x", name: "Mine", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null };
-    const theirs = { id: "q-2", db: "x", name: "Theirs", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: true, mine: false, ownerEmail: "b@example.test" };
+    const mine = { id: "q-1", db: "x", name: "Mine", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null, visibility: "private" as const, folder: null, favorite: false };
+    const theirs = { id: "q-2", db: "x", name: "Theirs", sql: "SELECT 2", createdAt: "", updatedAt: "", shared: true, mine: false, ownerEmail: "b@example.test", visibility: "team" as const, folder: null, favorite: false };
     const confirmSpy = spyOn(window, "confirm").and.returnValue(false);
     page.toggleShare(mine);
     expect(shareSavedQuery).not.toHaveBeenCalled();
@@ -297,6 +298,21 @@ describe("SqlConsolePageComponent", () => {
     page.openSaved(theirs);
     expect(page.active!.savedQueryId).toBeNull();
     expect(page.active!.sql).toBe("SELECT 2");
+    page.ngOnDestroy();
+  });
+
+  it("sorts favorites first, then folders, and toggles a favorite", () => {
+    const favoriteSavedQuery = jasmine.createSpy("favoriteSavedQuery").and.returnValue(of({}));
+    const page = setup({ favoriteSavedQuery });
+    const base = { db: "x", sql: "SELECT 1", createdAt: "", updatedAt: "", shared: false, mine: true, ownerEmail: null, visibility: "private" as const };
+    const sorted = sortSnippets([
+      { ...base, id: "a", name: "zeta", folder: null, favorite: false },
+      { ...base, id: "b", name: "alpha", folder: "Reports", favorite: false },
+      { ...base, id: "c", name: "beta", folder: null, favorite: true },
+    ]);
+    expect(sorted.map((q) => q.id)).toEqual(["c", "b", "a"]);
+    page.toggleFavorite(sorted[1]);
+    expect(favoriteSavedQuery).toHaveBeenCalledWith("b", true);
     page.ngOnDestroy();
   });
 });

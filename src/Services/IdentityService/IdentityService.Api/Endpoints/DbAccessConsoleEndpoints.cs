@@ -42,6 +42,48 @@ public static class DbAccessConsoleEndpoints
             ForwardAsync(grantId, sessionId, "rollback", null, http, db, tokens, clients, options, clock, writeOnly: true, ct));
         group.MapPost("/{sessionId}/export", Export);
         group.MapDelete("/{sessionId}", CloseSession);
+        // 18.7: a chart image is an export of (masked) result data: export flag + audit, nothing sent anywhere else.
+        admin.MapGroup("/db-access/grants/{grantId:guid}/chart-exports").RequireOperatorPortal().MapPost("", RecordChartExport);
+    }
+
+    /// <param name="Sha256">Hex sha256 of the exported PNG.</param>
+    public sealed record ChartExportRequest(string? ChartType, string[]? Columns, int RowCount, string? Sha256);
+
+    private static readonly string[] ChartTypes = ["bar", "line", "area", "pie", "scatter"];
+
+    /// <summary>
+    /// Records a PNG export of a chart drawn in the browser from a query result (design 18.7). Same rules as CSV
+    /// export: the server flag, the grant's export flag, the caller's own active grant. Audited with the chart type,
+    /// column names, row count and image hash (never values).
+    /// </summary>
+    public static async Task<IResult> RecordChartExport(
+        Guid grantId, ChartExportRequest request, HttpContext http, IdentityDbContext db, IOptionsMonitor<DbAccessOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!options.CurrentValue.ExportEnabled)
+            return DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_export_disabled", "Export is not enabled.");
+        var columns = (request.Columns ?? []).Where(column => !string.IsNullOrWhiteSpace(column)).Select(column => column.Trim()).ToArray();
+        if (request.ChartType is null || !ChartTypes.Contains(request.ChartType) || columns.Length is 0 or > 16 ||
+            columns.Any(column => column.Length > 128) || request.RowCount is < 0 or > 10_000 ||
+            request.Sha256 is not { Length: 64 } hash || !hash.All(Uri.IsHexDigit))
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["chart"] = ["Chart type, 1-16 column names, a row count of 0-10 000 and the image sha256 are required."],
+            });
+        if (await DbAccessEndpoints.ResolveActorAsync(http, db, ct) is not { } actor)
+            return Results.Forbid();
+        var grant = await db.DbAccessGrants.AsNoTracking().FirstOrDefaultAsync(item => item.Id == grantId, ct);
+        if (grant is null || grant.RequestedBy != actor.Id)
+            return DbAccessEndpoints.Problem(StatusCodes.Status404NotFound, "db_access_grant_not_found", "The grant does not exist.");
+        if (DbAccessPolicy.ContractStatus(grant.Status, grant.ExpiresAt, clock.GetUtcNow().UtcDateTime) != "active")
+            return DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_grant_inactive", "The grant is not active any more.");
+        if (!grant.Export)
+            return DbAccessEndpoints.Problem(StatusCodes.Status403Forbidden, "db_access_export_not_granted", "This grant does not include export.");
+        await AdminAudit.LogAuthorizationChangeAsync(db, http, "DB_ACCESS_CHART_EXPORT", "DbAccessGrant", grantId.ToString("D"),
+            $"Chart PNG exported from {grant.DbName} ({request.ChartType}, {request.RowCount} rows).", null,
+            System.Text.Json.JsonSerializer.Serialize(new { grant.DbName, request.ChartType, Columns = columns, request.RowCount, Sha256 = request.Sha256.ToLowerInvariant() }),
+            ct);
+        return Results.NoContent();
     }
 
     /// <param name="Offset">16.2: 0-900 in steps of 100 ("load more" within the 1 000-row limit).</param>

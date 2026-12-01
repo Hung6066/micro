@@ -31,6 +31,7 @@ import {
   DbQueryResult,
   DbSavedQuery,
   DbStatementError,
+  sortSnippets,
 } from "../../core/services/db-access-api.service";
 import { SqlEditorComponent } from "./console/sql-editor.component";
 import { SchemaTreeComponent } from "./console/schema-tree.component";
@@ -39,6 +40,7 @@ import { PlanTreeComponent } from "./console/plan-tree.component";
 import { TableViewerComponent } from "./console/table-viewer.component";
 import { ErdComponent } from "./console/erd.component";
 import { QueryHistoryComponent } from "./console/query-history.component";
+import { ChartExport, ResultChartComponent } from "./console/result-chart.component";
 import { DbSchema, PlanRow, Statement, errorOffset, findTable, flattenPlan, formatCountdown, normalizeSchema, tableRefs } from "./console/sql-text";
 
 export const LEADER_REASON_MIN_LENGTH = 5;
@@ -73,6 +75,8 @@ export interface ConsoleTab {
   lastRequest: DbQueryRequest | null;
   durationMs: number | null;
   savedQueryId: string | null;
+  /** How the result is shown: the grid (default) or a chart (design 18.7). */
+  view: "table" | "chart";
 }
 
 /**
@@ -99,6 +103,7 @@ export interface ConsoleTab {
     TableViewerComponent,
     ErdComponent,
     QueryHistoryComponent,
+    ResultChartComponent,
   ],
   template: `
     <hh-page-layout>
@@ -135,10 +140,24 @@ export interface ConsoleTab {
           />
           <h2 class="panel-title">{{ "admin.dbAccessSaved" | hhTranslate: "Saved queries" }}</h2>
           <ul class="list">
-            @for (query of savedQueries; track query.id) {
+            @for (query of savedQueries; track query.id; let i = $index) {
+              @if (query.folder && (i === 0 || savedQueries[i - 1].folder !== query.folder || savedQueries[i - 1].favorite !== query.favorite)) {
+                <li class="folder" aria-hidden="true">📁 {{ query.folder }}</li>
+              }
               <li>
+                <button
+                  type="button"
+                  class="star"
+                  [class.on]="query.favorite"
+                  (click)="toggleFavorite(query)"
+                  [attr.aria-pressed]="query.favorite"
+                  [attr.aria-label]="('admin.dbAccessFavorite' | hhTranslate: 'Favorite') + ' ' + query.name"
+                >{{ query.favorite ? "★" : "☆" }}</button>
                 <button type="button" class="link name" (click)="openSaved(query)" [title]="query.mine ? query.name : query.name + ' — ' + query.ownerEmail">
                   {{ query.name }}
+                  @if (query.visibility === "team") {
+                    <span class="badge-team">{{ "admin.dbAccessTeam" | hhTranslate: "team" }}</span>
+                  }
                   @if (!query.mine) {
                     <span class="muted">· {{ query.ownerEmail }}</span>
                   }
@@ -150,7 +169,7 @@ export interface ConsoleTab {
                       class="link share"
                       [class.on]="query.shared"
                       (click)="toggleShare(query)"
-                      [title]="query.shared ? ('admin.dbAccessUnshare' | hhTranslate: 'Stop sharing') : ('admin.dbAccessShare' | hhTranslate: 'Share with readers who hold access')"
+                      [title]="query.shared ? ('admin.dbAccessUnshare' | hhTranslate: 'Stop sharing') : ('admin.dbAccessShareTeam' | hhTranslate: 'Share with the team (people holding a grant on this database)')"
                       [attr.aria-pressed]="query.shared"
                       [attr.aria-label]="('admin.dbAccessShare' | hhTranslate: 'Share with readers who hold access') + ' ' + query.name"
                     >🔗</button>
@@ -273,6 +292,13 @@ export interface ConsoleTab {
             </span>
             <span class="group save">
               <input
+                formControlName="saveFolder"
+                maxlength="64"
+                class="save-folder"
+                [placeholder]="'admin.dbAccessFolder' | hhTranslate: 'Folder (optional)'"
+                [attr.aria-label]="'admin.dbAccessFolder' | hhTranslate: 'Folder (optional)'"
+              />
+              <input
                 formControlName="saveName"
                 maxlength="128"
                 class="save-name"
@@ -320,13 +346,25 @@ export interface ConsoleTab {
                 }
               </p>
               @if (tab.result.columns.length) {
-                <app-result-grid
-                  [columns]="tab.result.columns"
-                  [rows]="tab.result.rows"
-                  [types]="columnTypes(tab)"
-                  [canLoadMore]="canLoadMore(tab)"
-                  (loadMore)="loadMore()"
-                />
+                <div class="view-switch" role="tablist" [attr.aria-label]="'admin.dbAccessResultView' | hhTranslate: 'Result view'">
+                  <button type="button" role="tab" class="link" [class.on]="tab.view === 'table'" [attr.aria-selected]="tab.view === 'table'" (click)="tab.view = 'table'">
+                    ▦ {{ "admin.dbAccessTable" | hhTranslate: "Table" }}
+                  </button>
+                  <button type="button" role="tab" class="link" [class.on]="tab.view === 'chart'" [attr.aria-selected]="tab.view === 'chart'" (click)="tab.view = 'chart'">
+                    📈 {{ "admin.dbAccessChart" | hhTranslate: "Chart" }}
+                  </button>
+                </div>
+                @if (tab.view === "chart") {
+                  <app-result-chart [columns]="tab.result.columns" [rows]="tab.result.rows" [canExport]="canExport" (exported)="saveChart($event)" />
+                } @else {
+                  <app-result-grid
+                    [columns]="tab.result.columns"
+                    [rows]="tab.result.rows"
+                    [types]="columnTypes(tab)"
+                    [canLoadMore]="canLoadMore(tab)"
+                    (loadMore)="loadMore()"
+                  />
+                }
               }
             }
           }
@@ -497,6 +535,43 @@ export interface ConsoleTab {
         text-align: left;
         min-width: 0;
       }
+      .view-switch {
+        display: inline-flex;
+        gap: var(--space-xs, 0.25rem);
+      }
+      .view-switch .on {
+        background: var(--color-primary-soft, #eff6ff);
+        border-color: var(--color-primary, #1d4ed8);
+        font-weight: 600;
+      }
+      .folder {
+        margin-top: var(--space-xs, 0.25rem);
+        color: var(--color-text-muted, #6b7280);
+        font-size: 0.75rem;
+      }
+      .star {
+        flex: none;
+        background: none;
+        border: 0;
+        padding: 0 var(--space-xs, 0.25rem);
+        cursor: pointer;
+        color: var(--color-text-muted, #9ca3af);
+        font-size: 0.9rem;
+      }
+      .star.on {
+        color: var(--color-warning, #d97706);
+      }
+      .badge-team {
+        margin-left: var(--space-xs, 0.25rem);
+        padding: 0 var(--space-xs, 0.25rem);
+        border-radius: var(--radius-sm, 0.25rem);
+        background: var(--color-info-soft, #eff6ff);
+        color: var(--color-info-text, #1e3a8a);
+        font-size: 0.7rem;
+      }
+      .save-folder {
+        width: 9rem;
+      }
       .saved-actions {
         display: inline-flex;
         gap: var(--space-xs, 0.25rem);
@@ -542,6 +617,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     source: new FormControl<"replica" | "leader">("replica", { nonNullable: true }),
     reason: new FormControl<string>("", { nonNullable: true }),
     saveName: new FormControl<string>("", { nonNullable: true }),
+    saveFolder: new FormControl<string>("", { nonNullable: true }),
   });
 
   grantId = "";
@@ -696,7 +772,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
       ...this.tabs,
       {
         id, kind: "sql", tableRef: null, title: title ?? `Query ${id}`, sql, result: null, plan: null, error: null,
-        lastStatement: null, lastRequest: null, durationMs: null, savedQueryId,
+        lastStatement: null, lastRequest: null, durationMs: null, savedQueryId, view: "table",
       },
     ];
     this.activeId = id;
@@ -826,7 +902,7 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
     if (!this.grant) return;
     this.api.savedQueries(this.grant.db).subscribe({
       next: (queries) => {
-        this.savedQueries = queries;
+        this.savedQueries = sortSnippets(queries);
         this.cdr.markForCheck();
       },
     });
@@ -841,7 +917,12 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
   saveQuery(): void {
     const tab = this.active;
     if (!this.canSave || !tab || !this.grant) return;
-    const body = { db: this.grant.db, name: this.form.controls.saveName.value.trim(), sql: tab.sql };
+    const body = {
+      db: this.grant.db,
+      name: this.form.controls.saveName.value.trim(),
+      sql: tab.sql,
+      folder: this.form.controls.saveFolder.value.trim() || null,
+    };
     const existing = this.savedQueries.find((query) => query.mine && query.name === body.name);
     const request = existing ? this.api.updateSavedQuery(existing.id, body) : this.api.saveQuery(body);
     this.busy = true;
@@ -861,6 +942,30 @@ export class SqlConsolePageComponent implements OnInit, OnDestroy {
    * Sharing gives the full text (values included) to everyone who holds an active grant on this database, so the
    * user confirms it first. Stopping needs no confirmation.
    */
+  /** Records the PNG export (audit) first, then saves the file; a refused audit means no file. */
+  saveChart(chart: ChartExport): void {
+    if (!this.grant || !this.canExport) return;
+    const { blob, ...body } = chart;
+    this.api.recordChartExport(this.grantId, body).subscribe({
+      next: () => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${this.grant?.db ?? "chart"}-${chart.chartType}.png`;
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
+  }
+
+  toggleFavorite(query: DbSavedQuery): void {
+    this.api.favoriteSavedQuery(query.id, !query.favorite).subscribe({
+      next: () => this.loadSaved(),
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
+  }
+
   toggleShare(query: DbSavedQuery): void {
     if (!query.mine) return;
     if (
