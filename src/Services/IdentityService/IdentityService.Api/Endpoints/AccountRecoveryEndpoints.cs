@@ -7,6 +7,7 @@ using His.Hope.IdentityService.Application.Interfaces;
 using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using His.Hope.Contracts.Identity;
 using His.Hope.SharedKernel.Protocol;
@@ -203,44 +204,67 @@ public static class AccountRecoveryEndpoints
         group.MapGet("/sessions", async (
             HttpContext httpContext,
             IUserSessionTracker sessionTracker,
-            IConnectionMultiplexer redis) =>
+            IConnectionMultiplexer redis,
+            His.Hope.IdentityService.Infrastructure.Persistence.IdentityDbContext dbContext,
+            CancellationToken ct) =>
         {
             var userId = GetUserId(httpContext);
             if (userId is null) return Results.Unauthorized();
 
+            var userKey = userId.Value.ToString();
             var currentSessionId = httpContext.Request.Cookies[HisHopeProtocolConstants.Cookies.BrowserSession];
-            var sessionIds = await sessionTracker.GetUserSessionsAsync(userId.Value.ToString());
+            var sessionIds = await sessionTracker.GetUserSessionsAsync(userKey);
             var db = redis.GetDatabase();
-            var sessions = new List<SessionInfo>();
+            var live = new List<(string Id, SessionData Data)>();
 
+            // The tracker set outlives the session keys (they expire on their own), so ids whose
+            // session is gone or expired are dropped from the set instead of being listed.
             foreach (var sid in sessionIds)
             {
                 var data = await db.StringGetAsync($"session:{sid}");
-                SessionInfo info;
+                SessionData? session = null;
                 if (data.HasValue)
                 {
-                    var session = JsonSerializer.Deserialize<SessionData>((string)data!);
-                    if (session is not null)
-                    {
-                        info = new SessionInfo(
-                            sid,
-                            session.UserAgentHash?[..Math.Min(20, session.UserAgentHash.Length)] + "...",
-                            null,
-                            session.IssuedAt,
-                            session.ExpiresAt,
-                            sid == currentSessionId);
-                    }
-                    else
-                    {
-                        info = new SessionInfo(sid, null, null, DateTimeOffset.MinValue, DateTimeOffset.MinValue, sid == currentSessionId);
-                    }
+                    try { session = JsonSerializer.Deserialize<SessionData>((string)data!); }
+                    catch (JsonException) { session = null; }
                 }
-                else
+                if (session is null || session.IsExpired || !string.Equals(session.UserId, userKey, StringComparison.OrdinalIgnoreCase))
                 {
-                    info = new SessionInfo(sid, null, null, DateTimeOffset.MinValue, DateTimeOffset.MinValue, sid == currentSessionId);
+                    if (session is null || session.IsExpired)
+                        await sessionTracker.RemoveSessionAsync(userKey, sid);
+                    continue;
                 }
-                sessions.Add(info);
+                live.Add((sid, session));
             }
+
+            var deviceIds = live.Where(item => item.Data.KnownDeviceId is not null)
+                .Select(item => item.Data.KnownDeviceId!.Value).Distinct().ToList();
+            var devices = deviceIds.Count == 0
+                ? new Dictionary<Guid, KnownDevice>()
+                : await dbContext.KnownDevices.AsNoTracking()
+                    .Where(device => device.UserId == userId.Value && deviceIds.Contains(device.Id))
+                    .ToDictionaryAsync(device => device.Id, ct);
+
+            var sessions = live
+                .Select(item =>
+                {
+                    KnownDevice? device = null;
+                    if (item.Data.KnownDeviceId is { } deviceId)
+                        devices.TryGetValue(deviceId, out device);
+                    return new SessionInfo(
+                        item.Id,
+                        device?.Name,
+                        device?.LastIpMasked,
+                        item.Data.IssuedAt,
+                        item.Data.ExpiresAt,
+                        item.Id == currentSessionId,
+                        item.Data.ExpiresAt,
+                        device?.LastLocation,
+                        device is null ? null : new DateTimeOffset(DateTime.SpecifyKind(device.LastSeenAt, DateTimeKind.Utc)));
+                })
+                .OrderByDescending(session => session.IsCurrent)
+                .ThenByDescending(session => session.CreatedAt)
+                .ToList();
 
             return Results.Ok(new { sessions });
         })

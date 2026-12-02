@@ -57,7 +57,7 @@
     sessionName: 'Session',
     sessionStarted: 'Signed in',
     sessionExpires: 'Expires',
-    sessionEnded: 'Ended',
+    sessionLastSeen: 'Last active on this device',
     sessionRevoke: 'Sign out',
     sessionRevoked: 'The session was signed out.',
     sessionsRevoked: n => n === 1 ? '1 other session was signed out.' : `${n} other sessions were signed out.`,
@@ -111,7 +111,7 @@
     sessionName: 'Phiên',
     sessionStarted: 'Đăng nhập lúc',
     sessionExpires: 'Hết hạn',
-    sessionEnded: 'Đã kết thúc',
+    sessionLastSeen: 'Hoạt động gần nhất trên thiết bị',
     sessionRevoke: 'Đăng xuất',
     sessionRevoked: 'Đã đăng xuất phiên.',
     sessionsRevoked: n => `Đã đăng xuất ${n} phiên khác.`,
@@ -402,15 +402,16 @@
   // ─── Sessions ───
   const renderSession = session => {
     const item = element('li', 'item');
-    const head = element('div', 'item-head', session.isCurrent ? text.sessionCurrent : text.sessionName);
+    // The API lists live sessions only; deviceInfo is the known-device name (browser and OS).
+    const head = element('div', 'item-head', session.deviceInfo || text.sessionName);
     if (session.isCurrent) head.appendChild(element('span', 'badge badge-current', text.sessionCurrent));
     item.appendChild(head);
-    const started = new Date(session.createdAt);
-    if (Number.isNaN(started.getTime()) || started.getUTCFullYear() < 2000) {
-      item.appendChild(element('p', 'meta', text.sessionEnded));
-    } else {
-      item.appendChild(element('p', 'meta', `${text.sessionStarted}: ${formatTime(session.createdAt)}`));
-      item.appendChild(element('p', 'meta', `${text.sessionExpires}: ${formatTime(session.lastActivity)}`));
+    item.appendChild(element('p', 'meta',
+      `${text.sessionStarted}: ${formatTime(session.createdAt)} · ${text.sessionExpires}: ${formatTime(session.expiresAt || session.lastActivity)}`));
+    const where = [session.location, session.ipAddress].filter(Boolean).join(' · ');
+    if (session.lastSeenAt || where) {
+      const seen = session.lastSeenAt ? `${text.sessionLastSeen}: ${formatTime(session.lastSeenAt)}` : '';
+      item.appendChild(element('p', 'meta', [seen, where].filter(Boolean).join(' · ')));
     }
     if (!session.isCurrent) {
       const actions = element('div', 'actions');

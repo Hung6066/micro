@@ -343,6 +343,58 @@ public sealed class AccountSecurityEndpointTests(IdentityServiceTestFixture fixt
         Assert.False(await redis.KeyExistsAsync($"session:{sessionId}"));
     }
 
+    [Fact]
+    public async Task Session_list_shows_live_sessions_with_their_device_and_drops_ended_ones()
+    {
+        var owner = await CreateUserAsync();
+        var device = new KnownDevice
+        {
+            UserId = owner.Id,
+            DeviceTokenHash = Guid.NewGuid().ToString("N"),
+            Name = "Chrome on Windows",
+            Browser = "Chrome",
+            Os = "Windows",
+            DeviceType = "desktop",
+            LastLocation = "Hanoi, VN",
+            LastIpMasked = "203.0.113.x"
+        };
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.KnownDevices.Add(device);
+            await db.SaveChangesAsync();
+        }
+        var live = Guid.NewGuid().ToString("N");
+        var ended = Guid.NewGuid().ToString("N");
+        var redis = fixture.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+        await redis.StringSetAsync($"session:{live}", JsonSerializer.Serialize(new SessionData
+        {
+            UserId = owner.Id.ToString(),
+            Jwt = "not-a-token",
+            Permissions = [],
+            CsrfToken = Guid.NewGuid().ToString("N"),
+            UserAgentHash = "test",
+            IssuedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
+            KnownDeviceId = device.Id
+        }), TimeSpan.FromMinutes(10));
+        var tracker = fixture.Services.GetRequiredService<IUserSessionTracker>();
+        await tracker.AddSessionAsync(owner.Id.ToString(), live);
+        await tracker.AddSessionAsync(owner.Id.ToString(), ended); // its session key already expired
+
+        var response = await BearerAsync(HttpMethod.Get, IdentityApiRoutes.Sessions, await UserTokenAsync(owner.Id, ["pwd"]));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sessions = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessions").EnumerateArray().ToArray();
+        var only = Assert.Single(sessions);
+        Assert.Equal(live, only.GetProperty("sessionId").GetString());
+        Assert.Equal("Chrome on Windows", only.GetProperty("deviceInfo").GetString());
+        Assert.Equal("Hanoi, VN", only.GetProperty("location").GetString());
+        Assert.Equal("203.0.113.x", only.GetProperty("ipAddress").GetString());
+        Assert.Equal(JsonValueKind.String, only.GetProperty("expiresAt").ValueKind);
+        Assert.DoesNotContain(ended, await tracker.GetUserSessionsAsync(owner.Id.ToString()));
+    }
+
     // ─── last login (item 7a) ───
 
     [Fact]
