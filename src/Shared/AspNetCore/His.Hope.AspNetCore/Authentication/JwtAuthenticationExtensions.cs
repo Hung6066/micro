@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using His.Hope.AspNetCore.Authentication.Revocation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -89,6 +90,9 @@ public static class JwtAuthenticationExtensions
             })
             .AddJwtBearer(jwt => ConfigureBearer(jwt, options, useOidc));
 
+        // Platform-wide revocation (blacklisted jti, "revoked before" per user and per known
+        // device). Opt-in per service through Authentication:Revocation:Enabled.
+        services.AddHisHopeTokenRevocationCheck(configuration);
         services.AddAuthorization();
         return services;
     }
@@ -143,6 +147,11 @@ public static class JwtAuthenticationExtensions
                 // observes the same user identity contract.
                 HisHopeUserClaims.NormalizeSubjectClaims(context.Principal);
 
+                return TokenRevocationValidator.ValidateTokenAsync(context);
+            },
+            OnChallenge = context =>
+            {
+                TokenRevocationValidator.ApplyChallenge(context);
                 return Task.CompletedTask;
             }
         };

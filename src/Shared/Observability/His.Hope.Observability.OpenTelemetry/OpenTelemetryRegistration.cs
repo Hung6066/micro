@@ -82,6 +82,7 @@ public static class OpenTelemetryRegistration
                 .AddMeter("His.Hope.Identity")
                 .AddMeter("His.Hope.Identity.Audit")
                 .AddMeter("His.Hope.AspNetCore.Tenancy")
+                .AddMeter("His.Hope.Authentication.Revocation")
                 .AddPrometheusExporter());
 
         return services;

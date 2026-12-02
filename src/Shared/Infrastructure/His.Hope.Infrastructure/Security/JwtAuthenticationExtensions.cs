@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using His.Hope.AspNetCore.Authentication.Revocation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
@@ -107,108 +108,25 @@ public static class JwtAuthenticationExtensions
                         context.HttpContext.Connection.RemoteIpAddress);
                     return Task.CompletedTask;
                 },
-                OnTokenValidated = context =>
+                OnTokenValidated = async context =>
                 {
+                    // Platform-wide revocation: blacklisted jti, the user's "revoked before"
+                    // time and a remote sign-out of the token's known device, read from
+                    // IdentityService's Redis keys (shared with His.Hope.AspNetCore).
+                    await TokenRevocationValidator.ValidateTokenAsync(context);
+                    if (context.Result is { Failure: not null })
+                        return;
+
                     var logger = context.HttpContext.RequestServices
                         .GetRequiredService<ILogger<JwtBearerHandler>>();
-
-                    var jti = context.Principal?.FindFirst("jti")?.Value;
-                    var userId = context.Principal?.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Subject)?.Value;
-
-                    if (!string.IsNullOrEmpty(jti))
-                    {
-                        var blacklistService = context.HttpContext.RequestServices
-                            .GetService<ITokenBlacklistService>();
-                        if (blacklistService != null)
-                        {
-                            try
-                            {
-                                var isBlacklisted = blacklistService.IsBlacklistedAsync(jti)
-                                    .GetAwaiter().GetResult();
-                                if (isBlacklisted)
-                                {
-                                    logger.LogWarning(
-                                        "Token revoked: jti={Jti}, userId={UserId}", jti, userId);
-                                    context.Fail("Token has been revoked.");
-                                    return Task.CompletedTask;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                logger.LogWarning(ex, "Token blacklist check failed for jti={Jti}", jti);
-                            }
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(userId))
-                    {
-                        var blacklistService = context.HttpContext.RequestServices
-                            .GetService<ITokenBlacklistService>();
-                        if (blacklistService != null)
-                        {
-                            try
-                            {
-                                var revokedAt = blacklistService
-                                    .GetUserRevocationTimestampAsync(userId)
-                                    .GetAwaiter().GetResult();
-                                if (revokedAt.HasValue)
-                                {
-                                    var iatClaim = context.Principal?.FindFirst("iat")?.Value;
-                                    if (long.TryParse(iatClaim, out var iatUnix))
-                                    {
-                                        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(iatUnix);
-                                        if (issuedAt.UtcDateTime < revokedAt.Value)
-                                        {
-                                            logger.LogWarning(
-                                                "User token revoked: UserId={UserId}", userId);
-                                            context.Fail("User tokens have been revoked.");
-                                            return Task.CompletedTask;
-                                        }
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                logger.LogWarning(ex, "User revocation check failed for UserId={UserId}", userId);
-                            }
-                        }
-                    }
-
-                    // A remote sign-out of one known device revokes the tokens issued to that
-                    // device before the sign-out; the user's other devices keep working.
-                    var deviceId = context.Principal?.FindFirst(KnownDeviceClaim)?.Value;
-                    if (!string.IsNullOrEmpty(deviceId))
-                    {
-                        var blacklistService = context.HttpContext.RequestServices
-                            .GetService<ITokenBlacklistService>();
-                        if (blacklistService != null)
-                        {
-                            try
-                            {
-                                var revokedAt = blacklistService
-                                    .GetDeviceRevocationTimestampAsync(deviceId)
-                                    .GetAwaiter().GetResult();
-                                if (revokedAt.HasValue && IsIssuedAtOrBefore(context.Principal, revokedAt.Value))
-                                {
-                                    logger.LogWarning(
-                                        "Device token revoked: UserId={UserId}, DeviceId={DeviceId}", userId, deviceId);
-                                    context.Fail("Tokens of this device have been revoked.");
-                                    return Task.CompletedTask;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                logger.LogWarning(ex, "Device revocation check failed for DeviceId={DeviceId}", deviceId);
-                            }
-                        }
-                    }
-
                     logger.LogInformation(
-                        "JWT token validated for user {UserId}, jti={Jti}", userId, jti);
-                    return Task.CompletedTask;
+                        "JWT token validated for user {UserId}, jti={Jti}",
+                        context.Principal?.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Subject)?.Value,
+                        context.Principal?.FindFirst("jti")?.Value);
                 },
                 OnChallenge = context =>
                 {
+                    TokenRevocationValidator.ApplyChallenge(context);
                     var logger = context.HttpContext.RequestServices
                         .GetRequiredService<ILogger<JwtBearerHandler>>();
                     logger.LogWarning(
@@ -227,13 +145,15 @@ public static class JwtAuthenticationExtensions
                     options.Backchannel = httpClientFactory.CreateClient("HisHopeJwtBackchannel");
             });
 
+        services.AddHisHopeTokenRevocationCheck(configuration);
+        services.AddHisHopeTokenRevocationStore();
         services.AddAuthorization();
 
         return services;
     }
 
     /// <summary>Claim of IdentityService access tokens issued to a known (signed-in) device.</summary>
-    public const string KnownDeviceClaim = "known_device_id";
+    public const string KnownDeviceClaim = His.Hope.SharedKernel.Protocol.IdentityRevocationKeys.KnownDeviceClaim;
 
     /// <summary>True when the token's iat is at or before <paramref name="revokedAtUtc"/> (whole seconds).</summary>
     public static bool IsIssuedAtOrBefore(System.Security.Claims.ClaimsPrincipal? principal, DateTime revokedAtUtc)

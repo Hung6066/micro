@@ -40,6 +40,9 @@ var redis = RedisConnectionFactory.Connect(
     RuntimeConfigurationExtensions.ToRedisConnectionString(runtimeEndpoints.GetRequired("redis")),
     builder.Configuration);
 builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
+// Shared access-token revocation check (opt-in: Authentication:Revocation:Enabled) reads
+// IdentityService's revocation keys through this Redis connection.
+builder.Services.AddHisHopeTokenRevocationStore();
 builder.Services.AddDataProtection()
     .SetApplicationName("His.Hope.IdentityService")
     .PersistKeysToStackExchangeRedis(

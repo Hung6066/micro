@@ -82,7 +82,7 @@ public sealed class SecurityVersionMiddleware(RequestDelegate next)
     private static async Task<string?> ResolveCurrentStampAsync(HttpContext context, Guid userId)
     {
         var cache = context.RequestServices.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-        var cacheKey = $"hishop:identity:security-version:{userId}";
+        var cacheKey = His.Hope.SharedKernel.Protocol.IdentityRevocationKeys.SecurityVersionKey(userId);
         var cached = await cache.StringGetAsync(cacheKey);
         if (!cached.IsNullOrEmpty)
             return cached.ToString();

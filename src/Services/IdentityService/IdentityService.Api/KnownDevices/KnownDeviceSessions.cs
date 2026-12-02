@@ -20,7 +20,7 @@ public static class KnownDeviceSessions
 {
     private static readonly TimeSpan SignedOutMarkerLifetime = TimeSpan.FromDays(2);
 
-    public static string SignedOutKey(Guid deviceId) => $"hishop:known-device:signed-out:{deviceId:N}";
+    public static string SignedOutKey(Guid deviceId) => IdentityRevocationKeys.KnownDeviceSignedOutKey(deviceId);
 
     public static Guid? ReadDeviceClaim(ClaimsPrincipal? principal) =>
         Guid.TryParse(principal?.FindFirst(UnfamiliarDevicePolicy.DeviceClaim)?.Value, out var id) ? id : null;

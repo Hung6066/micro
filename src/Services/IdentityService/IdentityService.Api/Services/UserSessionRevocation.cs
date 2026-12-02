@@ -19,6 +19,7 @@ internal static class UserSessionRevocation
         await services.GetRequiredService<ITokenBlacklistService>().RevokeAllUserTokensAsync(userId.ToString(), ct);
         await services.GetRequiredService<IOpenIddictSubjectRevoker>().RevokeAllAsync(userId, ct);
         if (services.GetService<IConnectionMultiplexer>() is { } redis)
-            await redis.GetDatabase().KeyDeleteAsync($"hishop:identity:security-version:{userId}");
+            await redis.GetDatabase().KeyDeleteAsync(
+                His.Hope.SharedKernel.Protocol.IdentityRevocationKeys.SecurityVersionKey(userId));
     }
 }

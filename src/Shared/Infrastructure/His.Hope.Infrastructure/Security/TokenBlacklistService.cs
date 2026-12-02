@@ -1,3 +1,4 @@
+using His.Hope.SharedKernel.Protocol;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
@@ -34,9 +35,6 @@ public sealed class TokenBlacklistService : ITokenBlacklistService
 {
     private readonly IDistributedCache _cache;
     private readonly ILogger<TokenBlacklistService> _logger;
-
-    private const string BlacklistKeyPrefix = "HisHope:token_blacklist:";
-    private const string UserRevocationPrefix = "HisHope:user_revocation:";
 
     public TokenBlacklistService(
         IDistributedCache cache,
@@ -118,7 +116,7 @@ public sealed class TokenBlacklistService : ITokenBlacklistService
 
         var revokedAt = DateTime.UtcNow;
         await _cache.SetStringAsync(
-            DeviceRevocationPrefix + deviceId.Trim().ToLowerInvariant(),
+            IdentityRevocationKeys.DeviceRevocationKey(deviceId),
             revokedAt.ToString("O"),
             new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7) },
             ct);
@@ -129,7 +127,7 @@ public sealed class TokenBlacklistService : ITokenBlacklistService
     {
         if (string.IsNullOrWhiteSpace(deviceId))
             return null;
-        var value = await _cache.GetStringAsync(DeviceRevocationPrefix + deviceId.Trim().ToLowerInvariant(), ct);
+        var value = await _cache.GetStringAsync(IdentityRevocationKeys.DeviceRevocationKey(deviceId), ct);
         return value is not null &&
                DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
                    System.Globalization.DateTimeStyles.RoundtripKind, out var timestamp)
@@ -137,10 +135,9 @@ public sealed class TokenBlacklistService : ITokenBlacklistService
             : null;
     }
 
-    private const string DeviceRevocationPrefix = "HisHope:device_revocation:";
-
-    private static string BuildBlacklistKey(string jti) => BlacklistKeyPrefix + jti;
-    private static string BuildUserRevocationKey(string userId) => UserRevocationPrefix + userId;
+    // Key formats are shared with the revocation check of every service (IdentityRevocationKeys).
+    private static string BuildBlacklistKey(string jti) => IdentityRevocationKeys.TokenBlacklistKey(jti);
+    private static string BuildUserRevocationKey(string userId) => IdentityRevocationKeys.UserRevocationKey(userId);
 
     private sealed class TokenBlacklistEntry
     {

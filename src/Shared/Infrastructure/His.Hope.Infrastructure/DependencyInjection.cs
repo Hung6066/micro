@@ -53,8 +53,12 @@ public static class DependencyInjection
         services.AddStackExchangeRedisCache(options =>
         {
             options.ConfigurationOptions = RedisConnectionFactory.CreateOptions(redisConnectionString, configuration);
-            options.InstanceName = $"{RedisKeyNamespace.GetPrefix(configuration)}HisHope:{serviceName}:";
+            // The revocation check of every service reads IdentityService's token blacklist
+            // under this instance name; keep the format in IdentityRevocationKeys.
+            options.InstanceName = His.Hope.SharedKernel.Protocol.IdentityRevocationKeys.DistributedCacheInstanceName(
+                RedisKeyNamespace.GetPrefix(configuration), serviceName);
         });
+        services.AddHisHopeTokenRevocationStore();
         services.AddHisHopeRedisMessaging();
         services.AddHisHopeRabbitMqMessaging(configuration);
 
