@@ -73,12 +73,13 @@ for external customers, especially in healthcare (Decree 13/2023/ND-CP).
 ALTER TABLE manufacturing_lots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE manufacturing_lots FORCE ROW LEVEL SECURITY;      -- also applies to the table owner
 CREATE POLICY tenant_isolation ON manufacturing_lots
-  USING      (tenant_key = current_setting('app.tenant_key', true))
-  WITH CHECK (tenant_key = current_setting('app.tenant_key', true));
+  USING      (tenant_key = NULLIF(current_setting('app.tenant_key', true), ''))
+  WITH CHECK (tenant_key = NULLIF(current_setting('app.tenant_key', true), ''));
 ```
 
 - When `app.tenant_key` is unset, `current_setting(..., true)` returns NULL and the policy returns **0 rows**;
-  writes are refused.
+  writes are refused. `NULLIF` maps the interceptor's empty "no tenant" value to NULL as well, so a row with an
+  empty `tenant_key` cannot be written either.
 - Policies are created by an EF migration. A shared helper (`His.Hope.Persistence`) emits the policy for every
   table marked as tenant-scoped, so it is never written by hand.
 
@@ -89,14 +90,15 @@ CREATE POLICY tenant_isolation ON manufacturing_lots
 - With no tenant it sets an empty string, which fails closed.
 - Npgsql keeps its default `No Reset On Close=false`, so `DISCARD ALL` clears the value when the connection returns
   to the pool. A startup self-check refuses to run if the connection string disables the reset.
-- Inside an explicit transaction, `SET LOCAL` is used.
+- The value is set at session level when the connection opens (before any transaction starts) and is rewritten on
+  every open, so `SET LOCAL` is not needed.
 
 ### 5. Database roles
 
 | Role | RLS | Used by |
 |---|---|---|
 | Service runtime (Vault dynamic user, ZT 2.7) | **Subject to RLS**: not the table owner, `NOBYPASSRLS` | Every request and every per-tenant job |
-| `<db>_migrator` (owner or `BYPASSRLS`) | Bypass | The schema/data migration job only, not the runtime |
+| Table owner (migrations) | **Subject to RLS** (FORCE applies to the owner) | Schema migrations run as the same owner role as the runtime; there is no `BYPASSRLS` migrator, because `BYPASSRLS` on the owner would disable RLS for the runtime too. A cross-tenant data migration lifts FORCE on its tables for the migration transaction only (`WithTenantRlsSuspended`) |
 | `<db>_cross_tenant` (NOLOGIN group, a separate Vault role) | Its own policy `TO <db>_cross_tenant USING (true)`, **read** only | Fan-out jobs, HQ analytics, audit-read pairs (ADR 017 §3); every lease is audited |
 | `<db>_reader` / `<db>_writer` (humans, Database Access) | Subject to RLS | Section 7 below |
 
@@ -145,7 +147,8 @@ always runs under a separate role.
 | P0 (now) | Fix the fail-open filters (nullable overloads, empty set), add `tenant_key` to child tables, global list, Advisor rule, CI check (report-only) | Tests pass; CI report lists the gaps |
 | P1 | Interceptor + migration helper; RLS for Manufacturing in staging behind a flag `TenantRls:Enabled`; `<db>_cross_tenant` role for fan-out jobs | Leak tests pass; p95 latency rises less than 5% |
 | P2 | Manufacturing production; CI check set to blocking | Before the first external customer on the shared tier |
-| P3 | Commerce, Content; Identity fixes (section 8) | Same criteria |
+| P3 | Commerce, Content; Identity fixes (section 8); tenant-scoped Database Access grants (section 7) | Same criteria |
+| P4 | External-customer readiness: onboarding/offboarding runbook ([customer-tenant-onboarding](../operations/customer-tenant-onboarding.vi.md)), shared→dedicated move runbook ([tenant-move-shared-to-dedicated](../runbooks/tenant-move-shared-to-dedicated.vi.md)), tenant-isolation pentest ([plan](../security/tenant-isolation-pentest-plan.vi.md)), Decree 13 DPIA per customer (openship compliance) | Pentest report with no open high finding; first customer onboarded through the checklist with evidence |
 
 ## Consequences
 

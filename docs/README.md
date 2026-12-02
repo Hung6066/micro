@@ -115,6 +115,7 @@ rà soát riêng của Identity. Danh sách đầy đủ:
 | [Tích hợp external gates](runbooks/identity-external-integrations.vi.md) | runbook | N |
 | [Tích hợp đối tác OIDC bên ngoài](integration/oidc-external-partner.md) | runbook | N |
 | [Pilot customer tenant](runbooks/customer-tenant-pilot.md) | runbook | N |
+| [Onboard và offboard khách hàng ngoài (customer tenant)](operations/customer-tenant-onboarding.vi.md) | runbook | N |
 
 ## 4. Bảo mật (`security`)
 
@@ -130,6 +131,7 @@ rà soát riêng của Identity. Danh sách đầy đủ:
 | [Hardening frontend enterprise (admin-app, mobile-app)](security/frontend-enterprise-hardening.md) | architecture | N |
 | [Phạm vi bàn giao đánh giá độc lập](security/independent-assessment-scope.md) | plan | N |
 | [Kế hoạch kiểm thử xâm nhập IdentityService](security/penetration-test-plan.md) | plan | N |
+| [Kế hoạch pentest cách ly tenant (khách hàng ngoài)](security/tenant-isolation-pentest-plan.vi.md) | plan | N |
 | [Ký image bằng Cosign](security/cosign-image-signing.md) | runbook | N |
 | [Gói bàn giao bằng chứng đánh giá bảo mật độc lập](operations/security-assessment-evidence-handoff.vi.md) | runbook | N |
 | [Lộ credential](runbooks/credential-exposure-response.md) | runbook | N |
@@ -189,6 +191,8 @@ rà soát riêng của Identity. Danh sách đầy đủ:
 | [Backup và migration PVC](operations/pvc-backup-migration.vi.md) | runbook | N |
 | [Backup observability production](operations/observability-backup.vi.md) | runbook | N |
 | [Onboard tenant tier dedicated](runbooks/tenant-placement-dedicated-tier.md) | runbook | N |
+| [Chuyển dữ liệu một khách từ DB shared sang DB dedicated](runbooks/tenant-move-shared-to-dedicated.vi.md) | runbook | N |
+| [Rollout RLS theo tenant (ADR 019 P2)](runbooks/tenant-rls-rollout.vi.md) | runbook | N |
 | [CockroachDB node down, replication lag](runbooks/crdb-failure.md) | runbook | N |
 | [RabbitMQ lỗi](runbooks/rabbitmq-failure.md) | runbook | N |
 | [Redis lỗi](runbooks/redis-failure.md) | runbook | N |
