@@ -52,6 +52,68 @@ namespace His.Hope.IdentityService.Api.Composition;
 
 public static class IdentityServiceEndpointExtensions
 {
+    // Shared by the account pages IdentityService renders itself (already signed in, sign out),
+    // so they keep one look.
+    private const string AccountPageStyles = @"
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{
+  min-height:100%;font-family:'Aptos','Segoe UI',Roboto,-apple-system,BlinkMacSystemFont,sans-serif;
+  font-size:15px;line-height:1.5;color:#18251f;background:#eef3ef;
+  -webkit-font-smoothing:antialiased
+}
+.login-page{
+  min-height:100dvh;display:grid;place-items:center;padding:32px 18px;
+  background:radial-gradient(circle at 16% 18%,rgba(46,125,84,.16),transparent 30%),radial-gradient(circle at 78% 12%,rgba(37,70,58,.13),transparent 28%),linear-gradient(135deg,#f7faf6 0%,#edf3ee 44%,#dfe9e2 100%);position:relative;overflow:hidden
+}
+.login-page::before{content:"""";position:absolute;inset:0;pointer-events:none;opacity:.32;background-image:linear-gradient(rgba(24,37,31,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(24,37,31,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,rgba(0,0,0,.75),transparent 82%)}
+.card{
+  width:min(100%,940px);display:grid;grid-template-columns:minmax(300px,.9fr) minmax(340px,1fr);position:relative;z-index:1;background:rgba(255,255,255,.78);border:1px solid rgba(50,74,63,.16);border-radius:28px;overflow:hidden;box-shadow:0 24px 70px rgba(21,45,35,.18),0 8px 24px rgba(21,45,35,.09);animation:card-in .42s cubic-bezier(.2,.8,.2,1);backdrop-filter:blur(18px)
+}
+@keyframes card-in{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.brand-panel{min-height:520px;padding:36px;display:flex;flex-direction:column;justify-content:space-between;color:#f7fbf8;background:radial-gradient(circle at 24% 18%,rgba(255,255,255,.18),transparent 28%),linear-gradient(145deg,#153b2a 0%,#23533d 58%,#2f6e50 100%)}
+.brand-mark{display:flex;align-items:center;gap:12px;font-weight:700;font-size:20px}
+.brand-mark span{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#f7fbf8;color:#236344;box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.brand-mark svg{width:24px;height:24px}
+.brand-copy h1{font-size:44px;line-height:.98;font-weight:750;margin-bottom:18px}
+.brand-copy p{max-width:29rem;color:rgba(247,251,248,.78);font-size:16px;line-height:1.7}
+.assurance{display:grid;gap:10px;color:rgba(247,251,248,.78);font-size:13px}
+.assurance div{display:flex;align-items:center;gap:10px}
+.assurance svg{width:17px;height:17px;color:#bfe7cf}
+.card-body{padding:48px 44px;background:rgba(255,255,255,.94);display:flex;flex-direction:column;justify-content:center}
+svg{display:block}
+.eyebrow{font-size:12px;font-weight:700;color:#2c684a;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}
+.card-body h2{font-size:32px;line-height:1.1;font-weight:760;color:#14221b;margin-bottom:10px}
+.intro{color:#65736b;margin-bottom:30px;line-height:1.6}
+.identity{display:flex;align-items:center;gap:12px;margin-bottom:24px;padding:14px 16px;border:1px solid #dbe7df;border-radius:14px;background:#f7faf8;color:#34483d}
+.identity svg{width:22px;height:22px;color:#2f7d55;flex:0 0 auto}
+.identity strong{display:block;color:#14221b;font-size:16px}
+.identity small{display:block;margin-top:2px;color:#748279;font-size:12px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;min-height:50px;padding:0 18px;border:1px solid #216344;border-radius:14px;
+  font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none;background:#216344;color:#fff;
+  box-shadow:0 12px 24px rgba(33,99,68,.16);transition:background .18s,transform .18s,box-shadow .18s;user-select:none
+}
+.btn:hover{background:#1b5439;transform:translateY(-1px);box-shadow:0 16px 28px rgba(33,99,68,.22)}
+.btn:active{background:#174b35;transform:translateY(0)}
+.btn svg{width:18px;height:18px}
+.secondary-actions{display:grid;gap:12px;margin-top:16px}
+.text-link{display:inline-flex;justify-content:center;padding:9px;color:#216344;text-decoration:none;font-size:14px;font-weight:650;border-radius:10px}
+.text-link:hover{background:#f1f7f3;text-decoration:underline}
+.footer{position:relative;z-index:1;text-align:center;padding:18px 0 0;font-size:12px;color:#718078}
+.footer strong{color:#23533d;font-weight:700}
+@media(max-width:720px){.card{grid-template-columns:1fr;max-width:560px}.brand-panel{min-height:250px;padding:28px}.brand-copy h1{font-size:36px}.assurance{display:none}.card-body{padding:34px 26px}}
+";
+
+    private const string AccountBrandPanel = @"
+    <div class=""brand-panel"">
+      <div class=""brand-mark""><span><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53 2.19 6.24 2.19c.48.38.76.97.76 1.58V19z""/></svg></span>Nacoms</div>
+      <div class=""brand-copy""><div class=""eyebrow"" style=""color:#bfe7cf"">Identity Service</div><h1>Secure access,<br>protected.</h1><p>Continue to the Nacoms Group workspace with audited, role-aware access.</p></div>
+      <div class=""assurance""><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2 4 5v6c0 5.2 3.4 10 8 11 4.6-1 8-5.8 8-11V5l-8-3zm-1 14-3-3 1.4-1.4L11 13.2l3.6-3.6L16 11l-5 5z""/></svg>HIPAA-oriented security controls</div><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 1 0 8.5 12H18a6 6 0 1 1-1.8-6.2L14 11h7V4l-2.1 2.1A8.9 8.9 0 0 0 12 3z""/></svg>Session sync across Nacoms apps</div></div>
+    </div>
+";
+
     public static void MapIdentityServiceEndpoints(this WebApplication app)
     {
         app.MapIdentityLocalizationEndpoints();
@@ -1098,65 +1160,13 @@ body{{
 <meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
 <title>Already signed in — Nacoms Group</title>
 <style>
-*,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
-html,body{{min-height:100%}}
-body{{
-  min-height:100%;font-family:'Aptos','Segoe UI',Roboto,-apple-system,BlinkMacSystemFont,sans-serif;
-  font-size:15px;line-height:1.5;color:#18251f;background:#eef3ef;
-  -webkit-font-smoothing:antialiased
-}}
-.login-page{{
-  min-height:100dvh;display:grid;place-items:center;padding:32px 18px;
-  background:radial-gradient(circle at 16% 18%,rgba(46,125,84,.16),transparent 30%),radial-gradient(circle at 78% 12%,rgba(37,70,58,.13),transparent 28%),linear-gradient(135deg,#f7faf6 0%,#edf3ee 44%,#dfe9e2 100%);position:relative;overflow:hidden
-}}
-.login-page::before{{content:"""";position:absolute;inset:0;pointer-events:none;opacity:.32;background-image:linear-gradient(rgba(24,37,31,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(24,37,31,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,rgba(0,0,0,.75),transparent 82%)}}
-.card{{
-  width:min(100%,940px);display:grid;grid-template-columns:minmax(300px,.9fr) minmax(340px,1fr);position:relative;z-index:1;background:rgba(255,255,255,.78);border:1px solid rgba(50,74,63,.16);border-radius:28px;overflow:hidden;box-shadow:0 24px 70px rgba(21,45,35,.18),0 8px 24px rgba(21,45,35,.09);animation:card-in .42s cubic-bezier(.2,.8,.2,1);backdrop-filter:blur(18px)
-}}
-@keyframes card-in{{from{{opacity:0;transform:translateY(18px) scale(.985)}}to{{opacity:1;transform:translateY(0) scale(1)}}}}
-.brand-panel{{min-height:520px;padding:36px;display:flex;flex-direction:column;justify-content:space-between;color:#f7fbf8;background:radial-gradient(circle at 24% 18%,rgba(255,255,255,.18),transparent 28%),linear-gradient(145deg,#153b2a 0%,#23533d 58%,#2f6e50 100%)}}
-.brand-mark{{display:flex;align-items:center;gap:12px;font-weight:700;font-size:20px}}
-.brand-mark span{{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#f7fbf8;color:#236344;box-shadow:0 12px 30px rgba(0,0,0,.18)}}
-.brand-mark svg{{width:24px;height:24px}}
-.brand-copy h1{{font-size:44px;line-height:.98;font-weight:750;margin-bottom:18px}}
-.brand-copy p{{max-width:29rem;color:rgba(247,251,248,.78);font-size:16px;line-height:1.7}}
-.assurance{{display:grid;gap:10px;color:rgba(247,251,248,.78);font-size:13px}}
-.assurance div{{display:flex;align-items:center;gap:10px}}
-.assurance svg{{width:17px;height:17px;color:#bfe7cf}}
-.card-body{{padding:48px 44px;background:rgba(255,255,255,.94);display:flex;flex-direction:column;justify-content:center}}
-svg{{display:block}}
-.eyebrow{{font-size:12px;font-weight:700;color:#2c684a;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}}
-.card-body h2{{font-size:32px;line-height:1.1;font-weight:760;color:#14221b;margin-bottom:10px}}
-.intro{{color:#65736b;margin-bottom:30px;line-height:1.6}}
-.identity{{display:flex;align-items:center;gap:12px;margin-bottom:24px;padding:14px 16px;border:1px solid #dbe7df;border-radius:14px;background:#f7faf8;color:#34483d}}
-.identity svg{{width:22px;height:22px;color:#2f7d55;flex:0 0 auto}}
-.identity strong{{display:block;color:#14221b;font-size:16px}}
-.identity small{{display:block;margin-top:2px;color:#748279;font-size:12px}}
-.btn{{
-  display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;min-height:50px;padding:0 18px;border:1px solid #216344;border-radius:14px;
-  font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none;background:#216344;color:#fff;
-  box-shadow:0 12px 24px rgba(33,99,68,.16);transition:background .18s,transform .18s,box-shadow .18s;user-select:none
-}}
-.btn:hover{{background:#1b5439;transform:translateY(-1px);box-shadow:0 16px 28px rgba(33,99,68,.22)}}
-.btn:active{{background:#174b35;transform:translateY(0)}}
-.btn svg{{width:18px;height:18px}}
-.secondary-actions{{display:grid;gap:12px;margin-top:16px}}
-.text-link{{display:inline-flex;justify-content:center;padding:9px;color:#216344;text-decoration:none;font-size:14px;font-weight:650;border-radius:10px}}
-.text-link:hover{{background:#f1f7f3;text-decoration:underline}}
-.footer{{position:relative;z-index:1;text-align:center;padding:18px 0 0;font-size:12px;color:#718078}}
-.footer strong{{color:#23533d;font-weight:700}}
-@media(max-width:720px){{.card{{grid-template-columns:1fr;max-width:560px}}.brand-panel{{min-height:250px;padding:28px}}.brand-copy h1{{font-size:36px}}.assurance{{display:none}}.card-body{{padding:34px 26px}}}}
+{AccountPageStyles}
 </style>
 </head>
 <body>
 <div class=""login-page"">
   <div class=""card"">
-    <div class=""brand-panel"">
-      <div class=""brand-mark""><span><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53 2.19 6.24 2.19c.48.38.76.97.76 1.58V19z""/></svg></span>Nacoms</div>
-      <div class=""brand-copy""><div class=""eyebrow"" style=""color:#bfe7cf"">Identity Service</div><h1>Secure access,<br>protected.</h1><p>Continue to the Nacoms Group workspace with audited, role-aware access.</p></div>
-      <div class=""assurance""><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2 4 5v6c0 5.2 3.4 10 8 11 4.6-1 8-5.8 8-11V5l-8-3zm-1 14-3-3 1.4-1.4L11 13.2l3.6-3.6L16 11l-5 5z""/></svg>HIPAA-oriented security controls</div><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 1 0 8.5 12H18a6 6 0 1 1-1.8-6.2L14 11h7V4l-2.1 2.1A8.9 8.9 0 0 0 12 3z""/></svg>Session sync across Nacoms apps</div></div>
-    </div>
+{AccountBrandPanel}
     <div class=""card-body"">
       <div class=""eyebrow"">Identity Service</div><h2>Welcome back</h2><p class=""intro"">Your session is active and ready to continue.</p>
       <div class=""identity""><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm0 10c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5zm-6 6c.2-1.1 2.6-3 6-3s5.8 1.9 6 3H6z""/></svg><div><small>Signed in as</small><strong>{encodedUserName}</strong></div></div>
@@ -1183,73 +1193,26 @@ svg{{display:block}}
 <meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
 <title>Sign out — Nacoms Group</title>
 <style>
-*,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
-html,body{{height:100%}}
-body{{
-  font-family:Roboto,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-  font-size:14px;font-weight:400;line-height:1.5;
-  color:rgba(0,0,0,.87);background:#fafafa;
-  -webkit-font-smoothing:antialiased
-}}
-.login-page{{
-  min-height:100vh;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;padding:16px;
-  background:linear-gradient(135deg,#3f51b5,#303f9f)
-}}
-.card{{
-  width:100%;max-width:400px;background:#fff;border-radius:4px;
-  box-shadow:0 5px 5px -3px rgba(0,0,0,.2),0 8px 10px 1px rgba(0,0,0,.14),0 3px 14px 2px rgba(0,0,0,.12);
-  overflow:hidden;animation:card-in .3s cubic-bezier(.4,0,.2,1)
-}}
-@keyframes card-in{{from{{opacity:0;transform:translateY(24px) scale(.98)}}to{{opacity:1;transform:translateY(0) scale(1)}}}}
-.card-header{{
-  background:linear-gradient(135deg,#3f51b5,#303f9f);color:#fff;
-  padding:40px 24px 32px;text-align:center
-}}
-.card-header svg{{width:48px;height:48px;margin-bottom:12px;opacity:.9}}
-.card-header h1{{font-size:24px;font-weight:400;margin:0 0 4px;letter-spacing:.25px}}
-.card-header p{{font-size:14px;font-weight:300;opacity:.8;letter-spacing:.1px}}
-.card-body{{padding:24px}}
-.btn{{
-  display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;min-height:36px;padding:0 16px;border:none;border-radius:4px;
-  font-family:inherit;font-size:14px;font-weight:500;
-  letter-spacing:.75px;text-transform:uppercase;cursor:pointer;
-  background:#3f51b5;color:#fff;
-  box-shadow:0 3px 1px -2px rgba(0,0,0,.2),0 2px 2px 0 rgba(0,0,0,.14),0 1px 5px 0 rgba(0,0,0,.12);
-  transition:background .2s,box-shadow .2s;user-select:none
-}}
-.btn:hover{{background:#3949ab;box-shadow:0 2px 4px -1px rgba(0,0,0,.2),0 4px 5px 0 rgba(0,0,0,.14),0 1px 10px 0 rgba(0,0,0,.12)}}
-.btn:active{{background:#303f9f;box-shadow:0 5px 5px -3px rgba(0,0,0,.2),0 8px 10px 1px rgba(0,0,0,.14),0 3px 14px 2px rgba(0,0,0,.12)}}
-.btn svg{{width:18px;height:18px}}
-.footer{{
-  text-align:center;padding:24px 0 0;font-size:12px;font-weight:400;
-  color:rgba(255,255,255,.7)
-}}
-.footer strong{{color:#fff;font-weight:500}}
+{AccountPageStyles}
+.signout-form{{margin:0}}
 </style>
 </head>
 <body>
 <div class=""login-page"">
   <div class=""card"">
-    <div class=""card-header"">
-      <svg viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.5""><path d=""M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z""/></svg>
-      <h1>Sign out</h1>
-      <p>Nacoms Group</p>
-    </div>
+{AccountBrandPanel}
     <div class=""card-body"">
-      <p style=""margin-bottom:24px;font-size:15px;text-align:center;color:rgba(0,0,0,.87);line-height:1.6"">You are signed in as<br><strong>{encodedUserName}</strong>.</p>
-      <form method=""post"" action=""/Account/Logout"">
+      <div class=""eyebrow"">Identity Service</div><h2>Sign out?</h2><p class=""intro"">You will be signed out of the Nacoms Group workspace on this device.</p>
+      <div class=""identity""><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm0 10c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5zm-6 6c.2-1.1 2.6-3 6-3s5.8 1.9 6 3H6z""/></svg><div><small>Signed in as</small><strong>{encodedUserName}</strong></div></div>
+      <form method=""post"" action=""/Account/Logout"" class=""signout-form"">
         <input type=""hidden"" name=""returnUrl"" value=""{encodedReturnUrl}""/>
-        <button type=""submit"" class=""btn""><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z""/></svg>SIGN OUT</button>
+        <button type=""submit"" class=""btn""><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z""/></svg>Sign out</button>
       </form>
-      <div style=""text-align:center;margin-top:16px"">
-        <a href=""{encodedReturnUrl}"" style=""color:#3f51b5;text-decoration:none;font-size:14px;font-weight:500;letter-spacing:.25px"">Cancel</a>
-      </div>
+      <div class=""secondary-actions""><a href=""{encodedReturnUrl}"" class=""text-link"">Cancel</a></div>
     </div>
   </div>
   <div class=""footer"">
-    <strong>Nacoms</strong> v1.0 &bull; Secure sign-in
+    <strong>Nacoms</strong> v1.0 &bull; Identity and access management
   </div>
 </div>
 </body>
