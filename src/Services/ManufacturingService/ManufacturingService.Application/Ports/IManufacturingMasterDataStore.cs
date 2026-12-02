@@ -15,6 +15,7 @@ public interface IManufacturingMasterDataStore
     (MaterialDto? Material, string? Error) CreateMaterial(CreateMaterialRequest request);
     (MaterialDto? Material, string? Error) UpdateMaterial(string tenantKey, Guid materialId, UpdateMaterialRequest request);
     IReadOnlyList<ProductDto> GetProducts(string tenantKey, bool? active, int limit);
+    int RepublishProducts(string tenantKey);
     (ProductDto? Product, string? Error) CreateProduct(CreateProductRequest request);
     (ProductDto? Product, string? Error) UpdateProduct(string tenantKey, Guid productId, UpdateProductRequest request);
     IReadOnlyList<SupplierRfqDto> GetSupplierRfqs(string tenantKey, string? status, int limit);

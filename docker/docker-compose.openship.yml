@@ -140,6 +140,7 @@ services:
       Jwt__ValidIssuers__1: his-hope-identity
       Jwt__Audience: ${MANUFACTURING_JWT_AUDIENCE:-manufacturing-api}
       Outbox__Enabled: "true"
+      Consumers__ManufacturingEventsEnabled: "true"
     volumes:
       - identity_keys:/etc/hishop/certs
     depends_on:

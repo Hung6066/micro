@@ -24,6 +24,13 @@ public sealed class CommerceOrderFulfillmentSagaStep(
         var result = await reservationStore.AllocateCommerceOrderAsync(data.Order, ct);
         if (result.Error is not null)
             throw new InvalidOperationException(result.Error);
+        // A rejection is a business answer, not a failure: nothing was reserved and the
+        // allocation-result event already tells Commerce why, so the saga completes.
+        if (result.RejectionReason is not null)
+        {
+            data.ReservationIds = [];
+            return;
+        }
 
         // On redelivery, the transactional event receipt makes allocation a
         // no-op. Reload the existing allocation so compensation remains safe.

@@ -145,6 +145,13 @@ internal static class MasterDataEndpoints
                     if (string.IsNullOrWhiteSpace(request.TenantKey) || string.IsNullOrWhiteSpace(request.Sku) || string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.BaseUomCode)) return ManufacturingProblem(StatusCodes.Status400BadRequest, "invalid_product"); if (!TenantMatches(context, request.TenantKey)) return Results.Forbid(); var result = store.CreateProduct(request); return result.Error switch { "uom_not_found" => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), "product_sku_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!), _ => Results.Created("/api/v1/manufacturing/products", result.Product) };
                 });
 
+                // Backfill for the Commerce product mirror: re-emits Manufacturing.ProductChanged.v1 for every product.
+                api.MapPost("/products/republish", (HttpContext context, IManufacturingMasterDataStore store) =>
+                {
+                    var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    return Results.Accepted(value: new { tenantKey, products = store.RepublishProducts(tenantKey) });
+                });
+
                 api.MapPatch("/products/{productId:guid}", (Guid productId, UpdateProductRequest request, HttpContext context, IManufacturingMasterDataStore store) =>
                 {
                     var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid(); var result = store.UpdateProduct(tenantKey, productId, request);

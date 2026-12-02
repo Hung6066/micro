@@ -203,6 +203,7 @@ services:
       Jwt__ValidIssuers__1: his-hope-identity
       Jwt__Audience: ${MANUFACTURING_JWT_AUDIENCE:-manufacturing-api}
       Outbox__Enabled: "true"
+      Consumers__ManufacturingEventsEnabled: "true"
       EventBus__HostName: manufacturing-rabbitmq
       EventBus__Port: "5672"
       EventBus__UserName: ${MANUFACTURING_RABBITMQ_USER:?MANUFACTURING_RABBITMQ_USER is required}

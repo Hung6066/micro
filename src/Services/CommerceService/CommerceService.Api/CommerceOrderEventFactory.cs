@@ -21,7 +21,8 @@ public static class CommerceOrderEventFactory
                     line.ProductId.ToString(),
                     line.Sku,
                     line.Quantity,
-                    line.UnitPrice))
+                    line.UnitPrice,
+                    line.Uom))
                 .ToArray(),
             CorrelationId: correlationId);
     }

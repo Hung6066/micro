@@ -27,9 +27,20 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceRfqLineEntity> RfqLines => Set<CommerceRfqLineEntity>();
     public DbSet<CommerceOutboxMessageEntity> OutboxMessages => Set<CommerceOutboxMessageEntity>();
     public DbSet<CommerceShipmentEntity> Shipments => Set<CommerceShipmentEntity>();
+    public DbSet<CommerceManufacturingProductEntity> ManufacturingProducts => Set<CommerceManufacturingProductEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CommerceManufacturingProductEntity>(entity =>
+        {
+            entity.ToTable("commerce_manufacturing_products");
+            entity.HasKey(x => new { x.TenantKey, x.Sku });
+            entity.Property(x => x.TenantKey).HasMaxLength(100);
+            entity.Property(x => x.Sku).HasMaxLength(100);
+            entity.Property(x => x.Name).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.BaseUomCode).HasMaxLength(30).IsRequired();
+        });
+
         modelBuilder.Entity<CommerceOrderEntity>(entity =>
         {
             entity.ToTable("commerce_orders");
@@ -37,6 +48,8 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.BuyerUserId).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.FulfillmentStatus).HasMaxLength(30).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.FulfillmentReason).HasMaxLength(100);
             entity.Property(x => x.TotalAmount).HasPrecision(18, 4);
             entity.HasIndex(x => new { x.TenantKey, x.CreatedAt });
             entity.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
@@ -52,6 +65,12 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.Description).HasMaxLength(4000).IsRequired();
             entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
             entity.Property(x => x.WholesaleUnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.Category).HasMaxLength(100).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.PackSize).HasMaxLength(100).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.ImageUrl).HasMaxLength(1000).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.GalleryImageUrls).HasColumnType("text[]").IsRequired();
+            entity.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
+            entity.Property(x => x.SalesUomCode).HasMaxLength(30).IsRequired().HasDefaultValue("");
             entity.HasIndex(x => new { x.TenantKey, x.Sku }).IsUnique();
         });
 
@@ -162,6 +181,9 @@ public sealed class CommerceOrderEntity
     public string Status { get; set; } = "";
     public decimal TotalAmount { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public string FulfillmentStatus { get; set; } = "";
+    public string? FulfillmentReason { get; set; }
+    public DateTimeOffset? FulfillmentUpdatedAt { get; set; }
     public List<CommerceOrderLineEntity> Lines { get; set; } = [];
 }
 
@@ -177,6 +199,23 @@ public sealed class CommerceProductEntity
     public int MinOrderQty { get; set; }
     public bool SupportsPrivateLabel { get; set; }
     public bool SupportsExport { get; set; }
+    public string Category { get; set; } = "";
+    public string PackSize { get; set; } = "";
+    public string ImageUrl { get; set; } = "";
+    public string[] GalleryImageUrls { get; set; } = [];
+    public bool IsActive { get; set; } = true;
+    public string SalesUomCode { get; set; } = "";
+}
+
+public sealed class CommerceManufacturingProductEntity
+{
+    public string TenantKey { get; set; } = "";
+    public string Sku { get; set; } = "";
+    public Guid ManufacturingProductId { get; set; }
+    public string Name { get; set; } = "";
+    public string BaseUomCode { get; set; } = "";
+    public bool Active { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public sealed class CommerceOrderLineEntity
@@ -188,6 +227,7 @@ public sealed class CommerceOrderLineEntity
     public string Name { get; set; } = "";
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
+    public string Uom { get; set; } = "";
 }
 
 public sealed class CommerceCartEntity
@@ -285,6 +325,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                 Status = order.Status,
                 TotalAmount = order.TotalAmount,
                 CreatedAt = order.CreatedAt,
+                FulfillmentStatus = CommerceFulfillmentStatuses.AwaitingAllocation,
                 Lines = order.Lines.Select(line => new CommerceOrderLineEntity
                 {
                     Id = Guid.NewGuid(),
@@ -294,6 +335,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     Name = line.Name,
                     Quantity = line.Quantity,
                     UnitPrice = line.UnitPrice,
+                    Uom = line.Uom ?? "",
                 }).ToList(),
             });
         }
@@ -427,13 +469,24 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     line.Sku,
                     line.Name,
                     line.Quantity,
-                    line.UnitPrice))
-                .ToArray());
+                    line.UnitPrice,
+                    string.IsNullOrEmpty(line.Uom) ? null : line.Uom))
+                .ToArray(),
+            order.FulfillmentStatus,
+            order.FulfillmentReason,
+            order.FulfillmentUpdatedAt);
 }
 
 public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<CommerceDbContext> dbFactory) : ICommerceCatalogPersistence
 {
     public async Task<IReadOnlyList<CommerceProductSnapshot>> GetProductsAsync(string tenantKey, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var products = await db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey && x.IsActive).OrderBy(x => x.Name).ToListAsync(cancellationToken);
+        return products.Select(ToSnapshot).ToArray();
+    }
+
+    public async Task<IReadOnlyList<CommerceProductSnapshot>> GetAllProductsAsync(string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var products = await db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey).OrderBy(x => x.Name).ToListAsync(cancellationToken);
@@ -460,11 +513,22 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
             entity.MinOrderQty = Math.Max(1, product.MinOrderQty);
             entity.SupportsPrivateLabel = product.SupportsPrivateLabel;
             entity.SupportsExport = product.SupportsExport;
+            entity.Category = product.Category.Trim();
+            entity.PackSize = product.PackSize.Trim();
+            entity.ImageUrl = product.ImageUrl.Trim();
+            entity.GalleryImageUrls = (product.GalleryImageUrls ?? [])
+                .Select(url => url.Trim())
+                .Where(url => url.Length > 0)
+                .ToArray();
+            entity.IsActive = product.IsActive;
+            entity.SalesUomCode = product.SalesUomCode.Trim().ToLowerInvariant();
         }
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static CommerceProductSnapshot ToSnapshot(CommerceProductEntity x) => new(x.Id, x.TenantKey, x.Sku, x.Name, x.Description, x.UnitPrice, x.WholesaleUnitPrice, x.MinOrderQty, x.SupportsPrivateLabel, x.SupportsExport);
+    private static CommerceProductSnapshot ToSnapshot(CommerceProductEntity x) => new(
+        x.Id, x.TenantKey, x.Sku, x.Name, x.Description, x.UnitPrice, x.WholesaleUnitPrice, x.MinOrderQty,
+        x.SupportsPrivateLabel, x.SupportsExport, x.Category, x.PackSize, x.ImageUrl, x.GalleryImageUrls, x.IsActive, x.SalesUomCode);
 }
 
 public sealed class PostgresCommerceCartPersistence(IDbContextFactory<CommerceDbContext> dbFactory)
@@ -694,6 +758,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
             services.AddSingleton<ICommerceProfilePersistence, InMemoryCommerceProfilePersistence>();
             services.AddSingleton<ICommerceNotificationPersistence, InMemoryCommerceNotificationPersistence>();
             services.AddSingleton<ICommerceRfqPersistence, InMemoryCommerceRfqPersistence>();
+            services.AddSingleton<ICommerceManufacturingSync, InMemoryCommerceManufacturingSync>();
             return services;
         }
 
@@ -715,10 +780,12 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<ICommerceProfilePersistence, PostgresCommerceProfilePersistence>();
         services.AddSingleton<ICommerceNotificationPersistence, PostgresCommerceNotificationPersistence>();
         services.AddSingleton<ICommerceRfqPersistence, PostgresCommerceRfqPersistence>();
+        services.AddSingleton<ICommerceManufacturingSync, PostgresCommerceManufacturingSync>();
         services.AddSingleton<CommerceShipmentWorkflow>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();
         services.AddHostedService<Messaging.CommerceOutboxDispatcher>();
+        services.AddHostedService<Messaging.ManufacturingEventsConsumer>();
         return services;
     }
 

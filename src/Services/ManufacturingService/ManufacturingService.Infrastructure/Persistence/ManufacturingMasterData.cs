@@ -96,7 +96,7 @@ public sealed class ManufacturingMasterDataStore(IDbContextFactory<Manufacturing
         if (!db.Uoms.Any(x => x.Code == uom && x.Active)) return (null, "uom_not_found");
         if (db.Products.Any(x => x.TenantKey == request.TenantKey && x.Sku == sku)) return (null, "product_sku_exists");
         var entity = new ManufacturingProductEntity { Id = Guid.NewGuid(), TenantKey = request.TenantKey.Trim(), Sku = sku, Name = request.Name.Trim(), BaseUomCode = uom, Active = request.Active, CreatedAt = DateTimeOffset.UtcNow };
-        db.Products.Add(entity); db.SaveChanges(); return (new ProductDto(entity.Id, entity.TenantKey, entity.Sku, entity.Name, entity.BaseUomCode, entity.Active, entity.CreatedAt), null);
+        db.Products.Add(entity); EnqueueProductChanged(db, entity); db.SaveChanges(); return (new ProductDto(entity.Id, entity.TenantKey, entity.Sku, entity.Name, entity.BaseUomCode, entity.Active, entity.CreatedAt), null);
     }
 
     public (ProductDto? Product, string? Error) UpdateProduct(string tenantKey, Guid productId, UpdateProductRequest request)
@@ -105,8 +105,40 @@ public sealed class ManufacturingMasterDataStore(IDbContextFactory<Manufacturing
         if (entity is null) return (null, ManufacturingErrorCodes.ProductNotFound);
         var uom = request.BaseUomCode.Trim().ToLowerInvariant(); if (!db.Uoms.Any(x => x.Code == uom && x.Active)) return (null, "uom_not_found");
         if (string.IsNullOrWhiteSpace(request.Name)) return (null, "invalid_product");
-        entity.Name = request.Name.Trim(); entity.BaseUomCode = uom; entity.Active = request.Active; db.SaveChanges();
+        entity.Name = request.Name.Trim(); entity.BaseUomCode = uom; entity.Active = request.Active; EnqueueProductChanged(db, entity); db.SaveChanges();
         return (new ProductDto(entity.Id, entity.TenantKey, entity.Sku, entity.Name, entity.BaseUomCode, entity.Active, entity.CreatedAt), null);
+    }
+
+    /// <summary>
+    /// Re-announces every product of the tenant so consumers (Commerce's product mirror) can catch up,
+    /// e.g. after first enabling the integration. Consumers treat the events as idempotent upserts.
+    /// </summary>
+    public int RepublishProducts(string tenantKey)
+    {
+        using var db = dbFactory.CreateDbContext();
+        var products = db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey).ToList();
+        foreach (var product in products)
+            EnqueueProductChanged(db, product);
+        db.SaveChanges();
+        return products.Count;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions IntegrationJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    // Written in the same SaveChanges as the product row (transactional outbox).
+    private static void EnqueueProductChanged(ManufacturingDbContext db, ManufacturingProductEntity product)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var fact = new His.Hope.Contracts.Commerce.ManufacturingProductChangedV1(
+            Guid.NewGuid(), 1, now, product.TenantKey, product.Id, product.Sku, product.Name, product.BaseUomCode, product.Active);
+        db.OutboxMessages.Add(new ManufacturingOutboxMessageEntity
+        {
+            Id = fact.EventId,
+            Type = His.Hope.Contracts.Commerce.CommerceMessagingContract.ProductChangedRoutingKey,
+            Content = System.Text.Json.JsonSerializer.Serialize(fact, IntegrationJson),
+            OccurredOn = now.UtcDateTime,
+            Status = ManufacturingStatusCodes.Pending,
+        });
     }
 
     public IReadOnlyList<SupplierRfqDto> GetSupplierRfqs(string tenantKey, string? status, int limit)

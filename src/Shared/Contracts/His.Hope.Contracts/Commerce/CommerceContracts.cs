@@ -8,6 +8,12 @@ public static class CommerceMessagingContract
 {
     public const string ManufacturingExchange = "his-hope.manufacturing";
     public const string OrderPlacedRoutingKey = "Commerce.OrderPlaced.v1";
+
+    /// <summary>Manufacturing → Commerce: the product master (SKU, name, base UOM, active) changed.</summary>
+    public const string ProductChangedRoutingKey = "Manufacturing.ProductChanged.v1";
+
+    /// <summary>Manufacturing → Commerce: outcome of reserving stock for a commerce order.</summary>
+    public const string OrderAllocationResultRoutingKey = "Manufacturing.CommerceOrderAllocation.v1";
 }
 
 /// <summary>
@@ -27,8 +33,59 @@ public sealed record CommerceOrderPlacedV1(
     string? CorrelationId = null,
     string? CausationId = null);
 
+/// <param name="Uom">
+/// Unit the buyer ordered in (a Manufacturing UOM code, e.g. "bag"). Manufacturing converts it to the
+/// product's base UOM before reserving lots. Null on events from before the field existed: the
+/// quantity is then taken as already being in the lot UOM.
+/// </param>
 public sealed record CommerceOrderLineV1(
     string ProductId,
     string Sku,
     decimal Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice,
+    string? Uom = null);
+
+/// <summary>
+/// Product master fact owned by Manufacturing. Commerce keeps a read-only mirror so it only sells
+/// SKUs the factory knows, in units the factory can convert, and hides products the factory retires.
+/// </summary>
+public sealed record ManufacturingProductChangedV1(
+    Guid EventId,
+    int SchemaVersion,
+    DateTimeOffset OccurredAt,
+    string TenantKey,
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string BaseUomCode,
+    bool Active);
+
+public static class CommerceOrderAllocationStatuses
+{
+    public const string Allocated = "allocated";
+    public const string Rejected = "rejected";
+}
+
+/// <summary>
+/// Manufacturing's answer to <see cref="CommerceOrderPlacedV1"/>: stock reserved for every line, or
+/// nothing reserved and a reason (insufficient_atp, product_not_found, uom_conversion_missing, ...).
+/// </summary>
+public sealed record ManufacturingOrderAllocationResultV1(
+    Guid EventId,
+    int SchemaVersion,
+    DateTimeOffset OccurredAt,
+    string TenantKey,
+    Guid OrderId,
+    string Status,
+    string? Reason,
+    string? FailedSku,
+    IReadOnlyList<ManufacturingOrderAllocationLineV1> Lines,
+    string? CorrelationId = null,
+    string? CausationId = null);
+
+public sealed record ManufacturingOrderAllocationLineV1(
+    string Sku,
+    decimal OrderedQuantity,
+    string? OrderedUom,
+    decimal BaseQuantity,
+    string? BaseUom);

@@ -94,6 +94,99 @@ public sealed class CommerceOrderAllocationTests : IAsyncLifetime
         (await verificationDb.EventReceipts.CountAsync(x => x.EventType == "Commerce.OrderPlaced.v1" && x.AggregateId == order.OrderId.ToString())).Should().Be(1);
     }
 
+    [Fact]
+    public async Task Rejects_whole_order_when_a_line_cannot_be_met_and_reports_the_reason()
+    {
+        db.Lots.Add(new ManufacturingLotEntity
+        {
+            Id = Guid.NewGuid(), TenantKey = "tenant-a", LotCode = "LOT-PINE-1", Sku = "FG-PINE", Quantity = 100, Uom = "kg",
+            Disposition = "Released", CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        var order = NewOrder(
+            new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-PINE", 10, 5),
+            new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-MANGO", 80, 5));
+
+        var outcome = await store.AllocateCommerceOrderAsync(order);
+
+        outcome.Error.Should().BeNull();
+        outcome.RejectionReason.Should().Be("insufficient_atp");
+        outcome.Allocations.Should().BeEmpty();
+        await using var verify = NewDb();
+        (await verify.LotReservations.CountAsync(x => x.ReferenceId == order.OrderId)).Should().Be(0, "allocation is all-or-nothing");
+        var result = await ReadAllocationResultAsync(verify, order.OrderId);
+        result.Status.Should().Be(CommerceOrderAllocationStatuses.Rejected);
+        result.FailedSku.Should().Be("FG-MANGO");
+        (await verify.EventReceipts.CountAsync(x => x.AggregateId == order.OrderId.ToString())).Should().Be(1, "a replay must not re-run a rejected order");
+    }
+
+    [Fact]
+    public async Task Converts_ordered_unit_to_product_base_unit_before_reserving()
+    {
+        await SeedUomsAsync("kg", "bag");
+        db.Products.Add(new ManufacturingProductEntity
+        {
+            Id = Guid.NewGuid(), TenantKey = "tenant-a", Sku = "FG-MANGO", Name = "Mango", BaseUomCode = "kg", Active = true, CreatedAt = DateTimeOffset.UtcNow,
+        });
+        db.UomConversions.Add(new ManufacturingUomConversionEntity
+        {
+            Id = Guid.NewGuid(), FromCode = "bag", ToCode = "kg", Factor = 0.1m, Active = true, CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        var order = NewOrder(new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-MANGO", 30, 85000, "bag"));
+
+        var outcome = await store.AllocateCommerceOrderAsync(order);
+
+        outcome.RejectionReason.Should().BeNull();
+        await using var verify = NewDb();
+        (await verify.LotReservations.Where(x => x.ReferenceId == order.OrderId).SumAsync(x => x.Quantity)).Should().Be(3m, "30 bags × 0.1 kg");
+        var result = await ReadAllocationResultAsync(verify, order.OrderId);
+        result.Status.Should().Be(CommerceOrderAllocationStatuses.Allocated);
+        result.Lines.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new ManufacturingOrderAllocationLineV1("FG-MANGO", 30, "bag", 3m, "kg"));
+    }
+
+    [Fact]
+    public async Task Rejects_unit_without_conversion()
+    {
+        await SeedUomsAsync("kg", "bag");
+        db.Products.Add(new ManufacturingProductEntity
+        {
+            Id = Guid.NewGuid(), TenantKey = "tenant-a", Sku = "FG-MANGO", Name = "Mango", BaseUomCode = "kg", Active = true, CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        var outcome = await store.AllocateCommerceOrderAsync(NewOrder(new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-MANGO", 3, 1, "box")));
+
+        outcome.RejectionReason.Should().Be("uom_conversion_missing");
+    }
+
+    private async Task SeedUomsAsync(params string[] codes)
+    {
+        foreach (var code in codes)
+        {
+            if (!await db.Uoms.AnyAsync(x => x.Code == code))
+                db.Uoms.Add(new ManufacturingUomEntity { Id = Guid.NewGuid(), Code = code, Name = code, Dimension = "Count", Active = true, CreatedAt = DateTimeOffset.UtcNow });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static CommerceOrderPlacedV1 NewOrder(params CommerceOrderLineV1[] lines) =>
+        new(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, Guid.NewGuid(), "tenant-a", "buyer-a", 100, lines);
+
+    private ManufacturingDbContext NewDb() => new TestDbContextFactory(container.GetConnectionString()).CreateDbContext();
+
+    private static async Task<ManufacturingOrderAllocationResultV1> ReadAllocationResultAsync(ManufacturingDbContext verify, Guid orderId)
+    {
+        var messages = await verify.OutboxMessages
+            .Where(x => x.Type == CommerceMessagingContract.OrderAllocationResultRoutingKey)
+            .ToListAsync();
+        return messages
+            .Select(x => System.Text.Json.JsonSerializer.Deserialize<ManufacturingOrderAllocationResultV1>(
+                x.Content, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!)
+            .Should().ContainSingle(x => x.OrderId == orderId).Subject;
+    }
+
     private sealed class TestDbContextFactory(string connectionString)
         : IDbContextFactory<ManufacturingDbContext>
     {

@@ -138,7 +138,9 @@ internal static class CommerceOrderEndpoints
                     line.Sku,
                     line.Name,
                     line.Quantity,
-                    line.UnitPrice)).ToArray());
+                    line.UnitPrice,
+                    line.Uom)).ToArray(),
+                CommerceFulfillmentStatuses.AwaitingAllocation);
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
             var @event = CommerceOrderEventFactory.Create(order, correlationId);
@@ -175,5 +177,8 @@ internal static class CommerceOrderEndpoints
                 line.Sku,
                 line.Name,
                 line.Quantity,
-                line.UnitPrice)).ToArray());
+                line.UnitPrice,
+                line.Uom)).ToArray(),
+            order.FulfillmentStatus,
+            order.FulfillmentReason);
 }

@@ -11,12 +11,21 @@ public sealed record CommerceOrderSnapshot(
     DateTimeOffset CreatedAt,
     IReadOnlyList<CommerceOrderLineSnapshot> Lines);
 
+/// <summary>Factory-side progress of an order, separate from the commercial status operators manage.</summary>
+public static class CommerceFulfillmentStatuses
+{
+    public const string AwaitingAllocation = "awaiting_allocation";
+    public const string Allocated = "allocated";
+    public const string AllocationFailed = "allocation_failed";
+}
+
 public sealed record CommerceOrderLineSnapshot(
     Guid ProductId,
     string Sku,
     string Name,
     int Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice,
+    string? Uom = null);
 
 public sealed record CommerceProductSnapshot(
     Guid Id,
@@ -28,7 +37,23 @@ public sealed record CommerceProductSnapshot(
     decimal WholesaleUnitPrice,
     int MinOrderQty,
     bool SupportsPrivateLabel,
-    bool SupportsExport);
+    bool SupportsExport,
+    string Category = "",
+    string PackSize = "",
+    string ImageUrl = "",
+    IReadOnlyList<string>? GalleryImageUrls = null,
+    bool IsActive = true,
+    string SalesUomCode = "");
+
+/// <summary>Read-only copy of a Manufacturing product master row (source of truth: ManufacturingService).</summary>
+public sealed record CommerceManufacturingProductSnapshot(
+    string TenantKey,
+    string Sku,
+    Guid ManufacturingProductId,
+    string Name,
+    string BaseUomCode,
+    bool Active,
+    DateTimeOffset UpdatedAt);
 
 public sealed record CommerceCartSnapshot(
     string TenantKey,
@@ -76,7 +101,10 @@ public sealed record CommerceOrderView(
     string Status,
     decimal TotalAmount,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<CommerceOrderLineSnapshot> Lines);
+    IReadOnlyList<CommerceOrderLineSnapshot> Lines,
+    string FulfillmentStatus = "",
+    string? FulfillmentReason = null,
+    DateTimeOffset? FulfillmentUpdatedAt = null);
 
 public interface ICommerceOrderPersistence
 {
@@ -105,8 +133,26 @@ public interface ICommerceOrderPersistence
 
 public interface ICommerceCatalogPersistence
 {
+    /// <summary>Products buyers can see and order (active only).</summary>
     Task<IReadOnlyList<CommerceProductSnapshot>> GetProductsAsync(string tenantKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Every product of the tenant, including inactive ones (operator catalog management, seeding).</summary>
+    Task<IReadOnlyList<CommerceProductSnapshot>> GetAllProductsAsync(string tenantKey, CancellationToken cancellationToken = default) =>
+        GetProductsAsync(tenantKey, cancellationToken);
+
     Task SaveProductsAsync(IReadOnlyList<CommerceProductSnapshot> products, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Applies Manufacturing facts (product master, allocation results) to Commerce state.</summary>
+public interface ICommerceManufacturingSync
+{
+    Task<IReadOnlyList<CommerceManufacturingProductSnapshot>> GetManufacturingProductsAsync(string tenantKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Upserts the mirror row; a retired factory product also deactivates the Commerce product with that SKU.</summary>
+    Task ApplyProductChangedAsync(CommerceManufacturingProductSnapshot product, CancellationToken cancellationToken = default);
+
+    /// <summary>Records the factory outcome on the order and returns the order (null when unknown).</summary>
+    Task<CommerceOrderView?> ApplyAllocationResultAsync(string tenantKey, Guid orderId, string fulfillmentStatus, string? reason, DateTimeOffset occurredAt, CancellationToken cancellationToken = default);
 }
 
 public interface ICommerceCartPersistence

@@ -12,7 +12,13 @@ public sealed record ProductDto(
     int MinOrderQty,
     bool SupportsPrivateLabel,
     bool SupportsExport,
-    string TenantKey);
+    string TenantKey,
+    string Category = "",
+    string PackSize = "",
+    string ImageUrl = "",
+    IReadOnlyList<string>? GalleryImageUrls = null,
+    bool IsActive = true,
+    string SalesUomCode = "");
 
 public sealed record ProductCatalogItemDto(
     Guid Id,
@@ -26,14 +32,20 @@ public sealed record ProductCatalogItemDto(
     bool SupportsPrivateLabel,
     bool SupportsExport,
     string PriceTier,
-    string TenantKey);
+    string TenantKey,
+    string Category,
+    string PackSize,
+    string ImageUrl,
+    IReadOnlyList<string> GalleryImageUrls,
+    string SalesUomCode);
 
 public sealed record CartLineDto(Guid ProductId, int Quantity);
 
 public sealed record CartDto(string TenantKey, IReadOnlyList<CartLineDto> Lines);
 
-public sealed record OrderLineDto(Guid ProductId, string Sku, string Name, int Quantity, decimal UnitPrice);
+public sealed record OrderLineDto(Guid ProductId, string Sku, string Name, int Quantity, decimal UnitPrice, string? Uom = null);
 
+/// <param name="FulfillmentStatus">Factory side: awaiting_allocation, allocated or allocation_failed ("" for older orders).</param>
 public sealed record OrderDto(
     Guid Id,
     string TenantKey,
@@ -41,7 +53,9 @@ public sealed record OrderDto(
     string Status,
     decimal TotalAmount,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<OrderLineDto> Lines);
+    IReadOnlyList<OrderLineDto> Lines,
+    string FulfillmentStatus = "",
+    string? FulfillmentReason = null);
 
 public sealed record ProfileDto(
     string UserId,
@@ -107,7 +121,8 @@ public sealed class CommerceStore
         var tier = NormalizePriceTier(priceTier);
         var products = persistedProducts ?? _products.Values.ToArray();
         return products
-            .Where(product => string.Equals(product.TenantKey, tenantKey, StringComparison.OrdinalIgnoreCase))
+            .Where(product => product.IsActive &&
+                              string.Equals(product.TenantKey, tenantKey, StringComparison.OrdinalIgnoreCase))
             .Select(product => ToCatalogItem(product, tier))
             .OrderBy(product => product.Name)
             .ToArray();
@@ -293,7 +308,12 @@ public sealed class CommerceStore
             product.SupportsPrivateLabel,
             product.SupportsExport,
             priceTier,
-            product.TenantKey);
+            product.TenantKey,
+            product.Category,
+            product.PackSize,
+            product.ImageUrl,
+            product.GalleryImageUrls ?? [],
+            product.SalesUomCode);
 
     private static string CartKey(string tenantKey, string userId) => $"{tenantKey}:{userId}";
 
@@ -304,17 +324,22 @@ public sealed class CommerceStore
         var tenant = "customer-factory-x";
         var products = new[]
         {
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111101"), "FX-MANGO-SOFT", "Xoài sấy dẻo", "Xoài sấy dẻo nguyên miếng, chua ngọt cuốn — túi 100g.", 85000m, 72000m, 10, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111102"), "FX-MANGO-CHILI", "Xoài sấy muối ớt", "Xoài sấy muối ớt Đậm vị miền Tây — túi 100g.", 85000m, 72000m, 10, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111103"), "FX-PINE-SOFT", "Thơm sấy dẻo", "Thơm sấy dẻo chua thanh, khoanh tròn dai dai — túi 100g.", 79000m, 67000m, 10, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111104"), "FX-PINE-CHILI", "Thơm sấy muối ớt", "Thơm sấy muối ớt sấy lạnh nguyên vị — túi 100g.", 79000m, 67000m, 10, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111105"), "FX-PASSION", "Chanh dây sấy dẻo", "Chanh dây sấy dẻo hạt giòn, chua ngọt nhai vui miệng.", 89000m, 76000m, 10, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111106"), "FX-MIX", "Trái cây sấy hỗn hợp", "Mix xoài, chanh dây, thơm — phối vị đặc sắc miền Tây.", 95000m, 81000m, 20, true, true, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111107"), "FX-KUMQUAT", "Tắc sấy mật ong", "Tắc sấy dẻo mật ong — vị chua ngọt đậm đà.", 92000m, 78000m, 10, true, false, tenant),
-            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111108"), "FX-RAMBUTAN", "Chôm chôm sấy dẻo", "Chôm chôm sấy dẻo — món lạ từ vườn cây miền Tây.", 98000m, 83000m, 10, true, true, tenant),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111101"), "FX-MANGO-SOFT", "Xoài sấy dẻo", "Xoài sấy dẻo nguyên miếng, chua ngọt cuốn — túi 100g.", 85000m, 72000m, 10, true, true, tenant, "xoai", "Túi 100g", SeedImage("photo-1605027990126-548a374fe831")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111102"), "FX-MANGO-CHILI", "Xoài sấy muối ớt", "Xoài sấy muối ớt Đậm vị miền Tây — túi 100g.", 85000m, 72000m, 10, true, true, tenant, "xoai", "Túi 100g", SeedImage("photo-1559181563-c2780ebf9d4d")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111103"), "FX-PINE-SOFT", "Thơm sấy dẻo", "Thơm sấy dẻo chua thanh, khoanh tròn dai dai — túi 100g.", 79000m, 67000m, 10, true, true, tenant, "thom", "Túi 100g", SeedImage("photo-1587049350793-b760d7b16036")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111104"), "FX-PINE-CHILI", "Thơm sấy muối ớt", "Thơm sấy muối ớt sấy lạnh nguyên vị — túi 100g.", 79000m, 67000m, 10, true, true, tenant, "thom", "Túi 100g", SeedImage("photo-1550258989-632a7033001a")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111105"), "FX-PASSION", "Chanh dây sấy dẻo", "Chanh dây sấy dẻo hạt giòn, chua ngọt nhai vui miệng.", 89000m, 76000m, 10, true, true, tenant, "chanh-day", "", SeedImage("photo-1615485290624-6c1f5a1a2ae4")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111106"), "FX-MIX", "Trái cây sấy hỗn hợp", "Mix xoài, chanh dây, thơm — phối vị đặc sắc miền Tây.", 95000m, 81000m, 20, true, true, tenant, "mix", "", SeedImage("photo-1610837125200-a876848f7aeb")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111107"), "FX-KUMQUAT", "Tắc sấy mật ong", "Tắc sấy dẻo mật ong — vị chua ngọt đậm đà.", 92000m, 78000m, 10, true, false, tenant, "tac", "", SeedImage("photo-1587735246450-1d7d43f7f9b7")),
+            new ProductDto(Guid.Parse("11111111-1111-1111-1111-111111111108"), "FX-RAMBUTAN", "Chôm chôm sấy dẻo", "Chôm chôm sấy dẻo — món lạ từ vườn cây miền Tây.", 98000m, 83000m, 10, true, true, tenant, "chom", "", SeedImage("photo-1595475203575-5d2716c8c6c3")),
         };
 
         foreach (var product in products)
             _products[product.Id] = product;
     }
+
+    // Pilot imagery (same set the buyer app used before images were stored per product);
+    // operators replace these with owned assets through the catalog admin API.
+    private static string SeedImage(string unsplashId) =>
+        $"https://images.unsplash.com/{unsplashId}?auto=format&fit=crop&w=900&q=80";
 }

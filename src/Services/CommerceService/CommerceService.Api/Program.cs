@@ -45,11 +45,12 @@ var catalogStore = app.Services.GetRequiredService<CommerceStore>();
 var seedProducts = catalogStore.GetSeedProducts();
 foreach (var tenantGroup in seedProducts.GroupBy(product => product.TenantKey, StringComparer.OrdinalIgnoreCase))
 {
-    var persisted = await catalogPersistence.GetProductsAsync(tenantGroup.Key);
+    // GetAllProductsAsync: a tenant whose products are all inactive must not be re-seeded.
+    var persisted = await catalogPersistence.GetAllProductsAsync(tenantGroup.Key);
     if (persisted.Count == 0)
     {
         await catalogPersistence.SaveProductsAsync(tenantGroup.Select(ToProductSnapshot).ToArray());
-        persisted = await catalogPersistence.GetProductsAsync(tenantGroup.Key);
+        persisted = await catalogPersistence.GetAllProductsAsync(tenantGroup.Key);
     }
 
     var hydrated = persisted.Select(ToProductDto).ToArray();
@@ -62,13 +63,9 @@ static IResult CommerceProblem(int statusCode, string errorCode) =>
         statusCode: statusCode,
         extensions: new Dictionary<string, object?> { ["errorCode"] = errorCode });
 
-static CommerceProductSnapshot ToProductSnapshot(ProductDto product) =>
-    new(product.Id, product.TenantKey, product.Sku, product.Name, product.Description, product.UnitPrice,
-        product.WholesaleUnitPrice, product.MinOrderQty, product.SupportsPrivateLabel, product.SupportsExport);
+static CommerceProductSnapshot ToProductSnapshot(ProductDto product) => CommerceCatalogMapping.ToSnapshot(product);
 
-static ProductDto ToProductDto(CommerceProductSnapshot product) =>
-    new(product.Id, product.Sku, product.Name, product.Description, product.UnitPrice, product.WholesaleUnitPrice,
-        product.MinOrderQty, product.SupportsPrivateLabel, product.SupportsExport, product.TenantKey);
+static ProductDto ToProductDto(CommerceProductSnapshot product) => CommerceCatalogMapping.ToDto(product);
 
 static async Task<IReadOnlyList<ProductDto>> LoadCatalogAsync(
     ICommerceCatalogPersistence persistence,
@@ -146,6 +143,7 @@ commerce.MapGet("/products/{productId:guid}", async (
     CommerceAuthorizationPolicies.BuyerRead,
     AuthorizationPolicyNames.Permissions.CommerceCatalogView);
 
+commerce.MapCommerceCatalogAdminEndpoints();
 commerce.MapCommerceOrderCreationEndpoint();
 commerce.MapCommerceOrderQueryEndpoints();
 commerce.MapCommerceCustomerEndpoints();

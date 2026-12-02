@@ -33,7 +33,8 @@ public sealed class CommerceOrderAggregate
                     product.Sku,
                     product.Name,
                     line.Quantity,
-                    unitPrice);
+                    unitPrice,
+                    string.IsNullOrWhiteSpace(product.SalesUomCode) ? null : product.SalesUomCode);
             })
             .ToArray();
 

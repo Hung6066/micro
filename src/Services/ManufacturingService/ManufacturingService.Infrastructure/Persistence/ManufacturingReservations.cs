@@ -138,8 +138,11 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
             .Take(Math.Clamp(limit, 1, 200)).ToList();
     }
 
-    public async Task<(IReadOnlyList<SalesAllocationDto> Allocations, string? Error)> AllocateCommerceOrderAsync(CommerceOrderPlacedV1 order, CancellationToken cancellationToken = default)
+    public async Task<CommerceOrderAllocationOutcome> AllocateCommerceOrderAsync(CommerceOrderPlacedV1 order, CancellationToken cancellationToken = default)
     {
+        if (order.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(order.TenantKey))
+            return new([], "invalid_commerce_order");
+
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var strategy = db.Database.CreateExecutionStrategy();
         var lockKey = order.OrderId.ToString("D");
@@ -154,31 +157,75 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(hashtext({0}))", [lockKey], cancellationToken);
             try
             {
-                return await strategy.ExecuteAsync<(IReadOnlyList<SalesAllocationDto> Allocations, string? Error)>(async () =>
+                return await strategy.ExecuteAsync<CommerceOrderAllocationOutcome>(async () =>
                 {
+                db.ChangeTracker.Clear();
                 await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
                 const string eventType = CommerceMessagingContract.OrderPlacedRoutingKey;
                 var aggregateId = order.OrderId.ToString();
                 if (await db.EventReceipts.AnyAsync(x => x.EventType == eventType && x.AggregateId == aggregateId, cancellationToken))
-                    return ([], null);
-
-                if (order.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(order.TenantKey) || order.Lines.Count == 0)
-                    return ([], "invalid_commerce_order");
+                    return new([], null);
 
                 var allocations = new List<SalesAllocationDto>();
+                var resultLines = new List<ManufacturingOrderAllocationLineV1>();
+                string? rejection = order.Lines.Count == 0 ? "invalid_commerce_order" : null;
+                string? failedSku = null;
                 foreach (var line in order.Lines)
                 {
+                    if (rejection is not null) break;
+                    var (baseQuantity, baseUom, conversionError) = await ResolveBaseQuantityAsync(db, order.TenantKey, line, cancellationToken);
+                    if (conversionError is not null)
+                    {
+                        rejection = conversionError;
+                        failedSku = line.Sku;
+                        break;
+                    }
+
                     var result = await AllocateSalesOnDbAsync(
                         db,
                         order.TenantKey,
                         line.Sku,
-                        new CreateSalesAllocationRequest(order.OrderId, line.Quantity),
+                        new CreateSalesAllocationRequest(order.OrderId, baseQuantity),
                         cancellationToken);
                     if (result.Error is not null)
-                        return ([], result.Error);
+                    {
+                        rejection = result.Error;
+                        failedSku = line.Sku;
+                        break;
+                    }
                     allocations.Add(result.Allocation);
+                    resultLines.Add(new ManufacturingOrderAllocationLineV1(line.Sku, line.Quantity, line.Uom, baseQuantity, baseUom));
                 }
 
+                if (rejection is not null)
+                {
+                    // All-or-nothing: drop reservations, inventory transactions and their outbox rows
+                    // from earlier lines, then record the rejection so Commerce can tell the buyer.
+                    db.ChangeTracker.Clear();
+                    allocations.Clear();
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                var allocationResult = new ManufacturingOrderAllocationResultV1(
+                    Guid.NewGuid(),
+                    1,
+                    now,
+                    order.TenantKey,
+                    order.OrderId,
+                    rejection is null ? CommerceOrderAllocationStatuses.Allocated : CommerceOrderAllocationStatuses.Rejected,
+                    rejection,
+                    failedSku,
+                    rejection is null ? resultLines : [],
+                    order.CorrelationId,
+                    order.EventId.ToString("D"));
+                db.OutboxMessages.Add(new ManufacturingOutboxMessageEntity
+                {
+                    Id = allocationResult.EventId,
+                    Type = CommerceMessagingContract.OrderAllocationResultRoutingKey,
+                    Content = JsonSerializer.Serialize(allocationResult, IntegrationJson),
+                    OccurredOn = now.UtcDateTime,
+                    Status = ManufacturingStatusCodes.Pending,
+                });
                 db.EventReceipts.Add(new ManufacturingEventReceiptEntity
                 {
                     Id = order.EventId,
@@ -191,14 +238,14 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
                 {
                     await db.SaveChangesAsync(cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
-                    return (allocations, null);
+                    return new(allocations, null, rejection);
                 }
                 catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
                 {
                     // The pre-check above is an optimization, not the concurrency guard.
                     // The unique receipt index is authoritative when two deliveries race.
                     await transaction.RollbackAsync(cancellationToken);
-                    return (GetSalesAllocations(order.TenantKey, null, order.OrderId, 200), null);
+                    return new(GetSalesAllocations(order.TenantKey, null, order.OrderId, 200), null);
                 }
                 });
             }
@@ -211,6 +258,47 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
         {
             await db.Database.CloseConnectionAsync();
         }
+    }
+
+    private static readonly JsonSerializerOptions IntegrationJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Converts an ordered quantity to the product's base UOM using the shared UOM conversion table.
+    /// Lines without a UOM (events published before the field existed) are taken as-is.
+    /// </summary>
+    internal static async Task<(decimal Quantity, string? Uom, string? Error)> ResolveBaseQuantityAsync(
+        ManufacturingDbContext db,
+        string tenantKey,
+        CommerceOrderLineV1 line,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(line.Uom))
+            return (line.Quantity, null, null);
+
+        var sku = line.Sku.Trim().ToUpperInvariant();
+        var product = await db.Products.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantKey == tenantKey && x.Sku == sku, cancellationToken);
+        if (product is null)
+            return (0, null, ManufacturingErrorCodes.ProductNotFound);
+        if (!product.Active)
+            return (0, null, "product_inactive");
+
+        var orderedUom = line.Uom.Trim().ToLowerInvariant();
+        var baseUom = product.BaseUomCode;
+        if (orderedUom == baseUom)
+            return (line.Quantity, baseUom, null);
+
+        var direct = await db.UomConversions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Active && x.FromCode == orderedUom && x.ToCode == baseUom && x.Factor > 0, cancellationToken);
+        if (direct is not null)
+            return (line.Quantity * direct.Factor, baseUom, null);
+
+        var inverse = await db.UomConversions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Active && x.FromCode == baseUom && x.ToCode == orderedUom && x.Factor > 0, cancellationToken);
+        if (inverse is not null)
+            return (line.Quantity / inverse.Factor, baseUom, null);
+
+        return (0, null, "uom_conversion_missing");
     }
 
     private static async Task<(SalesAllocationDto Allocation, string? Error)> AllocateSalesOnDbAsync(
@@ -283,3 +371,9 @@ public sealed class ManufacturingLotReservationEntity
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
 }
+
+/// <param name="RejectionReason">Set when the order was answered with a rejection (nothing reserved).</param>
+public sealed record CommerceOrderAllocationOutcome(
+    IReadOnlyList<SalesAllocationDto> Allocations,
+    string? Error,
+    string? RejectionReason = null);

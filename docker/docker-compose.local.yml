@@ -1171,6 +1171,7 @@ services:
       DataProtection__CertificatePath: ${DATAPROTECTION_CERTIFICATE_PATH:-}
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:-}
       Outbox__Enabled: "true"
+      Consumers__ManufacturingEventsEnabled: ${COMMERCE_MANUFACTURING_EVENTS_CONSUMER_ENABLED:-true}
       EventBus__HostName: rabbitmq
       EventBus__Port: "5672"
       EventBus__UserName: ${RABBITMQ_USER:-admin}
