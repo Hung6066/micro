@@ -295,7 +295,7 @@ public static class DbAccessConsoleEndpoints
         {
             var bytes = await response.Content.ReadAsByteArrayAsync(ct);
             if (!response.IsSuccessStatusCode)
-                return Results.Content(System.Text.Encoding.UTF8.GetString(bytes), "application/json", null, (int)response.StatusCode);
+                return GatewayBody(System.Text.Encoding.UTF8.GetString(bytes), (int)response.StatusCode);
             http.Response.Headers.CacheControl = "no-store";
             foreach (var header in new[] { "x-export-sha256", "x-export-rows", "x-export-truncated" })
                 if (response.Headers.TryGetValues(header, out var values))
@@ -546,13 +546,45 @@ public static class DbAccessConsoleEndpoints
             if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
                 return Results.NoContent();
             var text = await response.Content.ReadAsStringAsync(ct);
-            // Gateway bodies ({session_id}, {columns, rows, ...}, {plan}, schema, {error, message, sqlstate, position, hint, detail}) pass through unchanged.
-            return Results.Content(string.IsNullOrEmpty(text) ? "{}" : text, "application/json", null, (int)response.StatusCode);
+            // Gateway bodies ({session_id}, {columns, rows, ...}, {plan}, schema, {error, message, sqlstate, position, hint, detail}) pass through.
+            return GatewayBody(text, (int)response.StatusCode);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             return GatewayUnavailable();
         }
+    }
+
+    /// <summary>
+    /// Relays a gateway body. A gateway error <c>{error, message, sqlstate, position, hint, detail}</c> is sent as a
+    /// complete problem (<c>type</c> + <c>errorCode</c> added, every gateway field kept): a body with only
+    /// <c>error</c> is rewritten by the shared ErrorContractMiddleware into a bare "The request failed." problem,
+    /// which hid why a statement was blocked or failed.
+    /// </summary>
+    public static IResult GatewayBody(string? text, int status)
+    {
+        var body = string.IsNullOrEmpty(text) ? "{}" : text;
+        if (status < 400)
+            return Results.Content(body, "application/json", null, status);
+        System.Text.Json.Nodes.JsonObject? error = null;
+        try
+        {
+            error = System.Text.Json.Nodes.JsonNode.Parse(body) as System.Text.Json.Nodes.JsonObject;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+        if (error is null || error["error"] is not System.Text.Json.Nodes.JsonValue codeNode ||
+            !codeNode.TryGetValue<string>(out var code) || string.IsNullOrWhiteSpace(code))
+            return Results.Content(body, "application/json", null, status);
+        error["errorCode"] ??= code;
+        error["type"] ??= $"https://his-hope.com/errors/{code}";
+        error["status"] ??= status;
+        if (error["title"] is null)
+            error["title"] = error["message"] is System.Text.Json.Nodes.JsonValue m && m.TryGetValue<string>(out var message) && !string.IsNullOrWhiteSpace(message)
+                ? message
+                : "The database access gateway refused the request.";
+        return Results.Content(error.ToJsonString(), "application/problem+json", null, status);
     }
 
     private static IResult GatewayUnavailable() =>

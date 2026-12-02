@@ -127,7 +127,31 @@ public sealed class DbAccessConsoleAdvancedTests(IdentityServiceTestFixture fixt
             CancellationToken.None);
         var content = Assert.IsType<ContentHttpResult>(result);
         Assert.Equal(422, content.StatusCode);
-        Assert.Equal(error, content.ResponseContent);
+        Assert.Equal("application/problem+json", content.ContentType);
+        // Every gateway field reaches the console; type + errorCode make it a complete problem, so the shared
+        // ErrorContractMiddleware keeps it instead of rewriting it to a bare "The request failed.".
+        using var body = JsonDocument.Parse(content.ResponseContent!);
+        var root = body.RootElement;
+        Assert.Equal("statement_error", root.GetProperty("error").GetString());
+        Assert.Equal("statement_error", root.GetProperty("errorCode").GetString());
+        Assert.Equal("https://his-hope.com/errors/statement_error", root.GetProperty("type").GetString());
+        Assert.Equal("column \"nme\" does not exist", root.GetProperty("message").GetString());
+        Assert.Equal("column \"nme\" does not exist", root.GetProperty("title").GetString());
+        Assert.Equal("42703", root.GetProperty("sqlstate").GetString());
+        Assert.Equal(8, root.GetProperty("position").GetInt32());
+        Assert.Equal("Perhaps you meant \"name\".", root.GetProperty("hint").GetString());
+        Assert.Equal(422, root.GetProperty("status").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{"columns":[],"rows":[]}""", 200)]
+    [InlineData("not json", 502)]
+    [InlineData("""{"message":"no code"}""", 500)]
+    public void Gateway_bodies_without_an_error_code_pass_through(string text, int status)
+    {
+        var content = Assert.IsType<ContentHttpResult>(DbAccessConsoleEndpoints.GatewayBody(text, status));
+        Assert.Equal(text, content.ResponseContent);
+        Assert.Equal("application/json", content.ContentType);
     }
 
     [Fact]
