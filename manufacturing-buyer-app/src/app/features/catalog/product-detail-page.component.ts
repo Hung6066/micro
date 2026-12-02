@@ -21,6 +21,7 @@ import { StoreProduct, StorefrontService } from "../../core/services/storefront.
 
 const JSON_LD_ID = "product-jsonld";
 
+import { useFallbackImage } from "../../core/utils/product-media.util";
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,13 +50,13 @@ const JSON_LD_ID = "product-jsonld";
           <div class="pdp__grid">
             <div class="gallery">
               <div class="gallery__main">
-                <img [src]="item.images[activeImage()]" [alt]="item.name" />
+                <img [src]="item.images[activeImage()]" [alt]="item.name" (error)="fallback($event, item.sku)" />
               </div>
               @if (item.images.length > 1) {
                 <div class="gallery__thumbs">
                   @for (image of item.images; track image; let i = $index) {
                     <button type="button" [attr.aria-pressed]="i === activeImage()" [class.active]="i === activeImage()" (click)="activeImage.set(i)">
-                      <img [src]="image" [alt]="item.name + ' ' + (i + 1)" loading="lazy" />
+                      <img [src]="image" [alt]="item.name + ' ' + (i + 1)" loading="lazy" (error)="fallback($event, item.sku)" />
                     </button>
                   }
                 </div>
@@ -272,6 +273,8 @@ export class ProductDetailPageComponent implements OnInit {
       });
     this.destroyRef.onDestroy(() => this.document.getElementById(JSON_LD_ID)?.remove());
   }
+
+  readonly fallback = useFallbackImage;
 
   savePercent(item: StoreProduct): number {
     return Math.round((1 - item.price / item.listPrice) * 100);

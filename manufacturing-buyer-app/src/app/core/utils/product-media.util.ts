@@ -171,3 +171,14 @@ export function productCategoryKey(sku: string): string {
   if (sku === "FX-RAMBUTAN") return "buyer.category.chom";
   return "buyer.category.mix";
 }
+
+/**
+ * <img (error)> handler: swap a broken product photo (e.g. a dead third-party URL stored in the
+ * catalog) for the built-in artwork, once.
+ */
+export function useFallbackImage(event: Event, sku: string): void {
+  const img = event.target as HTMLImageElement | null;
+  if (!img || img.dataset["fallback"]) return;
+  img.dataset["fallback"] = "1";
+  img.src = productImageUrl(sku);
+}

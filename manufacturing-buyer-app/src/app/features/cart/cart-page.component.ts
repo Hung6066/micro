@@ -19,6 +19,7 @@ interface CartRow {
   quantity: number;
 }
 
+import { useFallbackImage } from "../../core/utils/product-media.util";
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,7 +43,7 @@ interface CartRow {
               @for (row of rows(); track row.product.id) {
                 <li class="line">
                   <a class="line__media" [routerLink]="['/catalog', row.product.id]">
-                    <img [src]="row.product.images[0]" [alt]="row.product.name" loading="lazy" />
+                    <img [src]="row.product.images[0]" [alt]="row.product.name" loading="lazy" (error)="fallback($event, row.product.sku)" />
                   </a>
                   <div class="line__info">
                     <a class="line__name" [routerLink]="['/catalog', row.product.id]">{{ row.product.name }}</a>
@@ -178,6 +179,8 @@ export class CartPageComponent implements OnInit {
         },
       });
   }
+
+  readonly fallback = useFallbackImage;
 
   setQuantity(row: CartRow, quantity: number): void {
     this.run(this.cart.setQuantity(row.product.id, Math.max(quantity, row.product.minOrderQty)));

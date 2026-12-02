@@ -5,6 +5,7 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
 import { StoreProduct } from "../services/storefront.service";
 import { CartService } from "../services/cart.service";
 
+import { useFallbackImage } from "../utils/product-media.util";
 @Component({
   selector: "app-product-card",
   standalone: true,
@@ -14,7 +15,7 @@ import { CartService } from "../services/cart.service";
     @let item = product();
     <article class="card" [attr.data-testid]="'product-card-' + item.sku">
       <a class="card__media" [routerLink]="['/catalog', item.id]" [attr.aria-label]="item.name">
-        <img [src]="item.images[0]" [alt]="item.name" loading="lazy" />
+        <img [src]="item.images[0]" [alt]="item.name" loading="lazy" (error)="fallback($event, item.sku)" />
         <span class="card__badges">
           @if (item.supportsExport) { <span class="badge">{{ 'buyer.store.badge.export' | hhTranslate }}</span> }
           @if (item.supportsPrivateLabel) { <span class="badge badge--muted">{{ 'buyer.store.badge.oem' | hhTranslate }}</span> }
@@ -76,6 +77,8 @@ export class ProductCardComponent {
   private readonly cart = inject(CartService);
   readonly added = signal(false);
   readonly busy = signal(false);
+
+  readonly fallback = useFallbackImage;
 
   add(product: StoreProduct): void {
     this.busy.set(true);
