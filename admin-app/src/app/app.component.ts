@@ -8,6 +8,7 @@ import { TenantContextService } from "./core/services/tenant-context.service";
 import { TenantSwitcherComponent } from "./core/components/tenant-switcher.component";
 import { AdminPermissionsApiService } from "./core/services/admin-permissions-api.service";
 import { SignInPromptComponent } from "./core/components/sign-in-prompt.component";
+import { identityAccountSecurityUrl } from "./core/utils/identity-account-pages.util";
 import {
   HisHopeBrandComponent,
   HisHopeAppShellComponent,
@@ -591,6 +592,15 @@ export class AppComponent {
   openMyDevices(): void {
     this.userMenuOpen = false;
     void this.router.navigateByUrl("/account/devices");
+  }
+
+  /**
+   * Self-service "Account security" on IdentityService (MFA, passkeys, recovery codes,
+   * sessions, password): a server page on the identity origin, opened in a new tab.
+   */
+  openAccountSecurity(): void {
+    this.userMenuOpen = false;
+    window.open(identityAccountSecurityUrl(), "_blank", "noopener");
   }
 
   onLogin(): void {

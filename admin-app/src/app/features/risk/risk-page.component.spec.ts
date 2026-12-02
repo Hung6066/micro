@@ -113,6 +113,56 @@ describe("RiskPageComponent", () => {
     expect(page.reasonLabel({ code: "passkey", points: -20 })).toBe("passkey -20");
   });
 
+  it("shows report mode from the server and keeps the would-act counts", () => {
+    const page = setup({ getSummary: () => of({ ...summary, mode: "report" as const }) });
+    page.ngOnInit();
+    expect(page.mode).toBe("report");
+    expect(page.enforced).toBeFalse();
+    expect(page.subtitle.key).toBe("admin.riskSubtitleReport");
+    expect(page.modeLabel.fallback).toBe("Report");
+    expect(page.subtitle.fallback).toContain("nothing is blocked");
+  });
+
+  it("shows enforce mode from the server and no longer claims that nothing is blocked", () => {
+    const enforced: RiskSummary = {
+      ...summary,
+      mode: "enforce",
+      reportOnly: false,
+      windows: {
+        "24h": { ...summary.windows["24h"], steppedUp: 1, denied: 0 },
+        "7d": { ...summary.windows["7d"], steppedUp: 4, denied: 2 },
+      },
+    };
+    const page = setup({ getSummary: () => of(enforced) });
+    page.ngOnInit();
+    expect(page.mode).toBe("enforce");
+    expect(page.enforced).toBeTrue();
+    expect(page.subtitle.key).toBe("admin.riskSubtitleEnforce");
+    expect(page.subtitle.fallback).not.toContain("nothing is blocked");
+    expect(page.modeDescription.key).toBe("admin.riskModeEnforceDescription");
+    expect(page.summary?.windows["7d"].denied).toBe(2);
+  });
+
+  it("falls back to reportOnly when an older server sends no mode, and shows off mode", () => {
+    const legacy = setup({ getSummary: () => of({ ...summary, reportOnly: false }) });
+    legacy.ngOnInit();
+    expect(legacy.mode).toBe("enforce");
+    TestBed.resetTestingModule();
+    const off = setup({ getSummary: () => of({ ...summary, mode: "off" as const }) });
+    off.ngOnInit();
+    expect(off.mode).toBe("off");
+    expect(off.subtitle.key).toBe("admin.riskSubtitleOff");
+  });
+
+  it("labels what the enforced policy did", () => {
+    const page = setup({});
+    const denied = { ...success, eventType: "risk_policy_denied" };
+    expect(page.eventLabel(denied)).toBe("denied (enforced)");
+    expect(page.eventLabel({ ...success, eventType: "risk_policy_step_up_required" })).toBe("step-up required (enforced)");
+    expect(page.isEnforcedAction(denied)).toBeTrue();
+    expect(page.isEnforcedAction(wouldStepUp)).toBeFalse();
+  });
+
   it("explains a refused read", () => {
     const page = setup({
       getEvents: () => throwError(() => new HttpErrorResponse({ status: 403 })),

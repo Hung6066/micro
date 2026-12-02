@@ -180,12 +180,17 @@ public static class KnownDeviceEndpoints
             {
                 if (await DeviceApprovalPrompts.TryDecideAsync(redisDb, prompt, DeviceApprovalPrompts.Denied))
                     await RecordDenialAsync(httpContext, db, redisDb, audit, prompt, "number_mismatch", ct);
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("mismatch");
                 return Results.Json(new { errorCode = PromptMismatchErrorCode }, statusCode: StatusCodes.Status409Conflict);
             }
 
             if (!await DeviceApprovalPrompts.TryDecideAsync(redisDb, prompt, DeviceApprovalPrompts.Approved))
+            {
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("expired");
                 return Results.Json(new { errorCode = PromptClosedErrorCode }, statusCode: StatusCodes.Status409Conflict);
+            }
 
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("approved");
             await AdminAudit.LogAsync(audit, httpContext, "SIGN_IN_PROMPT_APPROVE", "SignInPrompt", prompt.Id, ct);
             return Results.Ok(new { approved = true });
         })
@@ -210,7 +215,10 @@ public static class KnownDeviceEndpoints
             if (failure is not null) return failure;
 
             if (await DeviceApprovalPrompts.TryDecideAsync(redisDb, prompt!, DeviceApprovalPrompts.Denied))
+            {
                 await RecordDenialAsync(httpContext, db, redisDb, audit, prompt!, "denied_by_user", ct);
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("denied");
+            }
             return Results.Ok(new { denied = true });
         })
         .RequireAuthorization()
@@ -233,8 +241,8 @@ public static class KnownDeviceEndpoints
 
             var redisDb = redis.GetDatabase();
             if (await DeviceApprovalPrompts.IsBlockedAsync(redisDb, pending.PendingId))
-                return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests,
-                    extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "device_approval_blocked" });
+                return His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.CountDeviceApproval("blocked", Results.Problem(statusCode: StatusCodes.Status429TooManyRequests,
+                    extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "device_approval_blocked" }));
             if (!await completion.IsDeviceApprovalAvailableAsync(httpContext, pending, ct))
                 return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity,
                     extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "device_approval_unavailable" });
@@ -259,6 +267,7 @@ public static class KnownDeviceEndpoints
                 info.Location,
                 info.MaskedIp);
             await DeviceApprovalPrompts.SaveAsync(redisDb, prompt);
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("started");
 
             try
             {
@@ -294,8 +303,8 @@ public static class KnownDeviceEndpoints
             var redisDb = redis.GetDatabase();
             var prompt = await DeviceApprovalPrompts.GetAsync(redisDb, promptId);
             if (prompt is null)
-                return Results.Problem(statusCode: StatusCodes.Status410Gone,
-                    extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "device_approval_expired" });
+                return His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.CountDeviceApproval("expired", Results.Problem(statusCode: StatusCodes.Status410Gone,
+                    extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "device_approval_expired" }));
             if (prompt.UserId != pending.UserId ||
                 !string.Equals(prompt.PendingId, pending.PendingId, StringComparison.Ordinal) ||
                 !string.Equals(prompt.SessionId, pending.SessionId, StringComparison.Ordinal))
@@ -414,6 +423,7 @@ public static class KnownDeviceEndpoints
             await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         }
 
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordKnownDevice(forget ? "forgotten" : "signed_out");
         await AdminAudit.LogAsync(
             services.GetRequiredService<IAuditService>(), httpContext,
             forget ? "KNOWN_DEVICE_FORGET" : "KNOWN_DEVICE_SIGN_OUT", "KnownDevice", device.Id.ToString(), ct);

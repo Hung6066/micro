@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using StackExchange.Redis;
 using His.Hope.Contracts.Identity;
 using His.Hope.SharedKernel.Protocol;
+using His.Hope.IdentityService.Api.KnownDevices;
 
 namespace His.Hope.IdentityService.Api.Endpoints;
 
@@ -260,6 +261,11 @@ public static class AccountRecoveryEndpoints
                 return Results.Problem(statusCode: 400,
                     extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.CurrentSessionCannotBeRevoked });
 
+            // Only a session of the caller can be ended here; another user's session id is not found.
+            var ownSessions = await sessionTracker.GetUserSessionsAsync(userId.Value.ToString());
+            if (!ownSessions.Contains(sessionId, StringComparer.Ordinal))
+                return Results.NotFound();
+
             var db = redis.GetDatabase();
             await db.KeyDeleteAsync($"session:{sessionId}");
             await sessionTracker.RemoveSessionAsync(userId.Value.ToString(), sessionId);
@@ -267,6 +273,7 @@ public static class AccountRecoveryEndpoints
             return Results.NoContent();
         })
         .RequireAuthorization()
+        .RequireCookieCsrf()
         .WithOpenApi();
 
         group.MapDelete("/sessions", async (
@@ -296,6 +303,7 @@ public static class AccountRecoveryEndpoints
             return Results.Ok(new { revoked = keys.Length });
         })
         .RequireAuthorization()
+        .RequireCookieCsrf()
         .WithOpenApi();
 
         return group;

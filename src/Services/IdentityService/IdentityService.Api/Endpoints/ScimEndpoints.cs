@@ -283,7 +283,7 @@ public static class ScimEndpoints
         if (http.RequestServices is not { } services)
             return;
         if (wasActive && !user.IsActive)
-            await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(services, user.Id, ct);
+            await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(services, user.Id, ct, reason: "deactivated");
         if (services.GetService<His.Hope.Infrastructure.Audit.IAuditService>() is { } audit)
             await AdminAudit.LogAsync(audit, http, action, "User", user.Id.ToString(), ct);
     }

@@ -97,6 +97,17 @@ public static class MfaEndpoints
             if (existing is { IsEnabled: true })
                 return Results.Problem("MFA is already enabled.", statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidMfaState });
 
+            // SECURITY: as for passkey registration, adding an authenticator to an account that
+            // already has a second factor (a passkey) needs a fresh MFA step-up, so a briefly
+            // hijacked session cannot plant a permanent one. A first factor stays possible.
+            var userKey = userId.Value.ToString();
+            if (!His.Hope.IdentityService.Api.Authorization.StepUpAuthenticationGuard.HasFreshMfa(httpContext.User) &&
+                await db.PasskeyCredentials.AsNoTracking().AnyAsync(item => item.UserId == userKey, ct))
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Step-up authentication required",
+                    extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = "step_up_required" });
+
             var secret = totpService.GenerateSecret();
             var encryptedSecret = encryptor.Encrypt(secret);
             var qrUri = totpService.GenerateQrCodeUri(secret, user.Email!);

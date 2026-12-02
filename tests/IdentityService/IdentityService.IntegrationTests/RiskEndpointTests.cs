@@ -32,6 +32,36 @@ public sealed class RiskEndpointTests(IdentityServiceTestFixture fixture)
     }
 
     [Fact]
+    public async Task Summary_reports_the_configured_risk_policy_mode()
+    {
+        var configuration = fixture.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        var previous = configuration[RiskPolicyOptions.ModeKey];
+        using var admin = await fixture.CreateAuthenticatedSessionAsync();
+        try
+        {
+            configuration[RiskPolicyOptions.ModeKey] = "Report";
+            var report = await (await admin.GetWithCookiesAsync($"{Root}/summary")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("report", report.GetProperty("mode").GetString());
+            Assert.True(report.GetProperty("reportOnly").GetBoolean());
+            Assert.Equal(JsonValueKind.Number, report.GetProperty("windows").GetProperty("7d").GetProperty("steppedUp").ValueKind);
+            Assert.Equal(JsonValueKind.Number, report.GetProperty("windows").GetProperty("7d").GetProperty("denied").ValueKind);
+
+            configuration[RiskPolicyOptions.ModeKey] = "Enforce";
+            var enforce = await (await admin.GetWithCookiesAsync($"{Root}/summary")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("enforce", enforce.GetProperty("mode").GetString());
+            Assert.False(enforce.GetProperty("reportOnly").GetBoolean());
+
+            configuration[RiskPolicyOptions.ModeKey] = "Off";
+            var off = await (await admin.GetWithCookiesAsync($"{Root}/summary")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("off", off.GetProperty("mode").GetString());
+        }
+        finally
+        {
+            configuration[RiskPolicyOptions.ModeKey] = previous;
+        }
+    }
+
+    [Fact]
     public async Task Invalid_queries_are_rejected()
     {
         using var session = await fixture.CreateAuthenticatedSessionAsync();

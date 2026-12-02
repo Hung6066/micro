@@ -109,7 +109,8 @@ public static class NotMeEndpoints
             });
             await db.SaveChangesAsync(ct);
 
-            await UserSessionRevocation.RevokeAllAsync(httpContext.RequestServices, payload.UserId, ct);
+            await UserSessionRevocation.RevokeAllAsync(httpContext.RequestServices, payload.UserId, ct, reason: "not_me");
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordKnownDevice("not_me");
             await KnownDeviceSessions.DeleteAllSessionsAsync(redisDb, sessionTracker, payload.UserId);
             await KnownDeviceSessions.SignOutDeviceAsync(redisDb, sessionTracker, null, null, payload.UserId, payload.KnownDeviceId, ct,
                 httpContext.RequestServices.GetService<His.Hope.Infrastructure.Security.ITokenBlacklistService>());

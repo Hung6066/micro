@@ -219,6 +219,7 @@ public static class IdentityOidcAuthorizeEndpoints
 
                 logger.LogInformation("Client {ClientId} requires a sign-in within {Minutes} minutes{Mfa}; {UserId} is asked to sign in again.",
                     request.ClientId, clientPolicy.MaxAuthAgeMinutes, clientPolicy.RequireMfa ? " with MFA" : string.Empty, user.Id);
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordClientReauth(clientPolicy.ClientId);
                 await signInManager.SignOutAsync();
                 return Results.Redirect(
                     $"/Account/Login?returnUrl={Uri.EscapeDataString(context.Request.Path + context.Request.QueryString)}");

@@ -176,12 +176,18 @@ public sealed class OidcLoginCompletionService(
                 MaxAge = PendingMfaLifetime
             });
 
+            var challengePasskey = !authenticationMethods.Contains("passkey", StringComparer.OrdinalIgnoreCase) &&
+                await db.PasskeyCredentials.AsNoTracking().AnyAsync(item => item.UserId == user.Id.ToString(), cancellationToken);
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordMfaChallenge(
+                AdaptiveMfaMethodPolicy.Resolve(challengePasskey, challengePasskey, hasTotp: true, pending.IsUnfamiliarDevice).PreferredMethod,
+                pending.IsUnfamiliarDevice);
             return new(true, $"/Account/Mfa?returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
         }
 
         var unfamiliarDevice = RiskRecorder(context) is not null &&
             await IsUnfamiliarDeviceAsync(context, user, await HasRecognizedBrowserSessionAsync(context, user), cancellationToken);
         var authTime = await SignInAsync(context, user, authenticationMethods, mfaCompleted: false, cancellationToken);
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordSignInCompleted(authenticationMethods, null, His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.ClientTier(configuration, safeReturnUrl));
         if (RiskRecorder(context) is { } recorder)
         {
             // The entity still holds the pre-reset failure count of this password sign-in.
@@ -282,6 +288,7 @@ public sealed class OidcLoginCompletionService(
             await passkeyPolicy.IsPrivilegedAsync(userId, cancellationToken))
         {
             Logger(context)?.LogWarning("Refused device approval as the second factor of privileged account {UserId}.", userId);
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDeviceApproval("blocked");
             return null;
         }
 
@@ -344,6 +351,7 @@ public sealed class OidcLoginCompletionService(
             if (hasPasskey && !passkeyWasPrimary && passkeyMode == His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyMode.Enforce)
             {
                 logger?.LogWarning("Privileged account {UserId} tried a one-time code although it has a passkey; refused.", pending.UserId);
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordSignInFailed("mfa", "passkey_required");
                 return new(PendingMfaCompletionStatus.PasskeyRequired, null);
             }
             logger?.LogWarning(
@@ -467,7 +475,8 @@ public sealed class OidcLoginCompletionService(
     public async Task<string?> CompleteMfaWithPasskeyAsync(
         HttpContext context,
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string secondFactorMetric = "passkey")
     {
         var pending = TryGetPendingMfaContext(context);
         if (pending is null || pending.UserId != userId)
@@ -487,7 +496,7 @@ public sealed class OidcLoginCompletionService(
         if (user is null || !user.IsActive)
             return null;
 
-        return await CompletePendingMfaAsync(context, pending, user, "passkey");
+        return await CompletePendingMfaAsync(context, pending, user, "passkey", secondFactorMetric: secondFactorMetric);
     }
 
     internal static bool PrimaryWasPasskey(PendingMfaContext pending) =>
@@ -521,7 +530,13 @@ public sealed class OidcLoginCompletionService(
             identityService,
             user);
         var zeroTrustClaims = await ResolveZeroTrustClaimsAsync(context, user.Id, cancellationToken);
+        // Every completed interactive sign-in (password, LDAP, external IdP, SAML, passkey, mTLS,
+        // each after its MFA step) ends here exactly once. The tracked user is written by the
+        // known-device save below; only when that save does not happen is one UPDATE issued.
+        var signedInAt = DateTime.UtcNow;
+        user.LastLoginAt = signedInAt;
         var deviceSignIn = await RecordKnownDeviceAsync(context, user, mfaCompleted, cancellationToken);
+        await PersistLastLoginAsync(context, user, signedInAt, cancellationToken);
         if (deviceSignIn is not null)
         {
             zeroTrustClaims = [.. zeroTrustClaims, new Claim(UnfamiliarDevicePolicy.DeviceClaim, deviceSignIn.Device.Id.ToString())];
@@ -550,6 +565,30 @@ public sealed class OidcLoginCompletionService(
         if (deviceSignIn is { WasTrusted: false })
             await NotifyNewDeviceAsync(context, user, deviceSignIn, cancellationToken);
         return authTime;
+    }
+
+    /// <summary>
+    /// Writes <see cref="User.LastLoginAt"/> when the known-device save did not already persist it
+    /// (device tracking off, the registry failed, or the user entity is not tracked by this
+    /// context). Bookkeeping only: a failure is logged and the sign-in continues.
+    /// </summary>
+    private async Task PersistLastLoginAsync(HttpContext context, User user, DateTime signedInAt, CancellationToken cancellationToken)
+    {
+        var entry = db.Entry(user);
+        if (entry.State == EntityState.Unchanged ||
+            (entry.State is EntityState.Modified or EntityState.Added && !entry.Property(item => item.LastLoginAt).IsModified))
+            return;
+        try
+        {
+            await db.Users.Where(item => item.Id == user.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LastLoginAt, signedInAt), cancellationToken);
+            if (entry.State == EntityState.Modified)
+                entry.Property(item => item.LastLoginAt).IsModified = false;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger(context)?.LogWarning(exception, "Last sign-in time could not be recorded for {UserId}.", user.Id);
+        }
     }
 
     /// <summary>
@@ -609,7 +648,8 @@ public sealed class OidcLoginCompletionService(
         User user,
         string authenticationMethod,
         int? failedMfaAttempts = null,
-        IReadOnlyCollection<string>? extraMethods = null)
+        IReadOnlyCollection<string>? extraMethods = null,
+        string? secondFactorMetric = null)
     {
         await DeletePendingMfaAsync(context, pending.PendingId);
         var methods = pending.AuthenticationMethods
@@ -618,6 +658,8 @@ public sealed class OidcLoginCompletionService(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var authTime = await SignInAsync(context, user, methods, mfaCompleted: true, context.RequestAborted);
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordSignInCompleted(pending.AuthenticationMethods, secondFactorMetric ?? authenticationMethod,
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.ClientTier(configuration, pending.ReturnUrl));
         var riskRecorder = RiskRecorder(context);
         if (riskRecorder is not null)
             await riskRecorder.RecordAsync(SignInRiskOrigin.From(context), user, new(
@@ -635,8 +677,33 @@ public sealed class OidcLoginCompletionService(
     private static ISignInRiskRecorder? RiskRecorder(HttpContext context) =>
         context.RequestServices?.GetService<ISignInRiskRecorder>();
 
-    private static Task RecordRiskAsync(HttpContext context, User user, SignInRiskAttempt attempt) =>
-        RiskRecorder(context)?.RecordAsync(SignInRiskOrigin.From(context), user, attempt) ?? Task.CompletedTask;
+    private static Task RecordRiskAsync(HttpContext context, User user, SignInRiskAttempt attempt)
+    {
+        RecordFailureMetric(attempt);
+        return RiskRecorder(context)?.RecordAsync(SignInRiskOrigin.From(context), user, attempt) ?? Task.CompletedTask;
+    }
+
+    /// <summary>identity_signin_failed_total for a refused attempt (primary or MFA stage); successes are counted where they complete.</summary>
+    private static void RecordFailureMetric(SignInRiskAttempt attempt)
+    {
+        var stage = attempt.EventType switch
+        {
+            RiskEventTypes.LoginFailed => "primary",
+            RiskEventTypes.MfaFailed => "mfa",
+            _ => null
+        };
+        if (stage is null)
+            return;
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordSignInFailed(stage, attempt.Outcome switch
+        {
+            "invalid_password" => "invalid_credentials",
+            "locked_out" => "locked",
+            "invalid_code" => "mfa_invalid",
+            "invalid_recovery_code" => "recovery_code_invalid",
+            null => "unknown",
+            var outcome => outcome
+        });
+    }
 
     /// <summary>
     /// Risk event for a primary failure the password endpoint rejected before reaching this
@@ -648,6 +715,7 @@ public sealed class OidcLoginCompletionService(
         var attempt = new SignInRiskAttempt(RiskEventTypes.LoginFailed, authenticationMethods, Outcome: outcome);
         if (!detached)
             return RecordRiskAsync(context, user, attempt);
+        RecordFailureMetric(attempt);
         RiskRecorder(context)?.RecordDetached(SignInRiskOrigin.From(context), user, attempt);
         return Task.CompletedTask;
     }

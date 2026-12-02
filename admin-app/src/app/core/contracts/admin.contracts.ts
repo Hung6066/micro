@@ -264,6 +264,38 @@ export interface AccessRequest {
   accessRevokedAt?: string | null;
 }
 
+/** A requested role of a legacy approval and whether the subject still holds it. */
+export interface LegacyApprovalRole {
+  id: string;
+  name: string | null;
+  stillHeld: boolean;
+}
+
+/**
+ * An access request approved before time-bound access existed: the approval replaced the
+ * subject's roles permanently (no recorded grant, no access expiry) and was not cleaned up yet.
+ */
+export interface LegacyApproval {
+  id: string;
+  subjectUserId: string;
+  subjectEmail: string | null;
+  requestedRoles: LegacyApprovalRole[];
+  currentRoles: string[];
+  approvedBy: string | null;
+  approvedByEmail: string | null;
+  decidedAt: string | null;
+  requestedAt: string;
+  reason: string;
+}
+
+export interface LegacyRolesRemoval {
+  id: string;
+  status: string;
+  accessRevokedAt: string | null;
+  removedRoles: string[];
+  retainedRoles: string[];
+}
+
 export interface AccessReview {
   id: string;
   subjectUserId: string;

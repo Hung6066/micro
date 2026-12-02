@@ -104,7 +104,7 @@ public static class RiskEndpoints
         var now = clock.GetUtcNow().UtcDateTime;
         var windows = new[] { ("24h", now.AddHours(-24)), ("7d", now.AddDays(-7)) };
         var scored = RiskEventTypes.Scored.ToArray();
-        var wouldAct = RiskEventTypes.WouldAct.ToArray();
+        var wouldAct = RiskEventTypes.WouldAct.Concat([RiskPolicyEventTypes.StepUpRequired, RiskPolicyEventTypes.Denied]).ToArray();
         var result = new Dictionary<string, object>();
         foreach (var (name, since) in windows)
         {
@@ -127,12 +127,19 @@ public static class RiskEndpoints
                 total = bands.Values.Sum(),
                 wouldStepUp = acts.FirstOrDefault(item => item.Key == RiskEventTypes.WouldStepUp)?.Count ?? 0,
                 wouldDeny = acts.FirstOrDefault(item => item.Key == RiskEventTypes.WouldDeny)?.Count ?? 0,
+                // Enforce mode: what the policy actually refused (step-up demanded, request denied).
+                steppedUp = acts.FirstOrDefault(item => item.Key == RiskPolicyEventTypes.StepUpRequired)?.Count ?? 0,
+                denied = acts.FirstOrDefault(item => item.Key == RiskPolicyEventTypes.Denied)?.Count ?? 0,
             };
         }
 
         await AdminAudit.LogAsync(audit, http, "VIEW", "RiskSummary", "24h,7d", ct);
+        var mode = RiskPolicyOptions.ResolveMode(configuration);
         return Results.Ok(new { generatedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc), windows = result,
-            reportOnly = RiskPolicyOptions.ResolveMode(configuration) != RiskPolicyMode.Enforce });
+            // Security:RiskPolicy:Mode (off, report or enforce): in enforce, journeys that declare a
+            // maximum risk band refuse; reportOnly is kept for older clients.
+            mode = mode.ToString().ToLowerInvariant(),
+            reportOnly = mode != RiskPolicyMode.Enforce });
     }
 
     private static string Fit(string value) => value.Length <= 100 ? value : value[..100];

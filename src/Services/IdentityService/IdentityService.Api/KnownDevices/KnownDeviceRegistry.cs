@@ -114,9 +114,14 @@ public sealed class KnownDeviceRegistry(IdentityDbContext db, IConfiguration con
         device.LastSeenAt = now;
         device.LastIpMasked = info.MaskedIp;
         device.LastLocation = info.Location;
+        var becomesTrusted = trust && device.TrustedAt is null;
         if (trust)
             device.TrustedAt ??= now;
         await db.SaveChangesAsync(ct);
+        if (isNew)
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordKnownDevice("new");
+        if (becomesTrusted)
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordKnownDevice("trusted");
 
         AppendCookie(context, token, configuration);
         return new(device, wasTrusted, isNew);
@@ -175,9 +180,12 @@ public sealed class KnownDeviceRegistry(IdentityDbContext db, IConfiguration con
                 item => item.Id == deviceId && item.UserId == userId && item.RevokedAt == null, ct);
             if (device is null)
                 return null;
+            var becomesTrusted = device.TrustedAt is null;
             device.TrustedAt ??= DateTime.UtcNow;
             device.LastSeenAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
+            if (becomesTrusted)
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordKnownDevice("trusted");
             return device;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

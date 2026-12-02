@@ -89,7 +89,7 @@ public static class AdminTableEndpoints
         foreach (var user in users)
         {
             if (deactivating)
-                await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(http.RequestServices, user.Id, ct);
+                await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(http.RequestServices, user.Id, ct, reason: "deactivated");
             await AuditAsync(audit, http, deactivating ? "DEACTIVATE" : "ACTIVATE", "User", user.Id.ToString(), ct);
         }
         await AuditAsync(audit, http, "BULK_ACTION", "User", request.ActionId, ct);

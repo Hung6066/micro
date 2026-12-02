@@ -150,7 +150,8 @@ public sealed class AccountRecoveryEndpointTests
         Assert.False(string.IsNullOrWhiteSpace(current));
         Assert.Equal(HttpStatusCode.BadRequest,
             (await session.DeleteWithCookiesAsync($"{IdentityApiRoutes.Sessions}/{current}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent,
+        // A session id that is not one of the caller's sessions is not found (never deleted).
+        Assert.Equal(HttpStatusCode.NotFound,
             (await session.DeleteWithCookiesAsync($"{IdentityApiRoutes.Sessions}/non-current-session")).StatusCode);
         Assert.Equal(HttpStatusCode.OK,
             (await session.DeleteWithCookiesAsync(IdentityApiRoutes.Sessions)).StatusCode);

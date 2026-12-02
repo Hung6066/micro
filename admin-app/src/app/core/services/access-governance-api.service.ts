@@ -15,6 +15,8 @@ import {
   AuthorizationPolicy,
   AuditLogRow,
   BreakGlassRequest,
+  LegacyApproval,
+  LegacyRolesRemoval,
   PermissionDefinition,
   PolicySimulationResult,
   Role,
@@ -29,6 +31,9 @@ export type {
   AuthorizationPolicy,
   AuditLogRow,
   BreakGlassRequest,
+  LegacyApproval,
+  LegacyApprovalRole,
+  LegacyRolesRemoval,
   PermissionDefinition,
   Role,
   User,
@@ -276,6 +281,21 @@ export class AccessGovernanceApiService {
       Pick<AccessRequest, "id" | "status" | "accessExpiresAt" | "accessRevokedAt">
     >(
       `${this.baseUrl}${identityWorkbenchActionPath(IDENTITY_WORKBENCH_RESOURCES.accessRequests, id, "revoke")}`,
+      {},
+    );
+  }
+
+  /** Approved before time-bound access existed and not cleaned up yet. */
+  getLegacyApprovals(): Observable<LegacyApproval[]> {
+    return this.http.get<LegacyApproval[]>(
+      `${this.baseUrl}${identityWorkbenchPath(IDENTITY_WORKBENCH_RESOURCES.accessRequests)}/legacy-approvals`,
+    );
+  }
+
+  /** Removes the requested roles the subject still holds and marks the request revoked (fresh MFA). */
+  removeLegacyRoles(id: string): Observable<LegacyRolesRemoval> {
+    return this.http.post<LegacyRolesRemoval>(
+      `${this.baseUrl}${identityWorkbenchActionPath(IDENTITY_WORKBENCH_RESOURCES.accessRequests, id, "remove-legacy-roles")}`,
       {},
     );
   }

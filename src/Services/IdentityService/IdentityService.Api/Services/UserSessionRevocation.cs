@@ -14,8 +14,11 @@ namespace His.Hope.IdentityService.Api.Services;
 /// </summary>
 internal static class UserSessionRevocation
 {
-    public static async Task RevokeAllAsync(IServiceProvider services, Guid userId, CancellationToken ct)
+    /// <param name="reason">Low-cardinality cause for identity_tokens_revoked_total (incident, leaver, deactivated, not_me, access_grant_ended, ...).</param>
+    public static async Task RevokeAllAsync(IServiceProvider services, Guid userId, CancellationToken ct, string reason = "other")
     {
+        His.Hope.IdentityService.Api.Metrics.IdentitySloMetrics.RecordTokenRevoked(
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.Label(reason));
         await services.GetRequiredService<ITokenBlacklistService>().RevokeAllUserTokensAsync(userId.ToString(), ct);
         await services.GetRequiredService<IOpenIddictSubjectRevoker>().RevokeAllAsync(userId, ct);
         if (services.GetService<IConnectionMultiplexer>() is { } redis)

@@ -714,6 +714,98 @@ public static class AccessGovernanceEndpoints
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesWrite)
             .WithTenantMutationScope();
 
+        // Legacy approvals (before micro d11d90ea approval replaced the subject's roles for good):
+        // no recorded grant, no access expiry, not cleaned up yet. Listed with the subject's
+        // current roles so an admin can take back what is still held.
+        group.MapGet("/access-requests/legacy-approvals", async (
+            IdentityDbContext db,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var filter = IamTenantHttpContext.RequireFilter(http);
+            var query = db.AccessRequests.AsNoTracking()
+                .Where(item => item.Status == "approved" && item.AccessRevokedAt == null &&
+                               item.AccessExpiresAt == null && item.GrantedRoleIdsJson == null);
+            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            {
+                query = query.Where(item => db.UserClaims.Any(claim =>
+                    claim.UserId == item.SubjectUserId &&
+                    claim.ClaimType == IamTenantScopeResolver.TenantMembershipClaimType &&
+                    claim.ClaimValue != null && allowedTenantKeys.Contains(claim.ClaimValue)));
+            }
+
+            var requests = await query.OrderByDescending(item => item.DecidedAt ?? item.RequestedAt).Take(200).ToListAsync(ct);
+            var requestedRoleIds = requests.SelectMany(item => AccessRequestGrantService.ParseRoleIds(item.RoleIdsJson)).Distinct().ToArray();
+            var subjectIds = requests.Select(item => item.SubjectUserId).Distinct().ToArray();
+            var approverIds = requests
+                .Select(item => Guid.TryParse(item.ApprovedBy, out var approver) ? approver : Guid.Empty)
+                .Where(approver => approver != Guid.Empty).Distinct().ToArray();
+            var userIds = subjectIds.Concat(approverIds).Distinct().ToArray();
+            var emails = await db.Users.AsNoTracking().Where(user => userIds.Contains(user.Id))
+                .Select(user => new { user.Id, Email = user.Email ?? user.UserName })
+                .ToDictionaryAsync(user => user.Id, user => user.Email, ct);
+            var currentRoles = (await (
+                    from link in db.UserRoles.AsNoTracking()
+                    join role in db.Roles.AsNoTracking() on link.RoleId equals role.Id
+                    where subjectIds.Contains(link.UserId)
+                    select new { link.UserId, role.Id, role.Name }).ToListAsync(ct))
+                .GroupBy(item => item.UserId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+            var roleNames = await db.Roles.AsNoTracking().Where(role => requestedRoleIds.Contains(role.Id))
+                .ToDictionaryAsync(role => role.Id, role => role.Name, ct);
+
+            return Results.Ok(requests.Select(item =>
+            {
+                var held = currentRoles.GetValueOrDefault(item.SubjectUserId) ?? [];
+                var requested = AccessRequestGrantService.ParseRoleIds(item.RoleIdsJson)
+                    .Select(roleId => new LegacyApprovalRoleDto(roleId, roleNames.GetValueOrDefault(roleId), held.Any(link => link.Id == roleId)))
+                    .OrderBy(role => role.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                Guid? approverId = Guid.TryParse(item.ApprovedBy, out var approver) ? approver : null;
+                return new LegacyApprovalDto(
+                    item.Id,
+                    item.SubjectUserId,
+                    emails.GetValueOrDefault(item.SubjectUserId),
+                    requested,
+                    held.Select(link => link.Name ?? link.Id.ToString()).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    item.ApprovedBy,
+                    approverId is { } id ? emails.GetValueOrDefault(id) : null,
+                    item.DecidedAt,
+                    item.RequestedAt,
+                    item.Reason);
+            }).ToList());
+        }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesRead)
+            .WithTenantReadScope(HisHopePermissions.Admin.RolesRead);
+
+        // Clean-up of one legacy approval: removes only the requested roles the subject still
+        // holds, marks the request revoked and ends the subject's sessions. Fresh MFA; one
+        // admin is enough (it only takes access away). Audited.
+        group.MapPost("/access-requests/{id:guid}/remove-legacy-roles", async (
+            Guid id,
+            HttpContext http,
+            IdentityDbContext identityDb,
+            AccessRequestGrantService grants,
+            IAuditService audit,
+            CancellationToken ct) =>
+        {
+            if (StepUpAuthenticationGuard.RequireFreshMfa(http) is { } stepUp) return stepUp;
+            var item = Guard.Against.NotFound(
+                await identityDb.AccessRequests.FirstOrDefaultAsync(request => request.Id == id, ct), "AccessRequest", id);
+            var filter = IamTenantHttpContext.RequireFilter(http);
+            if (await IamTenantAccessGuard.EnsureUserAccessAsync(identityDb, item.SubjectUserId, filter, ct) is { } accessError)
+                return accessError;
+            if (item.Status != "approved" || item.AccessRevokedAt is not null)
+                return Results.Conflict(new { errorCode = "access_not_active" });
+            if (!AccessRequestGrantService.IsLegacyApproval(item))
+                return Results.Conflict(new { errorCode = "access_request_not_legacy" });
+            var outcome = await grants.RemoveLegacyRolesAsync(item, DateTime.UtcNow, ct);
+            await AdminAudit.LogAuthorizationChangeAsync(identityDb, http, "ACCESS_LEGACY_REMOVE", "AccessRequest", id.ToString(),
+                "Roles of a legacy (permanent) access request approval removed.", item.RoleIdsJson, AccessRequestGrantService.Snapshot(item, outcome), ct);
+            await AdminAudit.LogAsync(audit, http, "ACCESS_LEGACY_REMOVE", "AccessRequest", id.ToString(), ct);
+            return Results.Ok(new { item.Id, item.Status, item.AccessRevokedAt, removedRoles = outcome.RemovedRoles, retainedRoles = outcome.RetainedRoles });
+        }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesWrite)
+            .WithTenantMutationScope();
+
         group.MapPost("/access-requests/{id:guid}/reject", async (
             Guid id,
             HttpContext http,
@@ -974,6 +1066,8 @@ public static class AccessGovernanceEndpoints
     public sealed record AccessRequestCreateRequest(Guid SubjectUserId, string[] RoleIds, string Reason, int ExpiryHours = 24);
     /// <summary>ExpiresAt is the pending deadline; AccessExpiresAt ends the approved access (null for legacy approvals); GrantedRoleIdsJson lists the roles the approval actually added.</summary>
     public sealed record AccessRequestDto(Guid Id, Guid SubjectUserId, string RequestedBy, string RoleIdsJson, string Reason, string Status, string? ApprovedBy, DateTime RequestedAt, DateTime? DecidedAt, DateTime ExpiresAt, int AccessDurationHours, string? GrantedRoleIdsJson, DateTime? AccessExpiresAt, DateTime? AccessRevokedAt);
+    public sealed record LegacyApprovalRoleDto(Guid Id, string? Name, bool StillHeld);
+    public sealed record LegacyApprovalDto(Guid Id, Guid SubjectUserId, string? SubjectEmail, IReadOnlyList<LegacyApprovalRoleDto> RequestedRoles, IReadOnlyList<string> CurrentRoles, string? ApprovedBy, string? ApprovedByEmail, DateTime? DecidedAt, DateTime RequestedAt, string Reason);
     public sealed record AccessReviewCreateRequest(Guid SubjectUserId, string[] RoleIds, int DueDays = 30);
     public sealed record AccessReviewDto(Guid Id, Guid SubjectUserId, string Reviewer, string RoleIdsJson, string Status, string? DecisionReason, DateTime CreatedAt, DateTime DueAt, DateTime? DecidedAt);
 

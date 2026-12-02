@@ -14,7 +14,7 @@ internal sealed class UserSessionRevoker(IServiceProvider services, IApplication
 {
     public async Task RevokeAllAsync(Guid userId, string source, string reason, CancellationToken ct)
     {
-        await UserSessionRevocation.RevokeAllAsync(services, userId, ct);
+        await UserSessionRevocation.RevokeAllAsync(services, userId, ct, reason: "leaver");
         db.AuditLogs.Add(new AuditLog
         {
             UserId = "system",

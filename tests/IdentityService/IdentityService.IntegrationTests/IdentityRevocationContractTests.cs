@@ -86,7 +86,7 @@ public sealed class IdentityRevocationContractTests(IdentityServiceTestFixture f
     {
         var type = typeof(KnownDeviceSessions).Assembly.GetType("His.Hope.IdentityService.Api.Services.UserSessionRevocation", throwOnError: true)!;
         var method = type.GetMethod("RevokeAllAsync", BindingFlags.Public | BindingFlags.Static)!;
-        await (Task)method.Invoke(null, [services, userId, CancellationToken.None])!;
+        await (Task)method.Invoke(null, [services, userId, CancellationToken.None, "contract_test"])!;
     }
 
     // The store IdentityService itself registers (service platform); the identity prefix defaults

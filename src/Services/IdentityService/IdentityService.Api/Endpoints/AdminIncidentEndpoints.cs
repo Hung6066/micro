@@ -199,7 +199,7 @@ public static class AdminIncidentEndpoints
 
             await db.SaveChangesAsync(ct);
             await tokenBlacklist.RevokeAllUserTokensAsync(id.ToString(), ct);
-            await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(http.RequestServices, id, ct);
+            await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(http.RequestServices, id, ct, reason: "incident");
             await AdminAudit.LogAuthorizationChangeAsync(
                 db, http, "CREDENTIAL_RESET", "User", id.ToString(), request.Reason.Trim(),
                 null,

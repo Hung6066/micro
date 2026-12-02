@@ -16,6 +16,7 @@ import { MatSelectModule } from "@angular/material/select";
 import {
   AccessGovernanceApiService,
   AccessRequest,
+  LegacyApproval,
   Role,
   User,
 } from "../../core/services/access-governance-api.service";
@@ -26,6 +27,7 @@ import {
 } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import {
+  HisHopeConfirmDialogComponent,
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
@@ -33,6 +35,7 @@ import {
   HisHopePageLayoutComponent,
   HisHopeToastService,
 } from "@his-hope/frontend-foundation/ui";
+import { AdminConfirmState } from "../../core/services/admin-confirm-state";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
@@ -49,6 +52,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    HisHopeConfirmDialogComponent,
     HisHopeDataTableCellDirective,
     HisHopeDataTableComponent,
     HisHopePageHeaderComponent,
@@ -179,10 +183,48 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
                   (pressed)="revokeByRow(row)"
                 /></div></ng-template></hh-data-table></mat-card-content
       ></mat-card>
+      <mat-card class="table-card"
+        ><mat-card-header
+          ><mat-card-title>{{
+            "admin.legacyApprovals" | hhTranslate: "Legacy approvals"
+          }}</mat-card-title></mat-card-header
+        ><mat-card-content>
+          <p class="legacy-notice">
+            {{
+              "admin.legacyApprovalsNotice"
+                | hhTranslate
+                  : "Approved before access became time-bound: these approvals gave the requested roles for good. Remove the roles the person still holds when they no longer need them; their sessions end."
+            }}
+          </p>
+          <hh-data-table
+            [label]="'admin.legacyApprovals' | hhTranslate: 'Legacy approvals'"
+            [columns]="legacyColumns"
+            [rows]="legacyRows"
+            [loading]="state.loading"
+            [empty]="!state.loading && !legacyApprovals.length"
+            ><ng-template hhDataTableCell="actions" let-row
+              ><hh-action-button
+                kind="danger"
+                icon="remove_moderator"
+                [label]="
+                  'admin.removeLegacyRoles' | hhTranslate: 'Remove these roles'
+                "
+                [disabled]="busy || !canWrite"
+                (pressed)="askRemoveLegacyRolesByRow(row)"
+            /></ng-template></hh-data-table></mat-card-content
+      ></mat-card>
+      <hh-confirm-dialog
+        [open]="confirm.open"
+        [title]="confirm.title"
+        [message]="confirm.message"
+        [confirmLabel]="confirm.confirmLabel"
+        (confirmed)="confirm.confirm()"
+        (cancelled)="confirm.cancel()"
+      />
     </hh-page-layout>
   `,
   styles: [
-    ":host{display:block}.form-grid{display:grid;gap:var(--space-md)}.notice{padding:var(--space-md);border:1px solid var(--border-default);border-radius:var(--radius-card);background:var(--surface-muted);color:var(--text-secondary)}.error{color:var(--color-danger)}.table-card{margin-top:var(--space-lg)}.action-cell{display:flex;gap:var(--space-sm)}",
+    ":host{display:block}.form-grid{display:grid;gap:var(--space-md)}.notice{padding:var(--space-md);border:1px solid var(--border-default);border-radius:var(--radius-card);background:var(--surface-muted);color:var(--text-secondary)}.error{color:var(--color-danger)}.table-card{margin-top:var(--space-lg)}.action-cell{display:flex;gap:var(--space-sm)}.legacy-notice{margin:0 0 var(--space-md);color:var(--text-secondary)}",
   ],
 })
 export class AccessRequestsPageComponent implements OnInit {
@@ -197,6 +239,7 @@ export class AccessRequestsPageComponent implements OnInit {
     users: User[];
     roles: Role[];
     requests: AccessRequest[];
+    legacy: LegacyApproval[];
   }>({
     destroyRef: this.destroyRef,
     i18n: this.i18n,
@@ -206,6 +249,8 @@ export class AccessRequestsPageComponent implements OnInit {
   users: User[] = [];
   roles: Role[] = [];
   requests: AccessRequest[] = [];
+  legacyApprovals: LegacyApproval[] = [];
+  readonly confirm = new AdminConfirmState();
   busy = false;
   get error(): string {
     return this.state.error;
@@ -268,6 +313,50 @@ export class AccessRequestsPageComponent implements OnInit {
       },
     ];
   }
+  get legacyRows(): Record<string, unknown>[] {
+    return this.legacyApprovals.map((item) => ({
+      id: item.id,
+      subject: item.subjectEmail || item.subjectUserId,
+      requestedRoles: this.legacyRequestedRolesLabel(item),
+      currentRoles: item.currentRoles.join(", ") || "-",
+      approver: item.approvedByEmail || item.approvedBy || "-",
+      decidedAt: item.decidedAt ?? item.requestedAt,
+    }));
+  }
+  get legacyColumns(): HisHopeDataTableColumn[] {
+    this.i18n.locale();
+    return [
+      { key: "subject", label: this.i18n.t("admin.subject", "Subject") },
+      {
+        key: "requestedRoles",
+        label: this.i18n.t("admin.legacyRequestedRoles", "Requested roles (still held)"),
+      },
+      {
+        key: "currentRoles",
+        label: this.i18n.t("admin.legacyCurrentRoles", "Current roles"),
+      },
+      { key: "approver", label: this.i18n.t("admin.approver", "Approver") },
+      {
+        key: "decidedAt",
+        label: this.i18n.t("admin.approvedAt", "Approved"),
+        format: "dateTime",
+      },
+      {
+        key: "actions",
+        label: this.i18n.t("admin.actions", "Actions"),
+        sortable: false,
+        hideable: false,
+      },
+    ];
+  }
+  /** Requested roles, the ones the subject still holds marked with an asterisk. */
+  legacyRequestedRolesLabel(item: LegacyApproval): string {
+    return (
+      item.requestedRoles
+        .map((role) => `${role.name ?? role.id}${role.stillHeld ? " *" : ""}`)
+        .join(", ") || "-"
+    );
+  }
   ngOnInit(): void {
     this.load();
     this.tenantContext.bindTenantReload(this.destroyRef, () => this.load());
@@ -279,11 +368,16 @@ export class AccessRequestsPageComponent implements OnInit {
         users: this.api.getUsers(),
         roles: this.api.getRoles(),
         requests: this.api.getAccessRequests(),
+        // A failing legacy list must not hide the requests themselves.
+        legacy: this.api
+          .getLegacyApprovals()
+          .pipe(catchError(() => of([] as LegacyApproval[]))),
       }).pipe(
         tap((state) => {
           this.users = state.users;
           this.roles = state.roles;
           this.requests = state.requests;
+          this.legacyApprovals = state.legacy;
           this.cdr.markForCheck();
         }),
         catchError(() => {
@@ -291,7 +385,7 @@ export class AccessRequestsPageComponent implements OnInit {
             "admin.loadAccessGovernanceFailed",
             "Unable to load access request data.",
           );
-          return of({ users: [], roles: [], requests: [] });
+          return of({ users: [], roles: [], requests: [], legacy: [] });
         }),
       ),
     );
@@ -370,6 +464,46 @@ export class AccessRequestsPageComponent implements OnInit {
     if (item) {
       this.revoke(item);
     }
+  }
+  /** Asks before removing the roles a legacy approval gave (the subject's sessions end too). */
+  askRemoveLegacyRoles(item: LegacyApproval): void {
+    if (!this.canWrite) return;
+    const held = item.requestedRoles
+      .filter((role) => role.stillHeld)
+      .map((role) => role.name ?? role.id);
+    const subject = item.subjectEmail || item.subjectUserId;
+    this.confirm.ask(
+      held.length
+        ? this.i18n.t(
+            "admin.removeLegacyRolesConfirm",
+            "Remove {{roles}} from {{subject}}? Their sessions end and the request is marked revoked.",
+            { roles: held.join(", "), subject },
+          )
+        : this.i18n.t(
+            "admin.removeLegacyRolesNoneHeld",
+            "{{subject}} no longer holds any of the requested roles. Mark the request revoked?",
+            { subject },
+          ),
+      () => this.removeLegacyRoles(item),
+      {
+        title: this.i18n.t("admin.removeLegacyRolesTitle", "Remove legacy roles"),
+        confirmLabel: this.i18n.t("admin.removeLegacyRoles", "Remove these roles"),
+      },
+    );
+    this.cdr.markForCheck();
+  }
+  askRemoveLegacyRolesByRow(row: Record<string, unknown>): void {
+    const item = this.legacyApprovals.find((approval) => approval.id === row["id"]);
+    if (item) {
+      this.askRemoveLegacyRoles(item);
+    }
+  }
+  removeLegacyRoles(item: LegacyApproval): void {
+    this.mutate(
+      this.api.removeLegacyRoles(item.id),
+      "admin.legacyRolesRemoved",
+      "Legacy roles removed.",
+    );
   }
   approveByRow(row: Record<string, unknown>): void {
     const item = this.requests.find((request) => request.id === row["id"]);

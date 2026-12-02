@@ -49,7 +49,17 @@ public static class StepUpAuthenticationGuard
 
     public static IResult? RequireFreshMfa(
         HttpContext http,
-        int maxAgeMinutes = DefaultMaxAgeMinutes) =>
+        int maxAgeMinutes = DefaultMaxAgeMinutes)
+    {
+        var refusal = Evaluate(http, maxAgeMinutes);
+        if (refusal is not null)
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordStepUpRequired(
+                HasFreshMfa(http.User, maxAgeMinutes) ? "passkey_required" : "stale_mfa",
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.JourneyOf(http));
+        return refusal;
+    }
+
+    private static IResult? Evaluate(HttpContext http, int maxAgeMinutes) =>
         HasFreshMfa(http.User, maxAgeMinutes) && RequiresPasskey(http)
             ? Results.Problem(
                 statusCode: StatusCodes.Status403Forbidden,

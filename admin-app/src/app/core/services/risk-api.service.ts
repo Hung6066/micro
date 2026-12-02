@@ -41,10 +41,19 @@ export interface RiskWindowSummary {
   total: number;
   wouldStepUp: number;
   wouldDeny: number;
+  /** Enforce mode: step-ups the policy demanded. Absent on older servers. */
+  steppedUp?: number;
+  /** Enforce mode: requests the policy refused. Absent on older servers. */
+  denied?: number;
 }
+
+/** Security:RiskPolicy:Mode on the server. */
+export type RiskPolicyMode = "off" | "report" | "enforce";
 
 export interface RiskSummary {
   generatedAt: string;
+  /** Absent on servers that only report reportOnly. */
+  mode?: RiskPolicyMode;
   reportOnly: boolean;
   windows: { "24h": RiskWindowSummary; "7d": RiskWindowSummary };
 }

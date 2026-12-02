@@ -118,6 +118,8 @@ public static class IdentityServiceEndpointExtensions
         auth.MapAccountRecoveryEndpoints();
         // Known devices and "Có phải bạn không?" prompts share the /sessions route group.
         auth.MapKnownDeviceEndpoints();
+        // Self-service second factors (passkey list/remove, recovery codes, authenticator off).
+        auth.MapAccountSecurityEndpoints();
 
         // Account linking endpoints
         auth.MapGroup("/account").MapAccountLinkingEndpoints();
@@ -514,6 +516,7 @@ public static class IdentityServiceEndpointExtensions
 
         app.MapNotMeEndpoints();
         app.MapAccountDevicesPage();
+        app.MapAccountSecurityPage();
 
         // Logout confirmation page
         app.MapGet("/Account/Logout", (HttpContext httpContext) =>
@@ -1311,6 +1314,8 @@ body{{
                 // Zero Trust 3.5 R0: report-only risk event; the response stays identical.
                 if (user is not null)
                     await completion.RecordPrimaryFailureAsync(httpContext, user, ["pwd"], user.IsActive ? "locked_out" : "inactive", detached: true);
+                else
+                    His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordSignInFailed("primary", "invalid_credentials");
                 return Results.Redirect(LoginErrorRedirect());
             }
 

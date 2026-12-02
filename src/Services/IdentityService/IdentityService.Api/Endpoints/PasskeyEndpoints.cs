@@ -330,7 +330,7 @@ public static class PasskeyEndpoints
             }
 
             await redis.GetDatabase().KeyDeleteAsync(NativeMfaKey(ticket));
-            var redirectUrl = await completion.CompleteMfaWithPasskeyAsync(context, state.UserId, ct);
+            var redirectUrl = await completion.CompleteMfaWithPasskeyAsync(context, state.UserId, ct, secondFactorMetric: "mobile_approval");
             return redirectUrl is null
                 ? Results.Unauthorized()
                 : Results.Ok(new { status = "approved", redirectUrl });

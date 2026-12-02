@@ -1,5 +1,9 @@
-/** Read permissions for admin-app routes (client-side defense-in-depth). */
-export const ADMIN_ROUTE_READ_PERMISSIONS: Readonly<Record<string, string>> = {
+/**
+ * Read permissions for admin-app routes (client-side defense-in-depth).
+ * `null` marks a route that is intentionally open to every operator admin: listing it keeps
+ * that decision explicit instead of leaving the route unmapped by accident.
+ */
+export const ADMIN_ROUTE_READ_PERMISSIONS: Readonly<Record<string, string | null>> = {
   "iam/overview": "admin.roles.read",
   "iam/scopes": "admin.roles.read",
   "iam/users": "admin.users.read",
@@ -31,6 +35,12 @@ export const ADMIN_ROUTE_READ_PERMISSIONS: Readonly<Record<string, string>> = {
   "iam/break-glass": "admin.roles.read",
   "iam/infra-audit": "admin.roles.read",
   "iam/agent-root": "admin.roles.read",
+  // Super-admin only, enforced server-side (audited); the client gate matches the other IAM pages.
+  "iam/risk": "admin.roles.read",
+  // Open to every operator admin on purpose: anyone may request database access; each action
+  // (request, approve, console) is checked by IdentityService against the caller's roles.
+  "iam/db-access": null,
+  "iam/db-access/console/:grantId": null,
   "iam/security": "admin.roles.read",
   "iam/zero-trust": "admin.roles.read",
   "iam/zero-trust/access-review": "admin.roles.read",
@@ -49,5 +59,5 @@ export const ADMIN_ROUTE_READ_PERMISSIONS: Readonly<Record<string, string>> = {
 };
 
 export function resolveAdminRoutePermission(path: string): string | undefined {
-  return ADMIN_ROUTE_READ_PERMISSIONS[path];
+  return ADMIN_ROUTE_READ_PERMISSIONS[path] ?? undefined;
 }

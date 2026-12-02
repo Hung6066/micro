@@ -141,7 +141,7 @@ public static class HrWebhookEndpoints
                     await users.UpdateSecurityStampAsync(existingUser);
                 }
                 await His.Hope.IdentityService.Api.Services.UserSessionRevocation.RevokeAllAsync(
-                    httpContext.RequestServices, existingUser.Id, ct);
+                    httpContext.RequestServices, existingUser.Id, ct, reason: "leaver");
                 await AdminAudit.LogAsync(audit, httpContext, "HR_DEACTIVATE", "User", existingUser.Id.ToString(), ct);
                 return TypedResults.Ok(new HrWebhookResponse("deactivated", employeeId, null));
 

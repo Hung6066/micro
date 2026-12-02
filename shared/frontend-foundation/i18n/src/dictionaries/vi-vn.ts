@@ -76,6 +76,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       trustedDeviceRequired:
         "Chỉ thiết bị đáng tin cậy mới có thể xác nhận đăng nhập, và thiết bị này chưa được tin cậy.",
     },
+    security: {
+      menu: "Bảo mật tài khoản",
+    },
   },
   admin: {
     activeJitRequests: "Yêu cầu JIT đang hoạt động",
@@ -1035,6 +1038,35 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       expired: "hết hạn",
       cancelled: "đã huỷ",
     },
+    riskSubtitleReport:
+      "Điểm rủi ro đăng nhập (chế độ báo cáo): không chặn gì; các số đếm cho biết chính sách lẽ ra đã làm gì.",
+    riskSubtitleEnforce:
+      "Điểm rủi ro đăng nhập. Chính sách rủi ro đang được áp dụng: phiên có rủi ro cao hơn phải xác thực lại hoặc bị từ chối ở các luồng được bảo vệ.",
+    riskSubtitleOff: "Điểm rủi ro đăng nhập. Chính sách rủi ro đang tắt: không luồng nào dùng điểm này.",
+    riskModeReport: "Báo cáo",
+    riskModeEnforce: "Áp dụng",
+    riskModeOff: "Tắt",
+    riskModeReportDescription:
+      "Chính sách được đánh giá và ghi lại (lẽ ra yêu cầu xác thực lại / lẽ ra từ chối); không từ chối gì.",
+    riskModeEnforceDescription:
+      "Các luồng có mức rủi ro tối đa (thay đổi quản trị, truy cập khẩn cấp) yêu cầu xác thực lại hoặc từ chối phiên vượt mức đó. Các lần đăng nhập khác chỉ được chấm điểm.",
+    riskModeOffDescription: "Điểm vẫn được ghi lại, nhưng chính sách rủi ro không được đánh giá ở luồng nào.",
+    riskSteppedUp: "Đã yêu cầu xác thực lại, 7 ngày",
+    riskDenied: "Đã từ chối, 7 ngày",
+    legacyApprovals: "Phê duyệt cũ",
+    legacyApprovalsNotice:
+      "Được phê duyệt trước khi quyền truy cập có thời hạn: các phê duyệt này cấp vai trò vĩnh viễn. Hãy gỡ các vai trò người đó vẫn còn giữ khi không cần nữa; các phiên của họ sẽ kết thúc.",
+    legacyRequestedRoles: "Vai trò đã yêu cầu (còn giữ)",
+    legacyCurrentRoles: "Vai trò hiện tại",
+    approver: "Người phê duyệt",
+    approvedAt: "Phê duyệt lúc",
+    removeLegacyRoles: "Gỡ các vai trò này",
+    removeLegacyRolesTitle: "Gỡ vai trò của phê duyệt cũ",
+    removeLegacyRolesConfirm:
+      "Gỡ {{roles}} khỏi {{subject}}? Các phiên của họ sẽ kết thúc và yêu cầu được đánh dấu đã thu hồi.",
+    removeLegacyRolesNoneHeld:
+      "{{subject}} không còn giữ vai trò nào đã yêu cầu. Đánh dấu yêu cầu là đã thu hồi?",
+    legacyRolesRemoved: "Đã gỡ vai trò của phê duyệt cũ.",
   },
   adminPage: {
     actionType: "Hành động",

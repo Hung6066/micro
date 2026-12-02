@@ -75,6 +75,8 @@ public sealed class AssurancePolicyMiddleware(RequestDelegate next, IHostEnviron
                 RiskPolicyActions.Deny => "risk_policy_denied",
                 _ => "assurance_policy_denied"
             };
+            if (riskAction == RiskPolicyActions.StepUp)
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordStepUpRequired("risk", evaluation.JourneyId);
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             var problem = new ProblemDetails
             {

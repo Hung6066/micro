@@ -304,6 +304,9 @@ public static class DbAccessEndpoints
             Activate(grant, now);
         db.DbAccessGrants.Add(grant);
         await db.SaveChangesAsync(ct);
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant(grant.Level, "requested");
+        if (requirement.SelfService)
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant(grant.Level, "approved");
         await AdminAudit.LogAuthorizationChangeAsync(db, http,
             requirement.SelfService ? "DB_ACCESS_GRANT_SELF_SERVICE" : "DB_ACCESS_GRANT_REQUEST", GrantResourceType,
             grant.Id.ToString("D"), grant.Reason, null, Snapshot(grant), ct);
@@ -370,6 +373,7 @@ public static class DbAccessEndpoints
             if (closed != 1)
                 return Problem(StatusCodes.Status409Conflict, "db_access_not_pending", "The request is no longer pending.");
             action = "DB_ACCESS_GRANT_REJECT";
+            His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant(grant.Level, "rejected");
         }
         else
         {
@@ -387,6 +391,7 @@ public static class DbAccessEndpoints
                 if (activated == 1)
                 {
                     action = "DB_ACCESS_GRANT_ACTIVATE";
+                    His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant(grant.Level, "approved");
                     if (grant.BreakGlass)
                         LogBreakGlass(loggers, "activated", grant, approver.Email);
                     if (grant.Level == DbAccessPolicy.LevelReadUnmasked && grant.DataClass == DbAccessPolicy.ClassSecret)
@@ -432,6 +437,7 @@ public static class DbAccessEndpoints
             return Problem(StatusCodes.Status409Conflict, "db_access_grant_closed", "Only pending or active grants can be revoked.");
         var after = await db.DbAccessGrants.AsNoTracking().FirstAsync(item => item.Id == id, ct);
         // The gateway sees "revoked" within 60 s (or before the next write) and closes the session and lease.
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant(grant.Level, status == DbAccessGrant.StatusCancelled ? "cancelled" : "revoked");
         await AdminAudit.LogAuthorizationChangeAsync(db, http, status == DbAccessGrant.StatusCancelled ? "DB_ACCESS_GRANT_CANCEL" : "DB_ACCESS_GRANT_REVOKE",
             GrantResourceType, id.ToString("D"), after.CloseReason ?? "Revoked.", before, Snapshot(after), ct);
         var decisions = (await ApprovalsByGrantAsync(db, [id], ct)).GetValueOrDefault(id) ?? [];
@@ -601,16 +607,18 @@ public static class DbAccessEndpoints
     /// <summary>Closes pending requests nobody decided in time and grants past their end.</summary>
     internal static async Task ExpireStaleAsync(IdentityDbContext db, DateTime now, CancellationToken ct)
     {
-        await db.DbAccessGrants.Where(item => item.Status == DbAccessGrant.StatusPending && item.PendingUntil <= now)
+        // Bulk updates carry no level per row; the expiry count uses level "any".
+        var expiredPending = await db.DbAccessGrants.Where(item => item.Status == DbAccessGrant.StatusPending && item.PendingUntil <= now)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Status, DbAccessGrant.StatusExpired)
                 .SetProperty(item => item.ClosedAt, now)
                 .SetProperty(item => item.CloseReason, "Not approved in time."), ct);
-        await db.DbAccessGrants.Where(item => item.Status == DbAccessGrant.StatusActive && item.ExpiresAt <= now)
+        var expiredActive = await db.DbAccessGrants.Where(item => item.Status == DbAccessGrant.StatusActive && item.ExpiresAt <= now)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Status, DbAccessGrant.StatusExpired)
                 .SetProperty(item => item.ClosedAt, now)
                 .SetProperty(item => item.CloseReason, "Grant time ended."), ct);
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordDbAccessGrant("any", "expired", expiredPending + expiredActive);
     }
 
     private static void Activate(DbAccessGrant grant, DateTime now)

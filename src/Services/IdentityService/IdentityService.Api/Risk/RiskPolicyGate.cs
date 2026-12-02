@@ -103,6 +103,9 @@ public sealed class RiskPolicyGate(
                 return;
             }
 
+            if (input.Risk is { } scored)
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordRiskDecision(evaluation.JourneyId, scored.Band,
+                    evaluation.Risk is { Waiver: null } decided ? decided.Action : "allow", mode);
             if (evaluation.Risk is not { } outcome || input.Risk is not { } risk)
                 return;
             string eventType;

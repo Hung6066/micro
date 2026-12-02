@@ -20,17 +20,25 @@ import {
   RiskEvent,
   RiskEventsPage,
   RiskEventsQuery,
+  RiskPolicyMode,
   RiskReason,
   RiskSummary,
 } from "../../core/services/risk-api.service";
 
 export const RISK_RANGE_DAYS = [1, 7, 31] as const;
+
+interface TranslatedText {
+  key: string;
+  fallback: string;
+}
 export const RISK_PAGE_SIZE = 50;
 
 /**
- * IAM → Risk (Zero Trust 3.5 R0, super-admin only, server-enforced and audited): sign-in risk
- * scores with their reasons and the counts of what the policy would have done. Report-only:
- * nothing on this page changes a sign-in.
+ * IAM → Risk (Zero Trust 3.5, super-admin only, server-enforced and audited): sign-in risk
+ * scores with their reasons and what the risk policy did with them. The policy mode comes from
+ * the server (Security:RiskPolicy:Mode): in report mode the counts show what it would have done;
+ * in enforce mode journeys that declare a maximum risk band (admin changes, break-glass) refuse.
+ * Nothing on this page changes a sign-in.
  */
 @Component({
   selector: "app-risk-page",
@@ -53,11 +61,7 @@ export const RISK_PAGE_SIZE = 50;
       <hh-page-header
         hhPageHeader
         [title]="'admin.risk' | hhTranslate: 'Risk'"
-        [subtitle]="
-          'admin.riskSubtitle'
-            | hhTranslate
-              : 'Sign-in risk scores (report-only): nothing is blocked; counts show what the policy would have done.'
-        "
+        [subtitle]="subtitle.key | hhTranslate: subtitle.fallback"
       >
         <hh-action-button
           [disabled]="loading"
@@ -72,13 +76,25 @@ export const RISK_PAGE_SIZE = 50;
         <p class="error" role="alert">{{ message }}</p>
       }
 
+      @if (summary) {
+        <p class="mode" [class.mode-enforce]="enforced" data-testid="risk-mode">
+          <span class="chip" [class.chip-high]="enforced">{{ modeLabel.key | hhTranslate: modeLabel.fallback }}</span>
+          {{ modeDescription.key | hhTranslate: modeDescription.fallback }}
+        </p>
+      }
+
       <section class="cards" aria-live="polite">
         <mat-card class="band-high"><strong>{{ summary?.windows?.["24h"]?.bands?.high ?? 0 }}</strong><span>{{ "admin.riskHigh24h" | hhTranslate: "High, 24 h" }}</span></mat-card>
         <mat-card class="band-medium"><strong>{{ summary?.windows?.["24h"]?.bands?.medium ?? 0 }}</strong><span>{{ "admin.riskMedium24h" | hhTranslate: "Medium, 24 h" }}</span></mat-card>
         <mat-card><strong>{{ summary?.windows?.["24h"]?.bands?.low ?? 0 }}</strong><span>{{ "admin.riskLow24h" | hhTranslate: "Low, 24 h" }}</span></mat-card>
         <mat-card class="band-high"><strong>{{ summary?.windows?.["7d"]?.bands?.high ?? 0 }}</strong><span>{{ "admin.riskHigh7d" | hhTranslate: "High, 7 days" }}</span></mat-card>
-        <mat-card class="band-medium"><strong>{{ summary?.windows?.["7d"]?.wouldStepUp ?? 0 }}</strong><span>{{ "admin.riskWouldStepUp" | hhTranslate: "Would step up, 7 days" }}</span></mat-card>
-        <mat-card class="band-high"><strong>{{ summary?.windows?.["7d"]?.wouldDeny ?? 0 }}</strong><span>{{ "admin.riskWouldDeny" | hhTranslate: "Would deny, 7 days" }}</span></mat-card>
+        @if (enforced) {
+          <mat-card class="band-medium"><strong>{{ summary?.windows?.["7d"]?.steppedUp ?? 0 }}</strong><span>{{ "admin.riskSteppedUp" | hhTranslate: "Step-up required, 7 days" }}</span></mat-card>
+          <mat-card class="band-high"><strong>{{ summary?.windows?.["7d"]?.denied ?? 0 }}</strong><span>{{ "admin.riskDenied" | hhTranslate: "Denied, 7 days" }}</span></mat-card>
+        } @else {
+          <mat-card class="band-medium"><strong>{{ summary?.windows?.["7d"]?.wouldStepUp ?? 0 }}</strong><span>{{ "admin.riskWouldStepUp" | hhTranslate: "Would step up, 7 days" }}</span></mat-card>
+          <mat-card class="band-high"><strong>{{ summary?.windows?.["7d"]?.wouldDeny ?? 0 }}</strong><span>{{ "admin.riskWouldDeny" | hhTranslate: "Would deny, 7 days" }}</span></mat-card>
+        }
       </section>
 
       <form class="filters" [formGroup]="filters" (ngSubmit)="search()">
@@ -121,7 +137,7 @@ export const RISK_PAGE_SIZE = 50;
           </thead>
           <tbody>
             @for (event of page?.items ?? []; track event.id) {
-              <tr [class.would-act]="isWouldAct(event)">
+              <tr [class.would-act]="isWouldAct(event) || isEnforcedAction(event)">
                 <td class="nowrap">{{ event.timestamp | date: "yyyy-MM-dd HH:mm:ss" }}</td>
                 <td class="user">
                   <button type="button" class="link" (click)="filterUser(event)">{{ event.userName ?? event.userId }}</button>
@@ -189,6 +205,8 @@ export const RISK_PAGE_SIZE = 50;
       .pager { display: flex; gap: var(--space-md); align-items: center; margin: var(--space-sm) 0; }
       code { overflow-wrap: anywhere; }
       .error { margin: var(--space-sm) 0; color: var(--color-danger); }
+      .mode { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; margin: var(--space-sm) 0; color: var(--text-secondary); }
+      .mode-enforce { color: var(--text-primary); }
     `,
   ],
 })
@@ -210,6 +228,70 @@ export class RiskPageComponent implements OnInit {
   summary: RiskSummary | null = null;
   lastUpdated: Date | null = null;
   pageNumber = 1;
+
+  /** Server policy mode; an older server only says whether it is report-only. */
+  get mode(): RiskPolicyMode {
+    if (!this.summary) return "report";
+    return this.summary.mode ?? (this.summary.reportOnly ? "report" : "enforce");
+  }
+
+  get enforced(): boolean {
+    return this.mode === "enforce";
+  }
+
+  get subtitle(): TranslatedText {
+    switch (this.mode) {
+      case "enforce":
+        return {
+          key: "admin.riskSubtitleEnforce",
+          fallback:
+            "Sign-in risk scores. The risk policy is enforced: a riskier session is asked to step up or refused on protected journeys.",
+        };
+      case "off":
+        return {
+          key: "admin.riskSubtitleOff",
+          fallback: "Sign-in risk scores. The risk policy is off: no journey evaluates them.",
+        };
+      default:
+        return {
+          key: "admin.riskSubtitleReport",
+          fallback:
+            "Sign-in risk scores (report mode): nothing is blocked; counts show what the policy would have done.",
+        };
+    }
+  }
+
+  get modeLabel(): TranslatedText {
+    switch (this.mode) {
+      case "enforce":
+        return { key: "admin.riskModeEnforce", fallback: "Enforce" };
+      case "off":
+        return { key: "admin.riskModeOff", fallback: "Off" };
+      default:
+        return { key: "admin.riskModeReport", fallback: "Report" };
+    }
+  }
+
+  get modeDescription(): TranslatedText {
+    switch (this.mode) {
+      case "enforce":
+        return {
+          key: "admin.riskModeEnforceDescription",
+          fallback:
+            "Journeys that declare a maximum risk band (admin changes, break-glass) require a step-up or deny a session above it. Other sign-ins are scored only.",
+        };
+      case "off":
+        return {
+          key: "admin.riskModeOffDescription",
+          fallback: "Scores are recorded, but the risk policy is not evaluated on any journey.",
+        };
+      default:
+        return {
+          key: "admin.riskModeReportDescription",
+          fallback: "The policy is evaluated and recorded (would step up / would deny); nothing is refused.",
+        };
+    }
+  }
 
   get pageCount(): number {
     return this.page ? Math.max(1, Math.ceil(this.page.totalCount / this.page.pageSize)) : 1;
@@ -271,6 +353,11 @@ export class RiskPageComponent implements OnInit {
     return event.eventType.startsWith("risk_policy_would_");
   }
 
+  /** What the enforced policy actually did (step-up demanded, request refused). */
+  isEnforcedAction(event: RiskEvent): boolean {
+    return event.eventType === "risk_policy_step_up_required" || event.eventType === "risk_policy_denied";
+  }
+
   eventLabel(event: RiskEvent): string {
     switch (event.eventType) {
       case "login_success":
@@ -283,6 +370,12 @@ export class RiskPageComponent implements OnInit {
         return "would step up (report-only)";
       case "risk_policy_would_deny":
         return "would deny (report-only)";
+      case "risk_policy_step_up_required":
+        return "step-up required (enforced)";
+      case "risk_policy_denied":
+        return "denied (enforced)";
+      case "risk_policy_passkey_override":
+        return "passkey override (break-glass)";
       case "db_access_risk":
         // Database access (gateway risk events from Loki); the outcome shows step-up or revoke.
         return "database access";

@@ -82,7 +82,7 @@ public sealed class AccessRequestGrantService
                 if (!IsRevocable(item))
                     continue;
 
-                var outcome = await RevokeAsync(item, now, ct);
+                var outcome = await RevokeAsync(item, now, ct, source: "expiry");
                 _db.AuditLogs.Add(new AuditLog
                 {
                     UserId = ExpiryActor,
@@ -112,6 +112,7 @@ public sealed class AccessRequestGrantService
                     Path = "access-requests/expiry"
                 }, ct);
                 revoked++;
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordAccessGrantExpired();
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -133,7 +134,7 @@ public sealed class AccessRequestGrantService
     /// and, when a role was removed, rotates the security stamp and ends the subject's sessions.
     /// The caller writes the audit entry.
     /// </summary>
-    public async Task<AccessRevocationOutcome> RevokeAsync(AccessRequest item, DateTime now, CancellationToken ct)
+    public async Task<AccessRevocationOutcome> RevokeAsync(AccessRequest item, DateTime now, CancellationToken ct, string source = "early")
     {
         if (!IsRevocable(item))
             throw new InvalidOperationException($"Access request {item.Id} is not an active time-bound grant.");
@@ -195,9 +196,90 @@ public sealed class AccessRequestGrantService
         if (removed.Count > 0 && user is not null)
         {
             await _userManager.UpdateSecurityStampAsync(user);
-            await UserSessionRevocation.RevokeAllAsync(_services, user.Id, ct);
+            await UserSessionRevocation.RevokeAllAsync(_services, user.Id, ct, reason: "access_grant_ended");
         }
 
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordAccessGrantRevoked(source);
+        return new AccessRevocationOutcome(removed, retained);
+    }
+
+    /// <summary>
+    /// Approved before time-bound access existed (micro d11d90ea): approval replaced the subject's
+    /// roles permanently, so there is no recorded grant and no access expiry. Not yet cleaned up.
+    /// </summary>
+    public static bool IsLegacyApproval(AccessRequest item) =>
+        item.Status == "approved" && item.AccessRevokedAt is null &&
+        item.AccessExpiresAt is null && item.GrantedRoleIdsJson is null;
+
+    /// <summary>
+    /// Clean-up of a legacy approval: removes the requested roles the subject still holds, except
+    /// a role that another still-active time-bound request of the same subject also asked for
+    /// (that request takes the role over, as in <see cref="RevokeAsync"/>). Sets
+    /// <see cref="AccessRequest.AccessRevokedAt"/> and, when a role was removed, rotates the
+    /// security stamp and ends the subject's sessions. The caller checks step-up and writes the audit.
+    /// </summary>
+    public async Task<AccessRevocationOutcome> RemoveLegacyRolesAsync(AccessRequest item, DateTime now, CancellationToken ct)
+    {
+        if (!IsLegacyApproval(item))
+            throw new InvalidOperationException($"Access request {item.Id} is not an open legacy approval.");
+
+        var requested = ParseRoleIds(item.RoleIdsJson);
+        var removed = new List<string>();
+        var retained = new List<string>();
+        var user = await _userManager.FindByIdAsync(item.SubjectUserId.ToString());
+        item.AccessRevokedAt = now;
+
+        if (requested.Count > 0 && user is not null)
+        {
+            var others = await _db.AccessRequests
+                .Where(other => other.SubjectUserId == item.SubjectUserId && other.Id != item.Id &&
+                                other.Status == "approved" && other.AccessRevokedAt == null &&
+                                other.AccessExpiresAt != null && other.AccessExpiresAt > now &&
+                                other.GrantedRoleIdsJson != null)
+                .ToListAsync(ct);
+            var currentRoles = await _userManager.GetRolesAsync(user);
+
+            foreach (var roleId in requested)
+            {
+                var role = await _roleManager.FindByIdAsync(roleId.ToString());
+                if (role?.Name is null || !currentRoles.Contains(role.Name, StringComparer.OrdinalIgnoreCase))
+                    continue;
+
+                var heir = others
+                    .Where(other => ParseRoleIds(other.RoleIdsJson).Contains(roleId))
+                    .OrderByDescending(other => other.AccessExpiresAt)
+                    .FirstOrDefault();
+                if (heir is not null)
+                {
+                    var heirGranted = ParseRoleIds(heir.GrantedRoleIdsJson);
+                    if (heirGranted.Add(roleId))
+                        heir.GrantedRoleIdsJson = SerializeRoleIds(heirGranted);
+                    retained.Add(role.Name);
+                    continue;
+                }
+
+                removed.Add(role.Name);
+            }
+
+            if (removed.Count > 0)
+            {
+                var result = await _userManager.RemoveFromRolesAsync(user, removed);
+                if (!result.Succeeded)
+                    throw new InvalidOperationException(
+                        $"Unable to remove roles of legacy access request {item.Id}: " +
+                        string.Join(", ", result.Errors.Select(error => error.Code)));
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        if (removed.Count > 0 && user is not null)
+        {
+            await _userManager.UpdateSecurityStampAsync(user);
+            await UserSessionRevocation.RevokeAllAsync(_services, user.Id, ct, reason: "access_grant_ended");
+        }
+
+        His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordAccessGrantRevoked("legacy_cleanup");
         return new AccessRevocationOutcome(removed, retained);
     }
 

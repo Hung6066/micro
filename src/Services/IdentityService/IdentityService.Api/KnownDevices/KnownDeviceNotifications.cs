@@ -242,8 +242,17 @@ public static class NewDeviceSignInNotifier
 
                    Xem thiết bị của bạn: {devicesLink}
                    """;
-            await IdentityEmailOutbox.EnqueueAsync(redis, new IdentityEmailMessage(
-                user.Email, subject, body, "new_device_sign_in", user.Id, now));
+            try
+            {
+                await IdentityEmailOutbox.EnqueueAsync(redis, new IdentityEmailMessage(
+                    user.Email, subject, body, "new_device_sign_in", user.Id, now));
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordNewDeviceNotification("email", "queued");
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordNewDeviceNotification("email", "failed");
+                throw;
+            }
         }
 
         var userKey = user.Id.ToString();
@@ -257,7 +266,16 @@ public static class NewDeviceSignInNotifier
                     ? $"{device.Name} · {location} · {local:HH:mm dd/MM}. Not you? Check your e-mail."
                     : $"{device.Name} · {location} · {local:HH:mm dd/MM}. Không phải bạn? Kiểm tra email."
             });
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordNewDeviceNotification("push", "queued");
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                His.Hope.IdentityService.Api.Metrics.IdentitySignInMetrics.RecordNewDeviceNotification("push", "failed");
+                throw;
+            }
         }
     }
 

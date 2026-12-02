@@ -151,6 +151,7 @@ h2{margin:0 0 12px;font-size:19px}
       <p id="devices-error" class="inline-alert" role="alert" hidden></p>
       <ul id="device-list" class="device-list"></ul>
       <p class="support">{{T("Thiết bị tin cậy có thể xác nhận đăng nhập mới bằng cách chọn đúng số. Đăng xuất một thiết bị kết thúc mọi phiên của thiết bị đó; xoá thiết bị còn khiến lần đăng nhập sau được coi là thiết bị mới.", "A trusted device can confirm a new sign-in by choosing the right number. Signing a device out ends all of its sessions; removing it also makes its next sign-in count as a new device.")}}
+      <br><a href="{{AccountSecurityPageEndpoints.Route}}">{{T("Bảo mật tài khoản: xác thực hai lớp, khoá bảo mật, mật khẩu", "Account security: two-step verification, passkeys, password")}}</a>
       <br><a href="/Account/Logout">{{T("Đăng xuất khỏi trình duyệt này", "Sign out of this browser")}}</a></p>
       <noscript><p class="inline-alert">{{T("Trang này cần JavaScript.", "This page needs JavaScript.")}}</p></noscript>
     </section>

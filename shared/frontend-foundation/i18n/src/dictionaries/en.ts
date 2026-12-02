@@ -76,6 +76,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       trustedDeviceRequired:
         "Only a trusted device can approve sign-ins, and this device is not trusted yet.",
     },
+    security: {
+      menu: "Account security",
+    },
   },
   admin: {
     activeJitRequests: "Active JIT requests",
@@ -1033,6 +1036,35 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       expired: "expired",
       cancelled: "cancelled",
     },
+    riskSubtitleReport:
+      "Sign-in risk scores (report mode): nothing is blocked; counts show what the policy would have done.",
+    riskSubtitleEnforce:
+      "Sign-in risk scores. The risk policy is enforced: a riskier session is asked to step up or refused on protected journeys.",
+    riskSubtitleOff: "Sign-in risk scores. The risk policy is off: no journey evaluates them.",
+    riskModeReport: "Report",
+    riskModeEnforce: "Enforce",
+    riskModeOff: "Off",
+    riskModeReportDescription:
+      "The policy is evaluated and recorded (would step up / would deny); nothing is refused.",
+    riskModeEnforceDescription:
+      "Journeys that declare a maximum risk band (admin changes, break-glass) require a step-up or deny a session above it. Other sign-ins are scored only.",
+    riskModeOffDescription: "Scores are recorded, but the risk policy is not evaluated on any journey.",
+    riskSteppedUp: "Step-up required, 7 days",
+    riskDenied: "Denied, 7 days",
+    legacyApprovals: "Legacy approvals",
+    legacyApprovalsNotice:
+      "Approved before access became time-bound: these approvals gave the requested roles for good. Remove the roles the person still holds when they no longer need them; their sessions end.",
+    legacyRequestedRoles: "Requested roles (still held)",
+    legacyCurrentRoles: "Current roles",
+    approver: "Approver",
+    approvedAt: "Approved",
+    removeLegacyRoles: "Remove these roles",
+    removeLegacyRolesTitle: "Remove legacy roles",
+    removeLegacyRolesConfirm:
+      "Remove {{roles}} from {{subject}}? Their sessions end and the request is marked revoked.",
+    removeLegacyRolesNoneHeld:
+      "{{subject}} no longer holds any of the requested roles. Mark the request revoked?",
+    legacyRolesRemoved: "Legacy roles removed.",
   },
   adminPage: {
     actionType: "Action Type",
