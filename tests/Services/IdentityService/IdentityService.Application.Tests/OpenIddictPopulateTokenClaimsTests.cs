@@ -7,6 +7,7 @@ using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Application.Interfaces;
 using His.Hope.SharedKernel.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -126,11 +127,13 @@ public sealed class OpenIddictPopulateTokenClaimsTests
             new Mock<IUserStore<User>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
         manager.Setup(x => x.FindByIdAsync(user.Id.ToString("D"))).ReturnsAsync(user);
         manager.Setup(x => x.GetRolesAsync(user)).ReturnsAsync(["Admin"]);
-        manager.Setup(x => x.GetClaimsAsync(user)).ReturnsAsync(
+        Claim[] memberships =
         [
             new Claim("tenant_membership", "manufacturing"),
             new Claim("tenant_membership", "nacoms-group")
-        ]);
+        ];
+        manager.Setup(x => x.GetClaimsAsync(user)).ReturnsAsync(memberships);
+        SeedMemberships(db, user.Id, memberships);
         var registry = new TestConglomerateTenantRegistry(
             enabled: true,
             clientTenants: new Dictionary<string, string>(StringComparer.Ordinal)
@@ -307,7 +310,7 @@ public sealed class OpenIddictPopulateTokenClaimsTests
         await using var db = TestApplicationDbContext.Create();
         var user = new User { Id = Guid.NewGuid(), UserName = "tenant@example.test" };
         var manager = MockManager(user,
-            claims: [new Claim("tenant_membership", "tenant-a"), new Claim("tenant_membership", "tenant-b")]);
+            claims: [new Claim("tenant_membership", "tenant-a"), new Claim("tenant_membership", "tenant-b")], db);
         var registry = new TestConglomerateTenantRegistry(enabled: true, clientTenants: []);
         var identity = SubjectIdentity(user.Id);
         var context = Context(OpenIddictConstants.GrantTypes.Password, new ClaimsPrincipal(identity));
@@ -321,13 +324,55 @@ public sealed class OpenIddictPopulateTokenClaimsTests
         identity.FindFirst("tenant_memberships")!.Value.Should().Be("tenant-a,tenant-b");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tenant_id_is_the_membership_granted_first(bool registryEnabled)
+    {
+        IConglomerateTenantRegistry registry = registryEnabled
+            ? new TestConglomerateTenantRegistry(enabled: true, clientTenants: [])
+            : new DisabledConglomerateTenantRegistry();
+
+        async Task<ClaimsIdentity> IssueAsync(params string[] grantOrder)
+        {
+            await using var db = TestApplicationDbContext.Create();
+            var user = new User { Id = Guid.NewGuid(), UserName = "multi@example.test" };
+            // The UserManager returns the claims in the opposite order: the database grant order wins.
+            var manager = MockManager(user, grantOrder.Reverse().Select(value => new Claim("tenant_membership", value)));
+            SeedMemberships(db, user.Id, grantOrder.Select(value => new Claim("tenant_membership", value)));
+            var identity = SubjectIdentity(user.Id);
+            var context = Context(OpenIddictConstants.GrantTypes.Password, new ClaimsPrincipal(identity), "public-client");
+
+            await Handler(db, registry, manager.Object).HandleAsync(context);
+
+            context.Error.Should().BeNull();
+            return identity;
+        }
+
+        var hqFirst = await IssueAsync("nacoms-group", "manufacturing");
+        var plantFirst = await IssueAsync("manufacturing", "nacoms-group");
+
+        hqFirst.FindFirst("tenant_id")!.Value.Should().Be("nacoms-group");
+        hqFirst.FindFirst("tenant_memberships")!.Value.Should().Be("nacoms-group,manufacturing");
+        plantFirst.FindFirst("tenant_id")!.Value.Should().Be("manufacturing");
+        plantFirst.FindAll("tenant_membership").Select(claim => claim.Value)
+            .Should().Equal("manufacturing", "nacoms-group");
+    }
+
+    [Fact]
+    public void Tenant_membership_ordering_keeps_grant_order_and_drops_blank_and_duplicate_values()
+    {
+        TenantMembershipOrdering.Normalize(["tenant-b", " ", null, "Tenant-A", "tenant-a", "tenant-b"])
+            .Should().Equal("tenant-b", "Tenant-A");
+    }
+
     [Fact]
     public async Task Conglomerate_client_issues_membership_claim_for_its_bound_tenant_only()
     {
         await using var db = TestApplicationDbContext.Create();
         var user = new User { Id = Guid.NewGuid(), UserName = "group-admin@example.test" };
         var manager = MockManager(user,
-            claims: [new Claim("tenant_membership", "nacoms-group"), new Claim("tenant_membership", "customer-acme")]);
+            claims: [new Claim("tenant_membership", "nacoms-group"), new Claim("tenant_membership", "customer-acme")], db);
         var registry = new TestConglomerateTenantRegistry(
             enabled: true,
             clientTenants: new Dictionary<string, string> { ["group-hq-admin"] = "nacoms-group" });
@@ -348,7 +393,7 @@ public sealed class OpenIddictPopulateTokenClaimsTests
     {
         await using var db = TestApplicationDbContext.Create();
         var user = new User { Id = Guid.NewGuid(), UserName = "group-admin@example.test" };
-        var manager = MockManager(user, claims: [new Claim("tenant_membership", "nacoms-group")]);
+        var manager = MockManager(user, claims: [new Claim("tenant_membership", "nacoms-group")], db);
         var identity = SubjectIdentity(user.Id);
         var context = Context(OpenIddictConstants.GrantTypes.Password, new ClaimsPrincipal(identity));
         context.Transaction!.Request!.ClientId = "identity-admin";
@@ -366,7 +411,7 @@ public sealed class OpenIddictPopulateTokenClaimsTests
     {
         await using var db = TestApplicationDbContext.Create();
         var user = new User { Id = Guid.NewGuid(), UserName = "unbound@example.test" };
-        var manager = MockManager(user, claims: [new Claim("tenant_membership", "tenant-a")]);
+        var manager = MockManager(user, claims: [new Claim("tenant_membership", "tenant-a")], db);
         var registry = new TestConglomerateTenantRegistry(
             enabled: true,
             clientTenants: new Dictionary<string, string> { ["unbound-client"] = string.Empty });
@@ -385,7 +430,7 @@ public sealed class OpenIddictPopulateTokenClaimsTests
     {
         await using var db = TestApplicationDbContext.Create();
         var user = new User { Id = Guid.NewGuid(), UserName = "wrong-tenant@example.test" };
-        var manager = MockManager(user, claims: [new Claim("tenant_membership", "tenant-b")]);
+        var manager = MockManager(user, claims: [new Claim("tenant_membership", "tenant-b")], db);
         var registry = new TestConglomerateTenantRegistry(
             enabled: true,
             clientTenants: new Dictionary<string, string> { ["tenant-client"] = "tenant-a" });
@@ -447,7 +492,7 @@ public sealed class OpenIddictPopulateTokenClaimsTests
         var principal = new ClaimsPrincipal(identity);
 
         await Handler(db, new DisabledConglomerateTenantRegistry(),
-                MockManager(user, [new Claim("tenant_membership", "nacoms-group")]).Object)
+                MockManager(user, [new Claim("tenant_membership", "nacoms-group")], db).Object)
             .HandleAsync(Context(OpenIddictConstants.GrantTypes.AuthorizationCode, principal, "openship-kubectl"));
 
         var destinations = principal.GetDestinations();
@@ -709,14 +754,25 @@ public sealed class OpenIddictPopulateTokenClaimsTests
             new OpenShipConsoleAccessResolver(db, options, TimeProvider.System), options);
     }
 
-    private static Mock<UserManager<User>> MockManager(User user, IEnumerable<Claim> claims)
+    private static Mock<UserManager<User>> MockManager(User user, IEnumerable<Claim> claims, IApplicationDbContext? db = null)
     {
+        claims = claims.ToList();
+        if (db is not null)
+            SeedMemberships(db, user.Id, claims);
         var manager = new Mock<UserManager<User>>(
             new Mock<IUserStore<User>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
         manager.Setup(x => x.FindByIdAsync(user.Id.ToString("D"))).ReturnsAsync(user);
         manager.Setup(x => x.GetRolesAsync(user)).ReturnsAsync([]);
         manager.Setup(x => x.GetClaimsAsync(user)).ReturnsAsync(claims.ToList());
         return manager;
+    }
+
+    /// <summary>tenant_membership values are read from AspNetUserClaims in grant (id) order.</summary>
+    private static void SeedMemberships(IApplicationDbContext db, Guid userId, IEnumerable<Claim> claims)
+    {
+        foreach (var claim in claims.Where(c => c.Type == "tenant_membership"))
+            db.UserClaims.Add(new IdentityUserClaim<Guid> { UserId = userId, ClaimType = claim.Type, ClaimValue = claim.Value });
+        ((DbContext)db).SaveChanges();
     }
 
     private static ClaimsIdentity SubjectIdentity(Guid userId)

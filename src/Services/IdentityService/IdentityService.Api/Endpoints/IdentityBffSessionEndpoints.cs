@@ -68,7 +68,7 @@ public static class IdentityBffSessionEndpoints
                 ?.Any(id => string.Equals(id, user.Id.ToString(), StringComparison.OrdinalIgnoreCase)) == true;
             var roles = await userManager.GetRolesAsync(user);
             var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
-                userManager,
+                httpContext.RequestServices.GetRequiredService<His.Hope.IdentityService.Application.Interfaces.IApplicationDbContext>(),
                 identityService,
                 user,
                 ct);

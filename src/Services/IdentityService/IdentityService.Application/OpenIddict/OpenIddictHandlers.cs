@@ -891,17 +891,14 @@ public class CustomPopulateTokenClaims :
         User user,
         CancellationToken cancellationToken)
     {
-        var memberships = (await _userManager.GetClaimsAsync(user))
-            .Where(claim => claim.Type == His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.TenantMembership)
-            .Select(claim => claim.Value)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var memberships = await TenantMembershipOrdering.LoadAsync(_dbContext, user.Id, cancellationToken);
 
         if (memberships.Count == 0)
             return;
 
         RemoveTenantClaims(identity);
+        // There is no per-user primary tenant yet, so the default tenant is the
+        // membership granted first (ascending claim id): stable across logins.
         var primaryTenant = memberships[0];
         var tenantClaim = new Claim(HisHopeProtocolConstants.Claims.TenantId, primaryTenant);
         tenantClaim.SetDestinations(OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken);
@@ -950,12 +947,7 @@ public class CustomPopulateTokenClaims :
             return false;
         }
 
-        var memberships = (await _userManager.GetClaimsAsync(user))
-            .Where(claim => claim.Type == His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.TenantMembership)
-            .Select(claim => claim.Value)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var memberships = await TenantMembershipOrdering.LoadAsync(_dbContext, user.Id, cancellationToken);
 
         if (!memberships.Any(tenant => string.Equals(tenant, clientTenant, StringComparison.OrdinalIgnoreCase)))
         {

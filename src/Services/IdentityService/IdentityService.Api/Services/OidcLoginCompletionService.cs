@@ -526,7 +526,7 @@ public sealed class OidcLoginCompletionService(
     {
         var authTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
-            userManager,
+            db,
             identityService,
             user);
         var zeroTrustClaims = await ResolveZeroTrustClaimsAsync(context, user.Id, cancellationToken);

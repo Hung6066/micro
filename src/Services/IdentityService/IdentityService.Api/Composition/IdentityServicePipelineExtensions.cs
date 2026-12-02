@@ -281,7 +281,7 @@ public static class IdentityServicePipelineExtensions
                                 {
                                     var roles = await userManager.GetRolesAsync(user);
                                     var (permissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
-                                        userManager,
+                                        context.RequestServices.GetRequiredService<His.Hope.IdentityService.Application.Interfaces.IApplicationDbContext>(),
                                         identityService,
                                         user);
                                     var permissionList = permissions.ToList();

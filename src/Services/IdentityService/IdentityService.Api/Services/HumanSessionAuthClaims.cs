@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using His.Hope.SharedKernel.Protocol;
 using His.Hope.IdentityService.Application.Interfaces;
+using His.Hope.IdentityService.Application.OpenIddict;
 using His.Hope.IdentityService.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 
@@ -9,19 +10,14 @@ namespace His.Hope.IdentityService.Api.Services;
 internal static class HumanSessionAuthClaims
 {
     public static async Task<(IReadOnlyList<string> Permissions, Claim[] AdditionalClaims)> ResolveAsync(
-        UserManager<User> userManager,
+        IApplicationDbContext db,
         IIdentityService identityService,
         User user,
         CancellationToken cancellationToken = default)
     {
         var permissions = await identityService.GetEffectivePermissionsAsync(user.Id, cancellationToken);
-        var userClaims = await userManager.GetClaimsAsync(user);
-        var tenantMemberships = userClaims
-            .Where(claim => claim.Type == His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.TenantMembership)
-            .Select(claim => claim.Value)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        // Same grant order as the token endpoint, so tenant_id does not depend on claim read order.
+        var tenantMemberships = (await TenantMembershipOrdering.LoadAsync(db, user.Id, cancellationToken)).ToArray();
 
         var additionalClaims = new List<Claim>();
         foreach (var membership in tenantMemberships)

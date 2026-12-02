@@ -48,7 +48,7 @@ public static class IdentityAuthenticationEndpoints
 
                 var roles = await userManager.GetRolesAsync(identityUser);
                 var (effectivePermissions, tenantClaims) = await HumanSessionAuthClaims.ResolveAsync(
-                    userManager, identityService, identityUser, ct);
+                    db, identityService, identityUser, ct);
                 // Zero Trust 2.2: privileged accounts are marked so step-up can demand a passkey.
                 if (await new His.Hope.IdentityService.Api.Authorization.PrivilegedPasskeyPolicy(db, configuration)
                         .IsPrivilegedAsync(identityUser.Id, ct))
