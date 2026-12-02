@@ -924,11 +924,11 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
         return new AvailabilityDto(tenantKey, sku, releasedQuantity, reservedQuantity, Math.Max(0, releasedQuantity - reservedQuantity), uom, now);
     }
 
-    public async Task<IReadOnlyList<LotDto>> GetLotsAsync(string? tenantKey, string? sku, string? disposition, int limit, int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<LotDto>> GetLotsAsync(string tenantKey, string? sku, string? disposition, int limit, int page = 1, CancellationToken cancellationToken = default)
     {
         using var db = dbFactory.CreateDbContext();
-        var query = db.Lots.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(tenantKey)) query = query.Where(x => x.TenantKey == tenantKey);
+        ManufacturingTenantGuard.Require(tenantKey);
+        var query = db.Lots.AsNoTracking().Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(sku)) query = query.Where(x => x.Sku == sku);
         if (!string.IsNullOrWhiteSpace(disposition)) query = query.Where(x => x.Disposition == disposition);
 
@@ -958,11 +958,11 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
     public IReadOnlyList<TransformationSummaryDto> GetTransformationSummaries(string? processStep, int limit, int page = 1) =>
         GetTransformationSummaries(HisHopeTenantScope.Current ?? throw new InvalidOperationException("Tenant context is required."), processStep, limit, page);
 
-    public IReadOnlyList<TransformationSummaryDto> GetTransformationSummaries(string? tenantKey, string? processStep, int limit, int page = 1)
+    public IReadOnlyList<TransformationSummaryDto> GetTransformationSummaries(string tenantKey, string? processStep, int limit, int page = 1)
     {
         using var db = dbFactory.CreateDbContext();
-        var query = db.Transformations.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(tenantKey)) query = query.Where(x => x.TenantKey == tenantKey);
+        ManufacturingTenantGuard.Require(tenantKey);
+        var query = db.Transformations.AsNoTracking().Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(processStep)) query = query.Where(x => x.ProcessStep == processStep);
 
         return query.TagUseCase("Manufacturing.Production.GetTransformationSummaries")

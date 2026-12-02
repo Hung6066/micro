@@ -15,9 +15,8 @@ public sealed partial class PostgresManufacturingStore
         return await strategy.ExecuteAsync<(LotDto? Lot, string? Error)>(async () =>
         {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == lotId, cancellationToken);
+        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == lotId && x.TenantKey == tenantKey, cancellationToken);
         if (lot is null) return (null, ManufacturingErrorCodes.LotNotFound);
-        if (!lot.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (expectedUpdatedAt.HasValue && lot.UpdatedAt != expectedUpdatedAt)
             return (ToDto(lot), ManufacturingErrorCodes.ConcurrencyConflict);
         if (lot.Disposition.Equals(normalized, StringComparison.OrdinalIgnoreCase))

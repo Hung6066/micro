@@ -24,8 +24,8 @@ public sealed class ManufacturingCrossEntityWorkflowStore(
     private static CrossEntityWorkflowTraceDto? BuildCrossEntityFromPurchaseOrder(
         ManufacturingDbContext db, string tenantKey, Guid purchaseOrderId)
     {
-        var order = db.PurchaseOrders.AsNoTracking().SingleOrDefault(x => x.Id == purchaseOrderId);
-        if (order is null || !order.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var order = db.PurchaseOrders.AsNoTracking().SingleOrDefault(x => x.Id == purchaseOrderId && x.TenantKey == tenantKey);
+        if (order is null)
             return null;
 
         var steps = new List<CrossEntityWorkflowStepDto>
@@ -50,8 +50,8 @@ public sealed class ManufacturingCrossEntityWorkflowStore(
     private static CrossEntityWorkflowTraceDto? BuildCrossEntityFromProductionBatch(
         ManufacturingDbContext db, string tenantKey, Guid batchId)
     {
-        var batch = db.ProductionBatches.AsNoTracking().SingleOrDefault(x => x.Id == batchId);
-        if (batch is null || !batch.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var batch = db.ProductionBatches.AsNoTracking().SingleOrDefault(x => x.Id == batchId && x.TenantKey == tenantKey);
+        if (batch is null)
             return null;
 
         var steps = new List<CrossEntityWorkflowStepDto>();
@@ -94,8 +94,8 @@ public sealed class ManufacturingCrossEntityWorkflowStore(
     private static CrossEntityWorkflowTraceDto? BuildCrossEntityFromLot(
         ManufacturingDbContext db, string tenantKey, Guid lotId)
     {
-        var lot = db.Lots.AsNoTracking().SingleOrDefault(x => x.Id == lotId);
-        if (lot is null || !lot.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var lot = db.Lots.AsNoTracking().SingleOrDefault(x => x.Id == lotId && x.TenantKey == tenantKey);
+        if (lot is null)
             return null;
 
         var steps = new List<CrossEntityWorkflowStepDto>();

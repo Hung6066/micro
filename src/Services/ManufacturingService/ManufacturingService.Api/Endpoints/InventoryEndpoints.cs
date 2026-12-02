@@ -47,8 +47,9 @@ internal static class InventoryEndpoints
 
                 api.MapGet("/lots", async (string? sku, string? disposition, int? limit, int? page, HttpContext context, IManufacturingProductionStore store, CancellationToken cancellationToken) =>
                 {
-                    if (string.IsNullOrWhiteSpace(TenantClaim(context))) return Results.Forbid();
-                    return Results.Ok(await store.GetLotsAsync(sku, disposition, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    return Results.Ok(await store.GetLotsAsync(tenantKey, sku, disposition, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
                 });
 
                 api.MapGet("/lots/{lotId:guid}/status-history", (Guid lotId, int? limit, int? page, HttpContext context, IManufacturingProductionStore store) =>

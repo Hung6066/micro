@@ -39,9 +39,8 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
     {
         if (string.IsNullOrWhiteSpace(request.Actor)) return (null, "invalid_product_specification_actor");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.ProductSpecifications.SingleOrDefaultAsync(x => x.Id == specificationId, cancellationToken);
+        var entity = await db.ProductSpecifications.SingleOrDefaultAsync(x => x.Id == specificationId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.ProductSpecificationNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         var valid = (entity.Status, targetStatus) switch
         {
             (ManufacturingStatusCodes.Draft, ManufacturingStatusCodes.Approved) => true,

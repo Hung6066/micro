@@ -41,9 +41,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         var profileError = SupplierGovernancePolicy.ValidateProfile(ManufacturingStatusCodes.Draft, request.RiskLevel, request.CountryCode?.Trim().ToUpperInvariant(), request.ContactEmail?.Trim());
         if (profileError is not null) return (null, profileError);
         using var db = dbFactory.CreateDbContext();
-        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == supplierId);
+        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == supplierId && x.TenantKey == tenantKey);
         if (supplier is null) return (null, ManufacturingErrorCodes.SupplierNotFound);
-        if (!supplier.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         if (db.Suppliers.Any(x => x.Id != supplierId && x.TenantKey == tenantKey && x.Code == request.Code.Trim())) return (null, ManufacturingErrorCodes.SupplierCodeExists);
         supplier.Code = request.Code.Trim();
         supplier.Name = request.Name.Trim();
@@ -64,9 +63,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public (SupplierDto? Supplier, string? Error) UpdateSupplierApproval(string tenantKey, Guid supplierId, SupplierApprovalRequest request, string actor)
     {
         using var db = dbFactory.CreateDbContext();
-        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == supplierId);
+        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == supplierId && x.TenantKey == tenantKey);
         if (supplier is null) return (null, ManufacturingErrorCodes.SupplierNotFound);
-        if (!supplier.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
 
         var nextStatus = request.Status.Trim();
         var transitionError = SupplierGovernancePolicy.ValidateApprovalTransition(supplier.ApprovalStatus, nextStatus);
@@ -167,7 +165,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public (PurchaseOrderDto? Order, string? Error) CreatePurchaseOrder(CreatePurchaseOrderRequest request)
     {
         using var db = dbFactory.CreateDbContext();
-        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == request.SupplierId);
+        var supplier = db.Suppliers.SingleOrDefault(x => x.Id == request.SupplierId && x.TenantKey == request.TenantKey);
         if (supplier is null) return (null, ManufacturingErrorCodes.SupplierNotFound);
         var lineCount = request.Lines?.Count ?? 0;
         var policyError = ProcurementPolicy.ValidatePurchaseOrder(new PurchaseOrderValidationInput(
@@ -212,8 +210,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public IReadOnlyList<EntityStatusHistoryDto> GetPurchaseOrderStatusHistory(string tenantKey, Guid purchaseOrderId)
     {
         using var db = dbFactory.CreateDbContext();
-        var entity = db.PurchaseOrders.AsNoTracking().SingleOrDefault(x => x.Id == purchaseOrderId);
-        if (entity is null || !entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var entity = db.PurchaseOrders.AsNoTracking().SingleOrDefault(x => x.Id == purchaseOrderId && x.TenantKey == tenantKey);
+        if (entity is null)
             return [];
 
         var persisted = EntityStatusHistoryStore.Get(db, tenantKey, "purchase-order", purchaseOrderId);
@@ -230,9 +228,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public (PurchaseOrderDto? Order, string? Error) UpdatePurchaseOrder(string tenantKey, Guid purchaseOrderId, UpdatePurchaseOrderRequest request)
     {
         using var db = dbFactory.CreateDbContext();
-        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == purchaseOrderId);
+        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == purchaseOrderId && x.TenantKey == tenantKey);
         if (order is null) return (null, "purchase_order_not_found");
-        if (!order.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         if (!order.Status.Equals(ManufacturingStatusCodes.Draft, StringComparison.OrdinalIgnoreCase)) return (null, "purchase_order_not_editable");
         var supplier = db.Suppliers.SingleOrDefault(x => x.Id == request.SupplierId && x.TenantKey == tenantKey && x.Active);
         if (supplier is null) return (null, ManufacturingErrorCodes.SupplierNotFound);
@@ -281,9 +278,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public (PurchaseOrderDto? Order, string? Error) UpdatePurchaseOrderStatus(string tenantKey, Guid purchaseOrderId, string status)
     {
         using var db = dbFactory.CreateDbContext();
-        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == purchaseOrderId);
+        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == purchaseOrderId && x.TenantKey == tenantKey);
         if (order is null) return (null, "purchase_order_not_found");
-        if (!order.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         var normalized = status.Trim();
         var allowed = normalized switch
         {
@@ -303,7 +299,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     public (InboundReceiptDto? Receipt, string? Error) ReceiveInboundLot(string tenantKey, ReceiveInboundLotRequest request)
     {
         using var db = dbFactory.CreateDbContext();
-        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == request.PurchaseOrderId);
+        var order = db.PurchaseOrders.Include(x => x.Lines).SingleOrDefault(x => x.Id == request.PurchaseOrderId && x.TenantKey == tenantKey);
         if (order is null) return (null, "purchase_order_not_found");
         var line = order.Lines.SingleOrDefault(x => x.Id == request.PurchaseOrderLineId);
         if (line is null) return (null, "purchase_order_line_not_found");

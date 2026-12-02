@@ -16,16 +16,15 @@ public sealed partial class PostgresManufacturingStore
             normalizedStatus);
         if (testResultPolicyError is not null) return (null, testResultPolicyError);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == request.LotId, cancellationToken);
+        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == request.LotId && x.TenantKey == request.TenantKey, cancellationToken);
         if (lot is null) return (null, ManufacturingErrorCodes.LotNotFound);
-        if (!lot.TenantKey.Equals(request.TenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         ManufacturingInspectionPlanVersionEntity? inspectionPlan = null;
         if (request.InspectionPlanVersionId.HasValue)
         {
             var now = request.InspectedAt ?? DateTimeOffset.UtcNow;
-            inspectionPlan = await db.InspectionPlanVersions.SingleOrDefaultAsync(x => x.Id == request.InspectionPlanVersionId.Value, cancellationToken);
+            inspectionPlan = await db.InspectionPlanVersions.SingleOrDefaultAsync(x => x.Id == request.InspectionPlanVersionId.Value && x.TenantKey == lot.TenantKey, cancellationToken);
             if (inspectionPlan is null) return (null, "inspection_plan_not_found");
-            if (!inspectionPlan.TenantKey.Equals(lot.TenantKey, StringComparison.OrdinalIgnoreCase) || !inspectionPlan.ProductSku.Equals(lot.Sku, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.InspectionPlanMismatch);
+            if (!inspectionPlan.ProductSku.Equals(lot.Sku, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.InspectionPlanMismatch);
             if (!inspectionPlan.Status.Equals(ManufacturingStatusCodes.Approved, StringComparison.OrdinalIgnoreCase) || (inspectionPlan.EffectiveFrom.HasValue && inspectionPlan.EffectiveFrom > now) || (inspectionPlan.EffectiveTo.HasValue && inspectionPlan.EffectiveTo <= now)) return (null, "inspection_plan_not_effective");
         }
         var entity = await db.QualityInspections
@@ -111,9 +110,8 @@ public sealed partial class PostgresManufacturingStore
     {
         if (request.InspectionId == Guid.Empty || string.IsNullOrWhiteSpace(request.SampleCode) || string.IsNullOrWhiteSpace(request.CollectedBy)) return (null, "invalid_quality_sample");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var inspection = await db.QualityInspections.SingleOrDefaultAsync(x => x.Id == request.InspectionId, cancellationToken);
+        var inspection = await db.QualityInspections.SingleOrDefaultAsync(x => x.Id == request.InspectionId && x.TenantKey == tenantKey, cancellationToken);
         if (inspection is null) return (null, ManufacturingErrorCodes.QualityInspectionNotFound);
-        if (!inspection.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (await db.QualitySamples.AnyAsync(x => x.TenantKey == tenantKey && x.InspectionId == request.InspectionId && x.SampleCode == request.SampleCode.Trim(), cancellationToken)) return (null, ManufacturingErrorCodes.QualitySampleExists);
         var entity = new ManufacturingQualitySampleEntity { Id = Guid.NewGuid(), InspectionId = inspection.Id, LotId = inspection.LotId, TenantKey = tenantKey, SampleCode = request.SampleCode.Trim(), CollectedBy = request.CollectedBy.Trim(), CollectedAt = request.CollectedAt ?? DateTimeOffset.UtcNow, Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim(), Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(), Disposition = ManufacturingStatusCodes.Pending, CreatedAt = DateTimeOffset.UtcNow };
         db.QualitySamples.Add(entity); await db.SaveChangesAsync(cancellationToken);
@@ -132,9 +130,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(QualitySampleDto? Sample, string? Error)> ChangeQualitySampleDispositionAsync(Guid sampleId, string tenantKey, QualitySampleDispositionRequest request, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.QualitySamples.SingleOrDefaultAsync(x => x.Id == sampleId, cancellationToken);
+        var entity = await db.QualitySamples.SingleOrDefaultAsync(x => x.Id == sampleId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.QualitySampleNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.Actor)) return (null, "invalid_quality_sample_actor");
         var target = request.Disposition.Trim();
         if (target is not ("Accepted" or ManufacturingStatusCodes.Rejected or "Hold") || entity.Disposition != ManufacturingStatusCodes.Pending) return (null, "invalid_quality_sample_disposition");
@@ -168,9 +165,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(InspectionPlanVersionDto? Plan, string? Error)> ChangeInspectionPlanLifecycleAsync(Guid planId, string tenantKey, string targetStatus, InspectionPlanLifecycleRequest request, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.InspectionPlanVersions.SingleOrDefaultAsync(x => x.Id == planId, cancellationToken);
+        var entity = await db.InspectionPlanVersions.SingleOrDefaultAsync(x => x.Id == planId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, "inspection_plan_not_found");
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.Actor)) return (null, "invalid_inspection_plan_actor");
         var target = targetStatus.Trim();
         var valid = (entity.Status, target) switch { (ManufacturingStatusCodes.Draft, ManufacturingStatusCodes.Submitted) => true, (ManufacturingStatusCodes.Submitted, ManufacturingStatusCodes.Approved) => true, (ManufacturingStatusCodes.Approved, "Retired") => true, _ => false };
@@ -181,11 +177,11 @@ public sealed partial class PostgresManufacturingStore
         return (ToDto(entity), null);
     }
 
-    public async Task<IReadOnlyList<QualityInspectionDto>> GetQualityInspectionsAsync(Guid lotId, string? tenantKey, int limit, int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<QualityInspectionDto>> GetQualityInspectionsAsync(Guid lotId, string tenantKey, int limit, int page = 1, CancellationToken cancellationToken = default)
     {
         using var db = dbFactory.CreateDbContext();
-        var query = db.QualityInspections.AsNoTracking().Where(x => x.LotId == lotId);
-        if (!string.IsNullOrWhiteSpace(tenantKey)) query = query.Where(x => x.TenantKey == tenantKey);
+        ManufacturingTenantGuard.Require(tenantKey);
+        var query = db.QualityInspections.AsNoTracking().Where(x => x.LotId == lotId && x.TenantKey == tenantKey);
         var inspections = await query.TagUseCase("Manufacturing.Quality.GetInspections")
             .OrderByDescending(x => x.InspectedAt).ApplyPage(page, limit, 100).ToListAsync(cancellationToken);
         var resultsByInspection = (await db.QualityTestResults.AsNoTracking()

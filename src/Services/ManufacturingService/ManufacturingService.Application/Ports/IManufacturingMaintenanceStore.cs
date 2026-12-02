@@ -6,7 +6,7 @@ public interface IManufacturingMaintenanceStore
 {
     Task<MachineDto> CreateMachineAsync(CreateMachineRequest request, CancellationToken cancellationToken = default);
     Task<(MachineDto? Machine, string? Error)> UpdateMachineAsync(Guid machineId, UpdateMachineRequest request, string tenantKey, CancellationToken cancellationToken = default);
-    IReadOnlyList<MachineDto> GetMachines(string? tenantKey, string? status, int limit, int page = 1);
+    IReadOnlyList<MachineDto> GetMachines(string tenantKey, string? status, int limit, int page = 1);
     (MachineCalibrationDto? Calibration, string? Error) CreateMachineCalibration(Guid machineId, CreateMachineCalibrationRequest request, string tenantKey);
     IReadOnlyList<MachineCalibrationDto> GetMachineCalibrations(Guid machineId, string tenantKey, int limit);
     Task<(MachineTelemetryDto? Telemetry, string? Error, bool Duplicate)> RecordMachineTelemetryAsync(Guid machineId, RecordMachineTelemetryRequest request, string tenantKey, CancellationToken cancellationToken = default);

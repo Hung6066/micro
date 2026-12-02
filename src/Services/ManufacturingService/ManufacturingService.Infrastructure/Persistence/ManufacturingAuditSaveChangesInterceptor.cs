@@ -9,6 +9,7 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
         DbContextEventData eventData,
         InterceptionResult<int> result)
     {
+        EnforceTenantIntegrity(eventData.Context);
         AppendAuditEvents(eventData.Context);
         return base.SavingChanges(eventData, result);
     }
@@ -18,8 +19,47 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
+        EnforceTenantIntegrity(eventData.Context);
         AppendAuditEvents(eventData.Context);
         return base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR 019 P0: every added or modified tenant-scoped row must carry a tenant key, and
+    /// when the unit of work runs for a tenant (HTTP request scope or an explicit
+    /// <see cref="His.Hope.AspNetCore.Tenancy.HisHopeTenantScope"/> in background work) the
+    /// row must belong to that tenant. Work without a current tenant (startup seeding,
+    /// connection-wide automation) only gets the non-empty check.
+    /// </summary>
+    private void EnforceTenantIntegrity(DbContext? context)
+    {
+        if (context is not ManufacturingDbContext)
+            return;
+
+        string? currentTenant = null;
+        var currentTenantResolved = false;
+        foreach (var entry in context.ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified) ||
+                entry.Metadata.FindProperty("TenantKey") is null)
+                continue;
+
+            var tenantKey = entry.Property("TenantKey").CurrentValue as string;
+            if (string.IsNullOrWhiteSpace(tenantKey))
+                throw new ManufacturingTenantIntegrityException(
+                    $"tenant_key_required: {entry.Metadata.ClrType.Name} cannot be saved without a tenant key.");
+
+            if (!currentTenantResolved)
+            {
+                currentTenant = ManufacturingTenantGuard.CurrentTenant(httpContextAccessor.HttpContext?.RequestServices);
+                currentTenantResolved = true;
+            }
+
+            if (currentTenant is not null &&
+                !string.Equals(tenantKey.Trim(), currentTenant.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new ManufacturingTenantIntegrityException(
+                    $"tenant_key_mismatch: {entry.Metadata.ClrType.Name} belongs to a different tenant than the current tenant context.");
+        }
     }
 
     private void AppendAuditEvents(DbContext? context)
@@ -77,3 +117,6 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
             ?? "system";
     }
 }
+
+/// <summary>A tenant-scoped row failed the tenant integrity check before saving.</summary>
+public sealed class ManufacturingTenantIntegrityException(string message) : InvalidOperationException(message);

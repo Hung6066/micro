@@ -11,9 +11,9 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
         if (orderPolicyError is not null) return (null, orderPolicyError);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         if (await db.ProductionOrders.AnyAsync(x => x.TenantKey == tenantKey && x.OrderNumber == request.OrderNumber.Trim(), cancellationToken)) return (null, ManufacturingErrorCodes.ProductionOrderExists);
-        var recipe = await db.Recipes.SingleOrDefaultAsync(x => x.Id == request.RecipeId, cancellationToken);
+        var recipe = await db.Recipes.SingleOrDefaultAsync(x => x.Id == request.RecipeId && x.TenantKey == tenantKey, cancellationToken);
         if (recipe is null) return (null, ManufacturingErrorCodes.RecipeNotFound);
-        if (!recipe.Active || !recipe.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.RecipeUnavailable);
+        if (!recipe.Active) return (null, ManufacturingErrorCodes.RecipeUnavailable);
         if (!recipe.ProductSku.Equals(request.ProductSku, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.RecipeProductMismatch);
         var entity = new ManufacturingProductionOrderEntity
         {
@@ -29,9 +29,8 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
     public async Task<(ProductionOrderDto? Order, string? Error)> ReleaseOrderAsync(string tenantKey, Guid orderId, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.ProductionOrders.SingleOrDefaultAsync(x => x.Id == orderId, cancellationToken);
+        var entity = await db.ProductionOrders.SingleOrDefaultAsync(x => x.Id == orderId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.ProductionOrderNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         if (entity.Status != "Planned") return (ToDto(entity, await db.Recipes.SingleAsync(x => x.Id == entity.RecipeId, cancellationToken)), null);
         entity.Status = ManufacturingStatusCodes.Released;
         entity.ReleasedAt = DateTimeOffset.UtcNow;
@@ -78,9 +77,8 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
     public async Task<(ProductionBatchDto? Batch, string? Error)> CreateBatchAsync(string tenantKey, CreateProductionBatchRequest request, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var order = await db.ProductionOrders.SingleOrDefaultAsync(x => x.Id == request.ProductionOrderId, cancellationToken);
+        var order = await db.ProductionOrders.SingleOrDefaultAsync(x => x.Id == request.ProductionOrderId && x.TenantKey == tenantKey, cancellationToken);
         if (order is null) return (null, ManufacturingErrorCodes.ProductionOrderNotFound);
-        if (!order.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         var plannedQuantity = request.PlannedQuantity ?? order.TargetQuantity;
         var batchPolicyError = ProductionPolicy.ValidateBatch(new ProductionBatchValidationInput(order.Status, request.BatchNumber, plannedQuantity));
         if (batchPolicyError is not null) return (null, batchPolicyError);
@@ -93,21 +91,20 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
         };
         if (entity.MachineId.HasValue)
         {
-            var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == entity.MachineId.Value, cancellationToken);
+            var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == entity.MachineId.Value && x.TenantKey == tenantKey, cancellationToken);
             if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-            if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase) || !machine.Active) return (null, ManufacturingErrorCodes.MachineUnavailable);
+            if (!machine.Active) return (null, ManufacturingErrorCodes.MachineUnavailable);
         }
         if (request.Inputs is { Count: > 0 })
         {
             if (request.Inputs.GroupBy(x => x.LotId).Any(x => x.Count() > 1)) return (null, ManufacturingErrorCodes.InputReservationMismatch);
             foreach (var input in request.Inputs)
             {
-                var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == input.LotId, cancellationToken);
+                var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == input.LotId && x.TenantKey == tenantKey, cancellationToken);
                 if (lot is null) return (null, "input_lot_not_found");
-                if (!lot.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
                 if (!lot.Disposition.Equals(ManufacturingStatusCodes.Released, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.InputLotNotReleased);
-                var reservation = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == input.ReservationId && x.LotId == input.LotId, cancellationToken);
-                if (reservation is null || !reservation.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.InputReservationMismatch);
+                var reservation = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == input.ReservationId && x.TenantKey == tenantKey && x.LotId == input.LotId, cancellationToken);
+                if (reservation is null) return (null, ManufacturingErrorCodes.InputReservationMismatch);
                 if (reservation.Status != "Reserved" || input.Quantity > reservation.Quantity) return (null, ManufacturingErrorCodes.InputReservationUnavailable);
             }
         }
@@ -139,9 +136,8 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
     public async Task<(ProductionBatchDto? Batch, string? Error)> ChangeBatchStatusAsync(string tenantKey, Guid batchId, string targetStatus, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId, cancellationToken);
+        var entity = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.ProductionBatchNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         var order = await db.ProductionOrders.SingleAsync(x => x.Id == entity.ProductionOrderId, cancellationToken);
         var machineAvailable = entity.MachineId is null;
         if (targetStatus == ManufacturingStatusCodes.Started && entity.MachineId is { } machineId)
@@ -270,9 +266,8 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
     public async Task<(OperationExecutionDto? Operation, string? Error)> RecordOperationAsync(string tenantKey, Guid batchId, RecordOperationRequest request, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId, cancellationToken);
+        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId && x.TenantKey == tenantKey, cancellationToken);
         if (batch is null) return (null, ManufacturingErrorCodes.ProductionBatchNotFound);
-        if (!batch.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         var order = await db.ProductionOrders.SingleOrDefaultAsync(x => x.Id == batch.ProductionOrderId, cancellationToken);
         var recipe = order is null ? null : await db.Recipes.SingleOrDefaultAsync(x => x.Id == order.RecipeId, cancellationToken);
         var operationPolicyError = ProductionPolicy.ValidateOperation(
@@ -312,8 +307,8 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
     public IReadOnlyList<EntityStatusHistoryDto> GetBatchStatusHistory(string tenantKey, Guid batchId)
     {
         using var db = dbFactory.CreateDbContext();
-        var entity = db.ProductionBatches.AsNoTracking().SingleOrDefault(x => x.Id == batchId);
-        if (entity is null || !entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var entity = db.ProductionBatches.AsNoTracking().SingleOrDefault(x => x.Id == batchId && x.TenantKey == tenantKey);
+        if (entity is null)
             return [];
 
         var persisted = EntityStatusHistoryStore.Get(db, tenantKey, "production-batch", batchId);

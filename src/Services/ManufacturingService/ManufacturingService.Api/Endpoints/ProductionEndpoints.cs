@@ -22,13 +22,13 @@ internal static class ProductionEndpoints
                 api.MapGet("/transformations", (string? tenantKey, string? processStep, int? limit, int? page, HttpContext context, IManufacturingProductionStore store) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetTransformationSummaries(processStep, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
+                    return Results.Ok(store.GetTransformationSummaries(scopedTenant, processStep, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
                 });
 
                 api.MapGet("/recipes", (string? tenantKey, string? productSku, bool? active, int? limit, int? page, HttpContext context, IManufacturingRecipeWorkflowStore store) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetRecipes(productSku, active, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
+                    return Results.Ok(store.GetRecipes(scopedTenant, productSku, active, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
                 });
 
                 api.MapPost("/recipes", (CreateRecipeRequest request, HttpContext context, IManufacturingRecipeWorkflowStore store) =>

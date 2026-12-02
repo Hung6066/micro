@@ -4,10 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 public sealed partial class PostgresManufacturingStore
 {
-    public bool LotExists(Guid lotId)
+    public bool LotExists(Guid lotId, string tenantKey)
     {
+        ManufacturingTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
-        return db.Lots.Any(x => x.Id == lotId);
+        return db.Lots.Any(x => x.Id == lotId && x.TenantKey == tenantKey);
     }
 
     public async Task<LotDto> CreateLotAsync(CreateLotRequest request, CancellationToken cancellationToken = default)
@@ -50,35 +51,32 @@ public sealed partial class PostgresManufacturingStore
         ManufacturingMachineEntity? machine = null;
         if (request.RecipeId.HasValue)
         {
-            recipe = await db.Recipes.SingleOrDefaultAsync(x => x.Id == request.RecipeId.Value, cancellationToken);
+            recipe = await db.Recipes.SingleOrDefaultAsync(x => x.Id == request.RecipeId.Value && x.TenantKey == request.TenantKey, cancellationToken);
             if (recipe is null) return (null, ManufacturingErrorCodes.RecipeNotFound);
             if (!recipe.Active || !recipe.Status.Equals(ManufacturingStatusCodes.Approved, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.RecipeUnavailable);
-            if (!recipe.TenantKey.Equals(request.TenantKey, StringComparison.OrdinalIgnoreCase)) return (null, "recipe_tenant_mismatch");
             if (!recipe.ProductSku.Equals(request.OutputSku, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.RecipeProductMismatch);
             if (!recipe.ProcessStep.Equals(request.ProcessStep, StringComparison.OrdinalIgnoreCase)) return (null, "recipe_process_step_mismatch");
         }
         if (request.MachineId.HasValue)
         {
-            machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == request.MachineId.Value, cancellationToken);
+            machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == request.MachineId.Value && x.TenantKey == request.TenantKey, cancellationToken);
             if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
             if (!machine.Active) return (null, "machine_inactive");
-            if (!machine.TenantKey.Equals(request.TenantKey, StringComparison.OrdinalIgnoreCase)) return (null, "machine_tenant_mismatch");
         }
         var inputIds = request.Inputs.Select(x => x.LotId).ToArray();
-        var lots = await db.Lots.Where(x => inputIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var lots = await db.Lots.Where(x => inputIds.Contains(x.Id) && x.TenantKey == request.TenantKey).ToDictionaryAsync(x => x.Id, cancellationToken);
         var inputs = new List<(ManufacturingLotEntity Lot, decimal Quantity, ManufacturingLotReservationEntity? Reservation)>();
         var reservationNow = DateTimeOffset.UtcNow;
         foreach (var input in request.Inputs)
         {
             if (!lots.TryGetValue(input.LotId, out var lot)) return (null, "input_lot_not_found");
-            if (!lot.TenantKey.Equals(request.TenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
             if (!lot.Disposition.Equals(ManufacturingStatusCodes.Released, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.InputLotNotReleased);
             ManufacturingLotReservationEntity? reservation = null;
             if (input.ReservationId.HasValue)
             {
-                reservation = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == input.ReservationId.Value, cancellationToken);
+                reservation = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == input.ReservationId.Value && x.TenantKey == request.TenantKey, cancellationToken);
                 if (reservation is null) return (null, ManufacturingErrorCodes.ReservationNotFound);
-                if (!reservation.TenantKey.Equals(request.TenantKey, StringComparison.OrdinalIgnoreCase) || reservation.LotId != lot.Id) return (null, ManufacturingErrorCodes.ReservationMismatch);
+                if (reservation.LotId != lot.Id) return (null, ManufacturingErrorCodes.ReservationMismatch);
                 if (reservation.Status != "Reserved" || input.Quantity > reservation.Quantity) return (null, ManufacturingErrorCodes.ReservationUnavailable);
             }
             var reservedByOther = await db.LotReservations.Where(x => x.LotId == lot.Id && x.Status == "Reserved" && (x.ExpiresAt == null || x.ExpiresAt > reservationNow) && (!input.ReservationId.HasValue || x.Id != input.ReservationId.Value)).SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;

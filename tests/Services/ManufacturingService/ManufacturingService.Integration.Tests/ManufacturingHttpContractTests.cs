@@ -696,6 +696,28 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cross_tenant_resource_id_returns_the_same_not_found_as_an_unknown_id()
+    {
+        using var foreignMachineRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/manufacturing/machines")
+        {
+            Content = JsonContent.Create(new { code = "M-CROSS-TENANT", name = "Other tenant machine", status = "Available", active = true })
+        };
+        foreignMachineRequest.Headers.Add("X-HisHope-Tenant", "selector-tenant");
+        var foreignMachine = await client.SendAsync(foreignMachineRequest);
+        foreignMachine.StatusCode.Should().Be(HttpStatusCode.Created);
+        var foreignMachineId = (await ReadJson(foreignMachine)).GetProperty("id").GetGuid();
+        var request = new { calibrationType = "Temperature", certificateNumber = "CAL-CROSS-001", calibratedAt = DateTimeOffset.UtcNow.AddDays(-1), nextDueAt = DateTimeOffset.UtcNow.AddDays(30), result = "Pass" };
+
+        var unknown = await client.PostAsJsonAsync($"/api/v1/manufacturing/machines/{Guid.NewGuid()}/calibrations", request);
+        var crossTenant = await client.PostAsJsonAsync($"/api/v1/manufacturing/machines/{foreignMachineId}/calibrations", request);
+
+        unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        crossTenant.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ReadJson(crossTenant)).GetProperty("errorCode").GetString()
+            .Should().Be((await ReadJson(unknown)).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
     public async Task Inspection_plan_version_follows_controlled_lifecycle()
     {
         var created = await client.PostAsJsonAsync("/api/v1/manufacturing/inspection-plan-versions", new

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Contracts.Commerce;
 using His.Hope.Contracts.Messaging;
 using His.Hope.ManufacturingService.Infrastructure.Persistence;
@@ -120,10 +121,10 @@ public sealed class ManufacturingAnalyticsConsumer(
                     eventId == Guid.Empty)
                     throw new ManufacturingEventValidationException("event_missing_event_id");
 
-                var tenantKey = document.RootElement.TryGetProperty("tenantKey", out var tenantElement) &&
-                                tenantElement.ValueKind == JsonValueKind.String
-                    ? tenantElement.GetString()
-                    : null;
+                // ADR 019 section 6: the tenant comes from the transport envelope
+                // (stamped by the producer's outbox dispatcher), never from a
+                // fan-out across every tenant database.
+                var tenantKey = ResolveEnvelopeTenant(args.BasicProperties.Headers, document.RootElement);
 
                 using var scope = scopeFactory.CreateScope();
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IManufacturingDbContextFactory>();
@@ -135,13 +136,16 @@ public sealed class ManufacturingAnalyticsConsumer(
                     channel.BasicAck(args.DeliveryTag, multiple: false);
                     return;
                 }
-                var persisted = await PersistReceiptAsync(
-                    dbFactory,
-                    tenantKey,
-                    eventType,
-                    aggregateId,
-                    content,
-                    stoppingToken);
+                bool persisted;
+                using (HisHopeTenantScope.Begin(tenantKey))
+                {
+                    persisted = await PersistReceiptForConnectionAsync(
+                        await dbFactory.CreateDbContextAsync(tenantKey, stoppingToken),
+                        eventType,
+                        aggregateId,
+                        content,
+                        stoppingToken);
+                }
                 if (persisted)
                     logger.LogInformation("Manufacturing event receipt persisted: {EventType}/{AggregateId}", eventType, aggregateId);
 
@@ -183,34 +187,35 @@ public sealed class ManufacturingAnalyticsConsumer(
         }
     }
 
-    private static async Task<bool> PersistReceiptAsync(
-        IManufacturingDbContextFactory dbFactory,
-        string? tenantKey,
-        string eventType,
-        string aggregateId,
-        string content,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Resolves the tenant of an integration event from the transport envelope
+    /// (<see cref="IntegrationEventTransportHeaders.TenantKey"/>). A message without an
+    /// envelope tenant, or whose payload names a different tenant, is rejected so it is
+    /// dead-lettered instead of being applied to an arbitrary or every tenant.
+    /// </summary>
+    internal static string ResolveEnvelopeTenant(IDictionary<string, object>? headers, JsonElement payload)
     {
-        if (!string.IsNullOrWhiteSpace(tenantKey))
-            return await PersistReceiptForConnectionAsync(
-                await dbFactory.CreateDbContextAsync(tenantKey, cancellationToken),
-                eventType,
-                aggregateId,
-                content,
-                cancellationToken);
+        var envelopeTenant = headers is not null &&
+                             headers.TryGetValue(IntegrationEventTransportHeaders.TenantKey, out var value)
+            ? value switch
+            {
+                string text => text,
+                byte[] bytes => Encoding.UTF8.GetString(bytes),
+                _ => value?.ToString()
+            }
+            : null;
+        if (string.IsNullOrWhiteSpace(envelopeTenant))
+            throw new ManufacturingEventValidationException("event_missing_tenant");
+        envelopeTenant = envelopeTenant.Trim();
 
-        foreach (var connectionName in dbFactory.GetRegisteredConnectionNames())
-        {
-            if (await PersistReceiptForConnectionAsync(
-                    await dbFactory.CreateDbContextForConnectionAsync(connectionName, cancellationToken),
-                    eventType,
-                    aggregateId,
-                    content,
-                    cancellationToken))
-                return true;
-        }
+        if (payload.ValueKind == JsonValueKind.Object &&
+            payload.TryGetProperty("tenantKey", out var payloadTenant) &&
+            payloadTenant.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(payloadTenant.GetString()) &&
+            !string.Equals(payloadTenant.GetString()!.Trim(), envelopeTenant, StringComparison.Ordinal))
+            throw new ManufacturingEventValidationException("event_tenant_mismatch");
 
-        return false;
+        return envelopeTenant;
     }
 
     private static async Task<bool> PersistReceiptForConnectionAsync(

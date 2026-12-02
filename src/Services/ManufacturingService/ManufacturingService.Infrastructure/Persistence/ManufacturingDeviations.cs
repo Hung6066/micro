@@ -13,9 +13,8 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
             return (null, "invalid_deviation");
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == productionBatchId, cancellationToken);
+        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == productionBatchId && x.TenantKey == tenantKey, cancellationToken);
         if (batch is null) return (null, ManufacturingErrorCodes.ProductionBatchNotFound);
-        if (!batch.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (batch.Status is ManufacturingStatusCodes.Completed or ManufacturingStatusCodes.Cancelled or ManufacturingStatusCodes.Closed) return (null, "batch_not_active");
 
         var now = DateTimeOffset.UtcNow;
@@ -47,9 +46,8 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
     {
         if (string.IsNullOrWhiteSpace(request.Actor)) return (null, "invalid_deviation_actor");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.Deviations.SingleOrDefaultAsync(x => x.Id == deviationId, cancellationToken);
+        var entity = await db.Deviations.SingleOrDefaultAsync(x => x.Id == deviationId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.DeviationNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
 
         var actor = request.Actor.Trim();
         var valid = (entity.Status, targetStatus) switch
@@ -83,8 +81,8 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
     public async Task<IReadOnlyList<EntityStatusHistoryDto>> GetDeviationStatusHistoryAsync(string tenantKey, Guid deviationId, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.Deviations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == deviationId, cancellationToken);
-        if (entity is null || !entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase))
+        var entity = await db.Deviations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == deviationId && x.TenantKey == tenantKey, cancellationToken);
+        if (entity is null)
             return [];
 
         var persisted = await EntityStatusHistoryStore.GetAsync(db, tenantKey, "deviation", deviationId, cancellationToken);

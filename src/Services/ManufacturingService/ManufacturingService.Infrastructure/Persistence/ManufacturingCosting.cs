@@ -7,9 +7,8 @@ public sealed partial class PostgresManufacturingStore
     {
     if (request.LaborCost < 0 || request.OverheadCost < 0 || string.IsNullOrWhiteSpace(request.Currency) || request.Currency.Trim().Length != 3) return (null, "invalid_batch_cost");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId, cancellationToken);
+        var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId && x.TenantKey == tenantKey, cancellationToken);
         if (batch is null) return (null, ManufacturingErrorCodes.ProductionBatchNotFound);
-        if (!batch.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         var inputs = await db.ProductionBatchInputs.AsNoTracking().Where(x => x.ProductionBatchId == batchId).Join(db.Lots.AsNoTracking(), x => x.LotId, x => x.Id, (input, lot) => new { input.Quantity, lot.Sku }).ToListAsync(cancellationToken);
         var skus = inputs.Select(x => x.Sku).Distinct().ToArray();
     var priceRows = db.PurchaseOrderLines.AsNoTracking()

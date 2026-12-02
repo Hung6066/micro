@@ -20,8 +20,8 @@ public sealed partial class PostgresManufacturingStore
         ManufacturingProductSpecificationEntity? specification = null;
         if (request.ProductSpecificationId.HasValue)
         {
-            specification = db.ProductSpecifications.SingleOrDefault(x => x.Id == request.ProductSpecificationId.Value);
-            if (specification is null || !specification.TenantKey.Equals(request.TenantKey.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            specification = db.ProductSpecifications.SingleOrDefault(x => x.Id == request.ProductSpecificationId.Value && x.TenantKey == request.TenantKey.Trim());
+            if (specification is null ||
                 !specification.ProductSku.Equals(request.ProductSku.Trim(), StringComparison.OrdinalIgnoreCase) || specification.Status != ManufacturingStatusCodes.Approved)
                 throw new InvalidOperationException(ManufacturingErrorCodes.InvalidProductSpecification);
         }
@@ -46,11 +46,11 @@ public sealed partial class PostgresManufacturingStore
     public IReadOnlyList<RecipeDto> GetRecipes(string? productSku, bool? active, int limit, int page = 1) =>
         GetRecipes(HisHopeTenantScope.Current ?? throw new InvalidOperationException("Tenant context is required."), productSku, active, limit, page);
 
-    public IReadOnlyList<RecipeDto> GetRecipes(string? tenantKey, string? productSku, bool? active, int limit, int page = 1)
+    public IReadOnlyList<RecipeDto> GetRecipes(string tenantKey, string? productSku, bool? active, int limit, int page = 1)
     {
         using var db = dbFactory.CreateDbContext();
-        var query = db.Recipes.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(tenantKey)) query = query.Where(x => x.TenantKey == tenantKey);
+        ManufacturingTenantGuard.Require(tenantKey);
+        var query = db.Recipes.AsNoTracking().Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(productSku)) query = query.Where(x => x.ProductSku == productSku);
         if (active.HasValue) query = query.Where(x => x.Active == active.Value);
         return query.TagUseCase("Manufacturing.Recipes.GetRecipes")
@@ -61,9 +61,8 @@ public sealed partial class PostgresManufacturingStore
     public (RecipeDto? Recipe, string? Error) ChangeRecipeLifecycle(Guid recipeId, string tenantKey, string targetStatus, RecipeLifecycleRequest request)
     {
         using var db = dbFactory.CreateDbContext();
-        var entity = db.Recipes.Include(x => x.Components).SingleOrDefault(x => x.Id == recipeId);
+        var entity = db.Recipes.Include(x => x.Components).SingleOrDefault(x => x.Id == recipeId && x.TenantKey == tenantKey);
         if (entity is null) return (null, ManufacturingErrorCodes.RecipeNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.Actor)) return (null, "invalid_recipe_actor");
         var valid = (entity.Status, targetStatus) switch
         {
@@ -118,11 +117,11 @@ public sealed partial class PostgresManufacturingStore
         entity.Code = request.Code.Trim(); entity.Name = request.Name.Trim(); entity.Status = request.Status.Trim(); entity.NextMaintenanceAt = request.NextMaintenanceAt; entity.Active = request.Active; await db.SaveChangesAsync(cancellationToken); return (ToDto(entity), null);
     }
 
-    public IReadOnlyList<MachineDto> GetMachines(string? tenantKey, string? status, int limit, int page = 1)
+    public IReadOnlyList<MachineDto> GetMachines(string tenantKey, string? status, int limit, int page = 1)
     {
         using var db = dbFactory.CreateDbContext();
-        var query = db.Machines.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(tenantKey)) query = query.Where(x => x.TenantKey == tenantKey);
+        ManufacturingTenantGuard.Require(tenantKey);
+        var query = db.Machines.AsNoTracking().Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
         return query.TagUseCase("Manufacturing.Maintenance.GetMachines")
             .OrderBy(x => x.Code).ApplyPage(page, limit).AsEnumerable().Select(ToDto).ToList();
@@ -131,9 +130,8 @@ public sealed partial class PostgresManufacturingStore
     public (MachineCalibrationDto? Calibration, string? Error) CreateMachineCalibration(Guid machineId, CreateMachineCalibrationRequest request, string tenantKey)
     {
         using var db = dbFactory.CreateDbContext();
-        var machine = db.Machines.SingleOrDefault(x => x.Id == machineId);
+        var machine = db.Machines.SingleOrDefault(x => x.Id == machineId && x.TenantKey == tenantKey);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.CalibrationType) || string.IsNullOrWhiteSpace(request.CertificateNumber) || request.CalibratedAt == default || request.NextDueAt <= request.CalibratedAt || string.IsNullOrWhiteSpace(request.Result)) return (null, "invalid_machine_calibration");
         if (db.MachineCalibrations.Any(x => x.TenantKey == tenantKey && x.MachineId == machineId && x.CertificateNumber == request.CertificateNumber.Trim())) return (null, ManufacturingErrorCodes.MachineCalibrationExists);
         var entity = new ManufacturingMachineCalibrationEntity
@@ -162,9 +160,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(MachineTelemetryDto? Telemetry, string? Error, bool Duplicate)> RecordMachineTelemetryAsync(Guid machineId, RecordMachineTelemetryRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound, false);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied, false);
         if (request.EventId == Guid.Empty || request.ObservedAt == default || request.ObservedAt > DateTimeOffset.UtcNow.AddMinutes(5) ||
             string.IsNullOrWhiteSpace(request.Source) || (string.IsNullOrWhiteSpace(request.State) && string.IsNullOrWhiteSpace(request.MeterName)))
             return (null, "invalid_machine_telemetry", false);
@@ -203,9 +200,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(MachineDto? Machine, string? Error)> RecordMaintenanceAsync(Guid machineId, RecordMaintenanceRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var entity = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         entity.LastMaintenanceAt = request.MaintainedAt;
         entity.NextMaintenanceAt = request.NextMaintenanceAt;
         entity.Status = request.Status.Trim();
@@ -216,9 +212,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(MaintenanceWorkOrderDto? WorkOrder, string? Error)> CreateMaintenanceWorkOrderAsync(Guid machineId, CreateMaintenanceWorkOrderRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (request.DueAt == default || string.IsNullOrWhiteSpace(request.MaintenanceType)) return (null, "invalid_maintenance_work_order");
         var existing = await db.MaintenanceWorkOrders.AnyAsync(x => x.MachineId == machineId && x.Status == "Open", cancellationToken);
         if (existing) return (null, "maintenance_work_order_open");
@@ -243,9 +238,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(MaintenanceWorkOrderDto? WorkOrder, string? Error)> CompleteMaintenanceWorkOrderAsync(Guid machineId, Guid workOrderId, CompleteMaintenanceWorkOrderRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         var entity = await db.MaintenanceWorkOrders.SingleOrDefaultAsync(x => x.Id == workOrderId && x.MachineId == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, "maintenance_work_order_not_found");
         if (entity.Status != "Open") return (null, "maintenance_work_order_not_open");
@@ -281,9 +275,8 @@ public sealed partial class PostgresManufacturingStore
     public (MaintenancePlanDto? Plan, string? Error) CreateMaintenancePlan(Guid machineId, CreateMaintenancePlanRequest request, string tenantKey)
     {
         using var db = dbFactory.CreateDbContext();
-        var machine = db.Machines.SingleOrDefault(x => x.Id == machineId);
+        var machine = db.Machines.SingleOrDefault(x => x.Id == machineId && x.TenantKey == tenantKey);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.PlanCode) || string.IsNullOrWhiteSpace(request.MaintenanceType) || request.FrequencyDays <= 0 || request.NextDueAt == default) return (null, ManufacturingErrorCodes.InvalidMaintenancePlan);
         if (db.MaintenancePlans.Any(x => x.TenantKey == tenantKey && x.MachineId == machineId && x.PlanCode == request.PlanCode.Trim())) return (null, "maintenance_plan_exists");
         var entity = new ManufacturingMaintenancePlanEntity { Id = Guid.NewGuid(), MachineId = machineId, TenantKey = tenantKey, PlanCode = request.PlanCode.Trim(), MaintenanceType = request.MaintenanceType.Trim(), FrequencyDays = request.FrequencyDays, NextDueAt = request.NextDueAt, Checklist = string.IsNullOrWhiteSpace(request.Checklist) ? null : request.Checklist.Trim(), AssignedTo = string.IsNullOrWhiteSpace(request.AssignedTo) ? null : request.AssignedTo.Trim(), Active = request.Active, CreatedBy = string.IsNullOrWhiteSpace(request.CreatedBy) ? null : request.CreatedBy.Trim(), CreatedAt = DateTimeOffset.UtcNow };
@@ -362,9 +355,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(DowntimeDto? Downtime, string? Error)> CreateDowntimeAsync(Guid machineId, CreateDowntimeRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         if (string.IsNullOrWhiteSpace(request.Reason) || request.StartedAt > DateTimeOffset.UtcNow.AddMinutes(5)) return (null, ManufacturingErrorCodes.InvalidDowntime);
         if (await db.MachineDowntimes.AnyAsync(x => x.MachineId == machineId && x.Status == "Open", cancellationToken)) return (null, "machine_downtime_open");
         var entity = new ManufacturingMachineDowntimeEntity
@@ -383,9 +375,8 @@ public sealed partial class PostgresManufacturingStore
     public async Task<(DowntimeDto? Downtime, string? Error)> ResolveDowntimeAsync(Guid machineId, Guid downtimeId, ResolveDowntimeRequest request, string tenantKey, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId, cancellationToken);
+        var machine = await db.Machines.SingleOrDefaultAsync(x => x.Id == machineId && x.TenantKey == tenantKey, cancellationToken);
         if (machine is null) return (null, ManufacturingErrorCodes.MachineNotFound);
-        if (!machine.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantScopeDenied);
         var entity = await db.MachineDowntimes.SingleOrDefaultAsync(x => x.Id == downtimeId && x.MachineId == machineId, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.DowntimeNotFound);
         if (entity.Status != "Open") return (null, ManufacturingErrorCodes.DowntimeNotOpen);

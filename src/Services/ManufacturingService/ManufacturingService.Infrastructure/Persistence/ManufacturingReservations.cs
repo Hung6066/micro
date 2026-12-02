@@ -16,7 +16,7 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
         {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var now = DateTimeOffset.UtcNow;
-        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == lotId, cancellationToken);
+        var lot = await db.Lots.SingleOrDefaultAsync(x => x.Id == lotId && x.TenantKey == tenantKey, cancellationToken);
         if (lot is null) return (null, ManufacturingErrorCodes.LotNotFound);
         var duplicate = await db.LotReservations.SingleOrDefaultAsync(x => x.TenantKey == tenantKey && x.ReferenceType == request.ReferenceType && x.ReferenceId == request.ReferenceId && x.LotId == lotId, cancellationToken);
         if (duplicate is not null)
@@ -66,9 +66,8 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
     public async Task<(LotReservationDto? Reservation, string? Error)> ReleaseAsync(string tenantKey, Guid reservationId, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == reservationId, cancellationToken);
+        var entity = await db.LotReservations.SingleOrDefaultAsync(x => x.Id == reservationId && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return (null, ManufacturingErrorCodes.ReservationNotFound);
-        if (!entity.TenantKey.Equals(tenantKey, StringComparison.OrdinalIgnoreCase)) return (null, ManufacturingErrorCodes.TenantMismatch);
         if (entity.Status != "Reserved") return (ToDto(entity), null);
         entity.Status = ManufacturingStatusCodes.Released;
         db.InventoryTransactions.Add(new ManufacturingInventoryTransactionEntity
