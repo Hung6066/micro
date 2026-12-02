@@ -1,0 +1,6 @@
+{
+  "$comment": "ADR 019 section 2: tables that are global (no tenant_key, no RLS) but cannot carry the HisHope:TenantGlobal model annotation because their EF model lives in a shared library. Entities in a service's own DbContext declare global status with IsTenantGlobal(reason) instead. Keys: service folder under src/Services, then table name -> reason.",
+  "ManufacturingService": {
+    "saga_instances": "Owned by the shared His.Hope.Infrastructure SagaDbContext (not created through the tenant-aware factory, so no app.tenant_key interceptor); the saga recovery service scans running sagas of every tenant by heartbeat; tenant_key is nullable. The saga data JSON holds the commerce order payload, so this is a known residual: making it tenant-scoped needs per-tenant recovery in the shared saga library (deferred, ADR 019 P2/P3)."
+  }
+}

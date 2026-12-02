@@ -22,13 +22,27 @@ public interface IVaultDatabaseConnectionStringResolver
     void Invalidate(string connectionName);
 }
 
+/// <summary>
+/// Leases credentials from an explicitly named Vault database role (<c>database/creds/&lt;role&gt;</c>)
+/// with the same caching, token-bound renewal and invalidation as the service's own role. Used for
+/// secondary logins such as the read-only <c>&lt;db&gt;_cross_tenant</c> role (ADR 019).
+/// </summary>
+public interface IVaultDatabaseRoleCredentialResolver
+{
+    /// <summary>Returns <paramref name="configuredConnectionString"/> with the role's leased username and password.</summary>
+    string ResolveForRole(string configuredConnectionString, string role);
+
+    /// <summary>Drops the cached lease of <paramref name="role"/> (for example after a rejected password).</summary>
+    void InvalidateRole(string role);
+}
+
 public sealed class VaultDatabaseConnectionStringResolver(
     IHttpClientFactory factory,
     IOptionsMonitor<VaultOptions> vaultOptions,
     IOptionsMonitor<VaultDatabaseOptions> databaseOptions,
     IVaultTokenProvider tokenProvider,
     IHostEnvironment environment,
-    ILogger<VaultDatabaseConnectionStringResolver> logger) : IVaultDatabaseConnectionStringResolver
+    ILogger<VaultDatabaseConnectionStringResolver> logger) : IVaultDatabaseConnectionStringResolver, IVaultDatabaseRoleCredentialResolver
 {
     private readonly object sync = new();
     private readonly Dictionary<string, CachedCredential> cache = new(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +67,31 @@ public sealed class VaultDatabaseConnectionStringResolver(
             return configuredConnectionString;
         }
 
+        return ResolveRole(configuredConnectionString, role, connectionName);
+    }
+
+    public string ResolveForRole(string configuredConnectionString, string role)
+    {
+        if (string.IsNullOrWhiteSpace(role))
+            throw new ArgumentException("A Vault database role is required.", nameof(role));
+        // An explicitly requested role never falls back to the configured credential: the caller
+        // asked for a different login (for example the read-only cross-tenant role).
+        if (!databaseOptions.CurrentValue.Enabled)
+            throw new InvalidOperationException(
+                $"Vault database role '{role.Trim()}' was requested but Vault:Database:Enabled is false.");
+        return ResolveRole(configuredConnectionString, role.Trim(), role.Trim());
+    }
+
+    public void InvalidateRole(string role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) return;
+        lock (sync)
+            cache.Remove(role.Trim());
+    }
+
+    private string ResolveRole(string configuredConnectionString, string role, string connectionName)
+    {
+        var settings = databaseOptions.CurrentValue;
         // Vault revokes leases when their issuing service token expires, even if
         // the database lease reports a later expiration.
         var token = tokenProvider.GetTokenAsync().GetAwaiter().GetResult();

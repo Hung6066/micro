@@ -128,7 +128,9 @@ public static class VaultServiceCollectionExtensions
             });
         services.AddSingleton<IVaultTokenProvider, VaultTokenProvider>();
         services.Configure<VaultDatabaseOptions>(configuration.GetSection(VaultDatabaseOptions.SectionName));
-        services.AddSingleton<IVaultDatabaseConnectionStringResolver, VaultDatabaseConnectionStringResolver>();
+        services.AddSingleton<VaultDatabaseConnectionStringResolver>();
+        services.AddSingleton<IVaultDatabaseConnectionStringResolver>(sp => sp.GetRequiredService<VaultDatabaseConnectionStringResolver>());
+        services.AddSingleton<IVaultDatabaseRoleCredentialResolver>(sp => sp.GetRequiredService<VaultDatabaseConnectionStringResolver>());
         services.AddSingleton<IVaultSecretProvider, VaultSecretProvider>();
         services.AddSingleton<IVaultTransitClient, VaultTransitClient>();
         return services;

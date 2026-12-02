@@ -191,6 +191,30 @@ public static class HisHopeDatabaseOptions
         return configuredOptions;
     }
 
+    /// <summary>
+    /// Same connection policy as the service connection (host, database, TLS, pool limits,
+    /// timeouts, retry) but with credentials leased from an explicitly named Vault database role,
+    /// refreshed before every open and invalidated on a rejected password. Used for secondary
+    /// logins such as the read-only <c>&lt;db&gt;_cross_tenant</c> role (ADR 019).
+    /// </summary>
+    public static DbContextOptionsBuilder UseHisHopeNpgsqlWithVaultRole(
+        this DbContextOptionsBuilder options,
+        IServiceProvider serviceProvider,
+        IConfiguration configuration,
+        string connectionString,
+        string connectionName,
+        string vaultRole,
+        Action<NpgsqlDbContextOptionsBuilder>? configure = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(vaultRole);
+        var resolver = serviceProvider.GetService<His.Hope.Secrets.IVaultDatabaseRoleCredentialResolver>()
+            ?? throw new InvalidOperationException(
+                $"Vault database role '{vaultRole}' requires the Vault secret provider (IVaultDatabaseRoleCredentialResolver).");
+        var resolved = resolver.ResolveForRole(connectionString, vaultRole);
+        return UseHisHopeNpgsql(options, resolved, connectionName, configuration, configure)
+            .AddInterceptors(VaultDatabaseCredentialRefreshInterceptor.ForRole(resolver, connectionString, vaultRole));
+    }
+
     public static DbContextOptionsBuilder UseHisHopeNpgsql(
         this DbContextOptionsBuilder options,
         IServiceProvider serviceProvider,
