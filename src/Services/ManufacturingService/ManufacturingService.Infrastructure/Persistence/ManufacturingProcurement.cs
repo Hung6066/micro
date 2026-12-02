@@ -184,7 +184,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
             OrderedAt = request.OrderedAt ?? DateTimeOffset.UtcNow, ExpectedAt = request.ExpectedAt,
             Lines = request.Lines.Select(x => new ManufacturingPurchaseOrderLineEntity
             {
-                Id = Guid.NewGuid(), MaterialSku = x.MaterialSku.Trim(), OrderedQuantity = x.OrderedQuantity,
+                Id = Guid.NewGuid(), TenantKey = request.TenantKey.Trim(), MaterialSku = x.MaterialSku.Trim(), OrderedQuantity = x.OrderedQuantity,
                 ReceivedQuantity = 0, Uom = x.Uom.Trim(), UnitPrice = x.UnitPrice
             }).ToList()
         };
@@ -240,7 +240,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         order.SupplierId = supplier.Id; order.OrderNumber = request.OrderNumber.Trim(); order.Currency = request.Currency.Trim().ToUpperInvariant(); order.ExpectedAt = request.ExpectedAt;
         db.PurchaseOrderLines.RemoveRange(order.Lines);
         db.SaveChanges();
-        order.Lines = request.Lines.Select(x => new ManufacturingPurchaseOrderLineEntity { Id = Guid.NewGuid(), PurchaseOrderId = order.Id, MaterialSku = x.MaterialSku.Trim(), OrderedQuantity = x.OrderedQuantity, ReceivedQuantity = 0, Uom = x.Uom.Trim(), UnitPrice = x.UnitPrice }).ToList();
+        order.Lines = request.Lines.Select(x => new ManufacturingPurchaseOrderLineEntity { Id = Guid.NewGuid(), TenantKey = order.TenantKey, PurchaseOrderId = order.Id, MaterialSku = x.MaterialSku.Trim(), OrderedQuantity = x.OrderedQuantity, ReceivedQuantity = 0, Uom = x.Uom.Trim(), UnitPrice = x.UnitPrice }).ToList();
         db.PurchaseOrderLines.AddRange(order.Lines);
         db.SaveChanges();
         return (ToDto(order, supplier), null);
@@ -540,6 +540,8 @@ public sealed class ManufacturingPurchaseOrderLineEntity
 {
     public Guid Id { get; set; }
     public Guid PurchaseOrderId { get; set; }
+    /// <summary>Denormalized from the parent purchase order (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public string MaterialSku { get; set; } = "";
     public decimal OrderedQuantity { get; set; }
     public decimal ReceivedQuantity { get; set; }

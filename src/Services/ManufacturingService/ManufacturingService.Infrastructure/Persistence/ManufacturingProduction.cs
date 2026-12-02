@@ -113,7 +113,7 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
         {
             db.ProductionBatchInputs.AddRange(request.Inputs.Select(input => new ManufacturingProductionBatchInputEntity
             {
-                Id = Guid.NewGuid(), ProductionBatchId = entity.Id, LotId = input.LotId, ReservationId = input.ReservationId, Quantity = input.Quantity
+                Id = Guid.NewGuid(), TenantKey = entity.TenantKey, ProductionBatchId = entity.Id, LotId = input.LotId, ReservationId = input.ReservationId, Quantity = input.Quantity
             }));
         }
         EntityStatusHistoryStore.Append(db, "production-batch", entity.Id, tenantKey, "", ManufacturingStatusCodes.Created, "system", entity.CreatedAt);
@@ -206,7 +206,7 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
                     InputQuantity = inputQuantity == 0 ? operations.Sum(x => x.InputQuantity) : inputQuantity, OutputQuantity = entity.ActualOutputQuantity,
                     YieldPercent = (inputQuantity == 0 ? operations.Sum(x => x.InputQuantity) : inputQuantity) == 0 ? 0 : decimal.Round(entity.ActualOutputQuantity / (inputQuantity == 0 ? operations.Sum(x => x.InputQuantity) : inputQuantity) * 100, 2),
                     LossQuantity = (inputQuantity == 0 ? operations.Sum(x => x.InputQuantity) : inputQuantity) - entity.ActualOutputQuantity, CreatedAt = entity.CompletedAt.Value,
-                    Inputs = batchInputs.Select(x => new ManufacturingTransformationInputEntity { LotId = x.LotId, Quantity = x.Quantity }).ToList()
+                    Inputs = batchInputs.Select(x => new ManufacturingTransformationInputEntity { TenantKey = tenantKey, LotId = x.LotId, Quantity = x.Quantity }).ToList()
                 };
                 db.Lots.Add(outputLot);
                 db.Transformations.Add(transformation);
@@ -277,7 +277,7 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
         if (await db.OperationExecutions.AnyAsync(x => x.ProductionBatchId == batchId && x.Sequence == request.Sequence, cancellationToken)) return (null, ManufacturingErrorCodes.OperationSequenceExists);
         var entity = new ManufacturingOperationExecutionEntity
         {
-            Id = Guid.NewGuid(), ProductionBatchId = batchId, Sequence = request.Sequence, ProcessStep = request.ProcessStep.Trim(),
+            Id = Guid.NewGuid(), TenantKey = batch.TenantKey, ProductionBatchId = batchId, Sequence = request.Sequence, ProcessStep = request.ProcessStep.Trim(),
             Operator = request.Operator.Trim(), InputQuantity = request.InputQuantity, OutputQuantity = request.OutputQuantity,
             LossQuantity = request.InputQuantity - request.OutputQuantity, Status = ManufacturingStatusCodes.Completed, Required = request.Required,
             QcStatus = request.QcStatus.Trim(), StartedAt = request.StartedAt ?? DateTimeOffset.UtcNow, CompletedAt = DateTimeOffset.UtcNow
@@ -380,6 +380,8 @@ public sealed class ManufacturingProductionBatchInputEntity
 {
     public Guid Id { get; set; }
     public Guid ProductionBatchId { get; set; }
+    /// <summary>Denormalized from the parent production batch (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public Guid LotId { get; set; }
     public Guid ReservationId { get; set; }
     public decimal Quantity { get; set; }
@@ -389,6 +391,8 @@ public sealed class ManufacturingOperationExecutionEntity
 {
     public Guid Id { get; set; }
     public Guid ProductionBatchId { get; set; }
+    /// <summary>Denormalized from the parent production batch (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public int Sequence { get; set; }
     public string ProcessStep { get; set; } = "";
     public string Operator { get; set; } = "";

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Contracts.Commerce;
 using His.Hope.Contracts.Messaging;
 using His.Hope.Infrastructure.Messaging;
@@ -104,6 +105,7 @@ public sealed class CommerceOrderConsumer(
                     ?? throw new InvalidOperationException("commerce_order_event_empty");
                 if (order.EventId == Guid.Empty || order.OrderId == Guid.Empty)
                     throw new InvalidOperationException("commerce_order_event_identity_missing");
+                var tenantKey = ResolveOrderTenant(args.BasicProperties.Headers, content, order);
 
                 using var scope = scopeFactory.CreateScope();
                 delivery = await InboxDeliveryGuard.TryBeginAsync(
@@ -115,15 +117,20 @@ public sealed class CommerceOrderConsumer(
                 }
                 var saga = scope.ServiceProvider
                     .GetRequiredService<PersistentSagaOrchestrator<CommerceOrderFulfillmentSagaData>>();
-                await saga.ExecuteAsync(
-                    order.OrderId,
-                    new CommerceOrderFulfillmentSagaData(order),
-                    new SagaExecutionMetadata(
-                        order.TenantKey,
-                        order.CorrelationId ?? order.EventId.ToString("D"),
-                        order.CausationId,
-                        $"{CommerceMessagingContract.OrderPlacedRoutingKey}:{order.OrderId:D}"),
-                    stoppingToken);
+                // ADR 019 section 6: all tenant work for this message runs in the envelope tenant's
+                // scope, so the app.tenant_key interceptor and the audit checks see that tenant.
+                using (HisHopeTenantScope.Begin(tenantKey))
+                {
+                    await saga.ExecuteAsync(
+                        order.OrderId,
+                        new CommerceOrderFulfillmentSagaData(order),
+                        new SagaExecutionMetadata(
+                            tenantKey,
+                            order.CorrelationId ?? order.EventId.ToString("D"),
+                            order.CausationId,
+                            $"{CommerceMessagingContract.OrderPlacedRoutingKey}:{order.OrderId:D}"),
+                        stoppingToken);
+                }
 
                 await delivery.CompleteAsync(stoppingToken);
                 channel.BasicAck(args.DeliveryTag, multiple: false);
@@ -134,6 +141,13 @@ public sealed class CommerceOrderConsumer(
                 if (delivery is not null)
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping malformed Commerce order event");
+                channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+            }
+            catch (ManufacturingEventValidationException ex)
+            {
+                if (delivery is not null)
+                    await delivery.DisposeAsync();
+                logger.LogWarning(ex, "Dropping Commerce order event without a valid envelope tenant: {Reason}", ex.Message);
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
             }
             catch (InvalidOperationException ex)
@@ -162,5 +176,19 @@ public sealed class CommerceOrderConsumer(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
+    }
+
+    /// <summary>
+    /// The tenant comes from the transport envelope (<see cref="IntegrationEventTransportHeaders.TenantKey"/>),
+    /// stamped by the producer, never from the business payload alone. A message without it, or
+    /// whose payload names another tenant, is rejected to the dead-letter queue.
+    /// </summary>
+    internal static string ResolveOrderTenant(IDictionary<string, object>? headers, string content, CommerceOrderPlacedV1 order)
+    {
+        using var document = JsonDocument.Parse(content);
+        var tenantKey = ManufacturingAnalyticsConsumer.ResolveEnvelopeTenant(headers, document.RootElement);
+        if (!string.Equals(order.TenantKey?.Trim(), tenantKey, StringComparison.Ordinal))
+            throw new ManufacturingEventValidationException("event_tenant_mismatch");
+        return tenantKey;
     }
 }

@@ -13,21 +13,37 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
+using His.Hope.AspNetCore.Tenancy;
+using His.Hope.Persistence.Tenancy.Rls;
 using His.Hope.SharedKernel.Authorization;
+using Npgsql;
 using Xunit;
 
 [Collection("ManufacturingIntegration")]
 public sealed class ManufacturingHttpContractTests : IAsyncLifetime
 {
     private PostgreSqlContainer? container;
+    private ManufacturingRlsTestDatabase? rlsDatabase;
     private WebApplicationFactory<Program> factory = null!;
     private HttpClient client = null!;
     private string connection = string.Empty;
 
+    /// <summary>
+    /// MANUFACTURING_TEST_TENANT_RLS=1 runs this whole suite with TenantRls:Enabled=true against a
+    /// database where the service logs in as a non-superuser table owner (the production shape),
+    /// so service startup enforces RLS and every request goes through the database barrier.
+    /// </summary>
+    private static bool TenantRlsEnabled => Environment.GetEnvironmentVariable("MANUFACTURING_TEST_TENANT_RLS") == "1";
+
     public async Task InitializeAsync()
     {
         connection = Environment.GetEnvironmentVariable("MANUFACTURING_TEST_POSTGRES_CONNECTION") ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(connection))
+        if (TenantRlsEnabled)
+        {
+            rlsDatabase = await ManufacturingRlsTestDatabase.CreateAsync("manufacturing_http_rls", enforce: false);
+            connection = rlsDatabase.OwnerConnectionString;
+        }
+        else if (string.IsNullOrWhiteSpace(connection))
         {
             container = new PostgreSqlBuilder()
                 .WithImage("postgres:16-alpine")
@@ -46,6 +62,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
             builder.UseSetting("ConnectionStrings:ManufacturingDb_customer_acme", connection);
             builder.UseSetting("Persistence:RunMigrationsOnStartup", "true");
             builder.UseSetting("Manufacturing:SeedDemoData", "false");
+            builder.UseSetting("TenantRls:Enabled", TenantRlsEnabled ? "true" : "false");
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
@@ -59,6 +76,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
             });
         });
         client = factory.CreateClient();
+        using (HisHopeTenantScope.Begin("http-integration-tenant"))
         using (var scope = factory.Services.CreateScope())
         {
             var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();
@@ -90,6 +108,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
     [Fact]
     public async Task Service_startup_does_not_seed_legacy_demo_lots_when_demo_seeding_is_disabled()
     {
+        using var tenantScope = HisHopeTenantScope.Begin(PostgresManufacturingStore.LegacySeedTenantKey);
         using var scope = factory.Services.CreateScope();
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -101,6 +120,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
     [Fact]
     public async Task DemoSeed_creates_relationship_complete_graph_for_operator_features()
     {
+        using var tenantScope = HisHopeTenantScope.Begin(ManufacturingDemoSeeder.TenantKey);
         using var scope = factory.Services.CreateScope();
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();
         ManufacturingDemoSeeder.Seed(dbFactory);
@@ -168,6 +188,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var supplierId = (await ReadJson(response)).GetProperty("id").GetGuid();
 
+        using var tenantScope = HisHopeTenantScope.Begin("http-integration-tenant");
         using var scope = factory.Services.CreateScope();
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -335,6 +356,23 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         client.Dispose();
         factory.Dispose();
         if (container is not null) await container.DisposeAsync();
+        if (rlsDatabase is not null) await rlsDatabase.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Service_startup_applies_the_configured_tenant_rls_state()
+    {
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT bool_and(relrowsecurity AND relforcerowsecurity), bool_or(relrowsecurity) FROM pg_class WHERE relname = ANY(@tables)", db);
+        command.Parameters.AddWithValue("tables", new[] { "manufacturing_lots", "manufacturing_purchase_order_lines", "manufacturing_audit_events" });
+        await using var reader = await command.ExecuteReaderAsync();
+        (await reader.ReadAsync()).Should().BeTrue();
+        if (TenantRlsEnabled)
+            reader.GetBoolean(0).Should().BeTrue("TenantRls:Enabled=true enforces RLS at startup");
+        else
+            reader.GetBoolean(1).Should().BeFalse("with TenantRls disabled the policies stay inert");
     }
 
     [Fact]
@@ -493,6 +531,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();
         await using var context = await db.CreateDbContextAsync();
+        using var tenantScope = HisHopeTenantScope.Begin(tenant);
         outputLotId = completed.GetProperty("outputLotId").GetGuid();
         (await context.Lots.SingleAsync(x => x.Id == outputLotId)).Disposition.Should().Be("Quarantined");
         (await context.QualityInspections.CountAsync(x => x.LotId == outputLotId && x.Status == "Pending")).Should().Be(1);
@@ -1061,6 +1100,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         var recipeId = Guid.NewGuid();
         var orderId = Guid.NewGuid();
         var batchId = Guid.NewGuid();
+        using (HisHopeTenantScope.Begin("http-integration-tenant"))
         using (var scope = factory.Services.CreateScope())
         {
             var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>();

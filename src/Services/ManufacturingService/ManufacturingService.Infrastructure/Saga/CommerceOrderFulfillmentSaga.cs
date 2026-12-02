@@ -1,3 +1,4 @@
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Contracts.Commerce;
 using His.Hope.Infrastructure.Saga;
 
@@ -21,6 +22,9 @@ public sealed class CommerceOrderFulfillmentSagaStep(
     public async Task ExecuteAsync(CommerceOrderFulfillmentSagaData data, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        // ADR 019: saga steps also run from the recovery service, outside any request or consumer
+        // scope; the tenant stored with the saga (taken from the message envelope) scopes the work.
+        using var tenantScope = HisHopeTenantScope.Begin(data.Order.TenantKey);
         var result = await reservationStore.AllocateCommerceOrderAsync(data.Order, ct);
         if (result.Error is not null)
             throw new InvalidOperationException(result.Error);
@@ -54,6 +58,7 @@ public sealed class CommerceOrderFulfillmentSagaStep(
 
     public async Task CompensateAsync(CommerceOrderFulfillmentSagaData data, CancellationToken ct = default)
     {
+        using var tenantScope = HisHopeTenantScope.Begin(data.Order.TenantKey);
         foreach (var reservationId in data.ReservationIds)
         {
             ct.ThrowIfCancellationRequested();

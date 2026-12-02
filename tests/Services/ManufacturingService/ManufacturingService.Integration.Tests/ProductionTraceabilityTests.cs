@@ -356,7 +356,7 @@ public sealed class ProductionTraceabilityTests : IAsyncLifetime
                 Id = recipeId, TenantKey = tenant, ProductSku = "FG-FORECAST", Version = 1,
                 ProcessStep = "drying", OutputUom = "kg", TargetYieldPercent = 85, Active = true,
                 Status = "Approved", CreatedAt = DateTimeOffset.UtcNow,
-                Components = [new ManufacturingRecipeComponentEntity { IngredientSku = "RM-MANGO", Quantity = 2, Uom = "kg" }]
+                Components = [new ManufacturingRecipeComponentEntity { TenantKey = tenant, IngredientSku = "RM-MANGO", Quantity = 2, Uom = "kg" }]
             });
             db.Lots.Add(new ManufacturingLotEntity
             {

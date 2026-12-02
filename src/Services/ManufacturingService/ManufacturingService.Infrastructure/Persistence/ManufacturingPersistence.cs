@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Data;
 using His.Hope.SharedKernel.Domain.Common;
 using His.Hope.AspNetCore.Tenancy;
+using His.Hope.Persistence.Tenancy.Rls;
 
 public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbContext> options) : DbContext(options)
 {
@@ -197,13 +198,16 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_transformation_inputs");
             entity.HasKey(x => new { x.TransformationId, x.LotId });
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Quantity).HasPrecision(18, 3);
             entity.HasIndex(x => x.LotId);
+            entity.HasIndex(x => new { x.TenantKey, x.TransformationId });
         });
 
         modelBuilder.Entity<ManufacturingOutboxMessageEntity>(entity =>
         {
             entity.ToTable("manufacturing_outbox_messages");
+            entity.IsTenantGlobal("Transport outbox drained by the dispatcher for every tenant; the tenant travels in the payload and the envelope header.");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Type).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Content).IsRequired();
@@ -214,6 +218,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         modelBuilder.Entity<ManufacturingEventReceiptEntity>(entity =>
         {
             entity.ToTable("manufacturing_event_receipts");
+            entity.IsTenantGlobal("Consumer idempotency receipts keyed by event type and aggregate id (ADR 019 global list).");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.EventType).HasMaxLength(200).IsRequired();
             entity.Property(x => x.AggregateId).HasMaxLength(200).IsRequired();
@@ -244,6 +249,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_recipe_components");
             entity.HasKey(x => new { x.RecipeId, x.IngredientSku });
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.TenantKey, x.RecipeId });
             entity.Property(x => x.IngredientSku).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Quantity).HasPrecision(18, 3);
             entity.Property(x => x.Uom).HasMaxLength(30).IsRequired();
@@ -419,6 +426,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_quality_test_results");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.TenantKey, x.QualityInspectionId });
             entity.Property(x => x.TestCode).HasMaxLength(100).IsRequired();
             entity.Property(x => x.TestName).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Uom).HasMaxLength(30).IsRequired();
@@ -450,6 +459,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_purchase_order_lines");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.TenantKey, x.PurchaseOrderId });
             entity.Property(x => x.MaterialSku).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Uom).HasMaxLength(30).IsRequired();
             entity.Property(x => x.OrderedQuantity).HasPrecision(18, 3);
@@ -535,12 +546,14 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         modelBuilder.Entity<ManufacturingUomEntity>(entity =>
         {
             entity.ToTable("manufacturing_uoms"); entity.HasKey(x => x.Id);
+            entity.IsTenantGlobal("Platform-wide unit of measure catalogue shared by every tenant (ADR 019 global list).");
             entity.Property(x => x.Code).HasMaxLength(30).IsRequired(); entity.Property(x => x.Name).HasMaxLength(100).IsRequired(); entity.Property(x => x.Dimension).HasMaxLength(40).IsRequired();
             entity.HasIndex(x => x.Code).IsUnique();
         });
         modelBuilder.Entity<ManufacturingUomConversionEntity>(entity =>
         {
             entity.ToTable("manufacturing_uom_conversions"); entity.HasKey(x => x.Id);
+            entity.IsTenantGlobal("Platform-wide unit conversion factors shared by every tenant (ADR 019 global list).");
             entity.Property(x => x.FromCode).HasMaxLength(30).IsRequired(); entity.Property(x => x.ToCode).HasMaxLength(30).IsRequired(); entity.Property(x => x.Factor).HasPrecision(18, 8);
             entity.HasIndex(x => new { x.FromCode, x.ToCode }).IsUnique();
             entity.ToTable(t => t.HasCheckConstraint("CK_manufacturing_uom_conversion_factor_positive", "\"Factor\" > 0"));
@@ -702,6 +715,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_operation_executions");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.TenantKey, x.ProductionBatchId });
             entity.Property(x => x.ProcessStep).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Operator).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
@@ -746,6 +761,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.ToTable("manufacturing_production_batch_inputs");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.TenantKey, x.ProductionBatchId });
             entity.Property(x => x.Quantity).HasPrecision(18, 3);
             entity.HasIndex(x => new { x.ProductionBatchId, x.LotId }).IsUnique();
             entity.HasOne<ManufacturingProductionBatchEntity>().WithMany().HasForeignKey(x => x.ProductionBatchId).OnDelete(DeleteBehavior.Cascade);
@@ -847,6 +864,8 @@ public sealed class ManufacturingTransformationEntity
 public sealed class ManufacturingTransformationInputEntity
 {
     public Guid TransformationId { get; set; }
+    /// <summary>Denormalized from the parent transformation (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public Guid LotId { get; set; }
     public decimal Quantity { get; set; }
 }
@@ -856,6 +875,9 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
     IManufacturingQualityWorkflowStore,
     IManufacturingRecipeWorkflowStore, IManufacturingPlanningWorkflowStore
 {
+    /// <summary>Tenant of the legacy demo rows written by <see cref="Initialize"/>.</summary>
+    public const string LegacySeedTenantKey = "customer-factory-x";
+
     public void Initialize()
     {
         using var db = dbFactory.CreateDbContext();
@@ -877,7 +899,7 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
 
         var input = new ManufacturingLotEntity
         {
-            Id = Guid.NewGuid(), TenantKey = "customer-factory-x", Sku = "RM-MANGO-001",
+            Id = Guid.NewGuid(), TenantKey = LegacySeedTenantKey, Sku = "RM-MANGO-001",
             Quantity = 600, Uom = "kg", Disposition = ManufacturingStatusCodes.Released, LotCode = "LOT-LEGACY-MANGO-001",
             LotType = "RawMaterial", QualityStatus = "Passed", CreatedBy = "system", CreatedAt = DateTimeOffset.UtcNow
         };
@@ -893,7 +915,7 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
             Id = Guid.NewGuid(), TenantKey = input.TenantKey, ProcessStep = "drying", OutputLotId = output.Id,
             InputQuantity = 400, OutputQuantity = output.Quantity, YieldPercent = 80, LossQuantity = 80,
             CreatedAt = DateTimeOffset.UtcNow,
-            Inputs = [new ManufacturingTransformationInputEntity { LotId = input.Id, Quantity = 400 }]
+            Inputs = [new ManufacturingTransformationInputEntity { TenantKey = input.TenantKey, LotId = input.Id, Quantity = 400 }]
         };
         db.Transformations.Add(seededTransformation);
         db.OutboxMessages.Add(new ManufacturingOutboxMessageEntity
@@ -1051,6 +1073,8 @@ public sealed class ManufacturingRecipeEntity
 public sealed class ManufacturingRecipeComponentEntity
 {
     public Guid RecipeId { get; set; }
+    /// <summary>Denormalized from the parent recipe (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public string IngredientSku { get; set; } = "";
     public decimal Quantity { get; set; }
     public string Uom { get; set; } = "";
@@ -1216,6 +1240,8 @@ public sealed class ManufacturingQualityTestResultEntity
 {
     public Guid Id { get; set; }
     public Guid QualityInspectionId { get; set; }
+    /// <summary>Denormalized from the parent inspection (ADR 019 §2) for row-level security.</summary>
+    public string TenantKey { get; set; } = "";
     public string TestCode { get; set; } = "";
     public string TestName { get; set; } = "";
     public decimal MeasuredValue { get; set; }

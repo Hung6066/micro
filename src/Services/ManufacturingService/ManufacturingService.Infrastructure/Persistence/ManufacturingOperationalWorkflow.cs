@@ -35,7 +35,7 @@ public sealed partial class PostgresManufacturingStore
             ApprovedAt = status == ManufacturingStatusCodes.Approved ? DateTimeOffset.UtcNow : null, CreatedAt = DateTimeOffset.UtcNow,
             Components = request.Components!.Select(x => new ManufacturingRecipeComponentEntity
             {
-                IngredientSku = x.IngredientSku.Trim(), Quantity = x.Quantity, Uom = x.Uom.Trim()
+                TenantKey = request.TenantKey.Trim(), IngredientSku = x.IngredientSku.Trim(), Quantity = x.Quantity, Uom = x.Uom.Trim()
             }).ToList()
         };
         db.Recipes.Add(entity);

@@ -16,7 +16,7 @@ namespace ManufacturingService.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.10")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -723,6 +723,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("ReceivedAt")
                                 .HasColumnName("received_at");
                         });
+
+                    b.HasAnnotation("HisHope:TenantGlobal", "Consumer idempotency receipts keyed by event type and aggregate id (ADR 019 global list).");
                 });
 
             modelBuilder.Entity("ManufacturingFacilityEntity", b =>
@@ -2970,6 +2972,11 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -2983,6 +2990,8 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("ProductionBatchId", "Sequence")
                         .IsUnique();
+
+                    b.HasIndex("TenantKey", "ProductionBatchId");
 
                     b.ToTable("manufacturing_operation_executions", null, t =>
                         {
@@ -3024,6 +3033,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Status")
                                 .HasColumnName("status");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
                         });
 
                     b.HasAnnotation("HisHope:SoftDelete", true);
@@ -3276,6 +3288,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("Type")
                                 .HasColumnName("type");
                         });
+
+                    b.HasAnnotation("HisHope:TenantGlobal", "Transport outbox drained by the dispatcher for every tenant; the tenant travels in the payload and the envelope header.");
                 });
 
             modelBuilder.Entity("ManufacturingProductEntity", b =>
@@ -3804,6 +3818,11 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<Guid>("ReservationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -3822,6 +3841,8 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("ProductionBatchId", "LotId")
                         .IsUnique();
 
+                    b.HasIndex("TenantKey", "ProductionBatchId");
+
                     b.ToTable("manufacturing_production_batch_inputs", null, t =>
                         {
                             t.Property("Id")
@@ -3838,6 +3859,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ReservationId")
                                 .HasColumnName("reservation_id");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
                         });
                 });
 
@@ -4121,6 +4145,11 @@ namespace ManufacturingService.Api.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -4143,6 +4172,8 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("PurchaseOrderId");
 
+                    b.HasIndex("TenantKey", "PurchaseOrderId");
+
                     b.ToTable("manufacturing_purchase_order_lines", null, t =>
                         {
                             t.HasCheckConstraint("CK_manufacturing_po_lines_quantity_positive", "\"OrderedQuantity\" > 0 AND \"ReceivedQuantity\" >= 0 AND \"ReceivedQuantity\" <= \"OrderedQuantity\"");
@@ -4161,6 +4192,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ReceivedQuantity")
                                 .HasColumnName("received_quantity");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
 
                             t.Property("UnitPrice")
                                 .HasColumnName("unit_price");
@@ -4495,6 +4529,11 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("TestCode")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4528,6 +4567,8 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("QualityInspectionId", "TestCode")
                         .IsUnique();
 
+                    b.HasIndex("TenantKey", "QualityInspectionId");
+
                     b.ToTable("manufacturing_quality_test_results", null, t =>
                         {
                             t.HasCheckConstraint("CK_manufacturing_quality_test_result_status", "\"Result\" IN ('Pass', 'Fail', 'NotApplicable')");
@@ -4552,6 +4593,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Result")
                                 .HasColumnName("result");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
 
                             t.Property("TestCode")
                                 .HasColumnName("test_code");
@@ -4606,6 +4650,11 @@ namespace ManufacturingService.Api.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -4622,6 +4671,8 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasKey("RecipeId", "IngredientSku");
 
+                    b.HasIndex("TenantKey", "RecipeId");
+
                     b.ToTable("manufacturing_recipe_components", null, t =>
                         {
                             t.HasCheckConstraint("CK_manufacturing_recipe_components_quantity_positive", "\"Quantity\" > 0");
@@ -4634,6 +4685,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Quantity")
                                 .HasColumnName("quantity");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
 
                             t.Property("Uom")
                                 .HasColumnName("uom");
@@ -6308,6 +6362,11 @@ namespace ManufacturingService.Api.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -6321,6 +6380,8 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("LotId");
 
+                    b.HasIndex("TenantKey", "TransformationId");
+
                     b.ToTable("manufacturing_transformation_inputs", null, t =>
                         {
                             t.Property("TransformationId")
@@ -6331,6 +6392,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Quantity")
                                 .HasColumnName("quantity");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
                         });
                 });
 
@@ -6419,6 +6483,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("ToCode")
                                 .HasColumnName("to_code");
                         });
+
+                    b.HasAnnotation("HisHope:TenantGlobal", "Platform-wide unit conversion factors shared by every tenant (ADR 019 global list).");
                 });
 
             modelBuilder.Entity("ManufacturingUomEntity", b =>
@@ -6505,6 +6571,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("Name")
                                 .HasColumnName("name");
                         });
+
+                    b.HasAnnotation("HisHope:TenantGlobal", "Platform-wide unit of measure catalogue shared by every tenant (ADR 019 global list).");
                 });
 
             modelBuilder.Entity("ManufacturingWarehouseEntity", b =>

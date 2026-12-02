@@ -106,7 +106,7 @@ public sealed partial class PostgresManufacturingStore
             OutputLotId = output.Id, RecipeId = recipe?.Id, MachineId = machine?.Id, InputQuantity = inputQuantity, OutputQuantity = output.Quantity,
             YieldPercent = decimal.Round(output.Quantity / inputQuantity * 100, 2), LossQuantity = inputQuantity - output.Quantity,
             CreatedAt = DateTimeOffset.UtcNow,
-            Inputs = inputs.Select(x => new ManufacturingTransformationInputEntity { LotId = x.Lot.Id, Quantity = x.Quantity }).ToList()
+            Inputs = inputs.Select(x => new ManufacturingTransformationInputEntity { TenantKey = request.TenantKey.Trim(), LotId = x.Lot.Id, Quantity = x.Quantity }).ToList()
         };
         db.Lots.Add(output);
         db.Transformations.Add(transformation);

@@ -48,7 +48,7 @@ public sealed partial class PostgresManufacturingStore
         entity.InspectionPlanVersionId = inspectionPlan?.Id;
         var testResults = request.Results?.Select(x => new ManufacturingQualityTestResultEntity
         {
-            Id = Guid.NewGuid(), QualityInspectionId = entity.Id, TestCode = x.TestCode.Trim(), TestName = x.TestName.Trim(),
+            Id = Guid.NewGuid(), TenantKey = entity.TenantKey, QualityInspectionId = entity.Id, TestCode = x.TestCode.Trim(), TestName = x.TestName.Trim(),
             MeasuredValue = x.MeasuredValue, Uom = x.Uom.Trim(), Result = x.Result.Trim(), LowerLimit = x.LowerLimit,
             UpperLimit = x.UpperLimit, Method = x.Method?.Trim(), EvidenceReference = x.EvidenceReference?.Trim()
         }).ToList() ?? [];

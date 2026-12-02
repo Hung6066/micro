@@ -2,7 +2,9 @@ using His.Hope.ManufacturingService.Application.Ports;
 using His.Hope.ManufacturingService.Infrastructure.Persistence;
 using His.Hope.Infrastructure.Configuration;
 using His.Hope.Infrastructure.DataLifecycle;
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Persistence.Tenancy;
+using His.Hope.Persistence.Tenancy.Rls;
 using His.Hope.Persistence;
 using His.Hope.Infrastructure.Saga;
 using His.Hope.ManufacturingService.Infrastructure.Saga;
@@ -11,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 public static class ManufacturingInfrastructureServiceCollectionExtensions
 {
@@ -21,13 +24,23 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<SoftDeleteInterceptor>();
         services.AddSingleton<ManufacturingAuditSaveChangesInterceptor>();
+        // ADR 019 P1: TenantRls:Enabled adds the app.tenant_key connection interceptor; when it
+        // is false (default) UseHisHopeTenantRls is a no-op and nothing changes at runtime.
+        services.AddHisHopeTenantRls(configuration);
         services.AddHisHopeTenantAwareNpgsqlDbContextFactory<ManufacturingDbContext>(
             "manufacturing",
             configuration,
             npgsql => npgsql.MigrationsAssembly(typeof(ManufacturingDbContext).Assembly.GetName().Name),
-            (sp, builder) => builder.AddInterceptors(
-                        sp.GetRequiredService<SoftDeleteInterceptor>(),
-                        sp.GetRequiredService<ManufacturingAuditSaveChangesInterceptor>()));
+            (sp, builder) => builder
+                .AddInterceptors(
+                    sp.GetRequiredService<SoftDeleteInterceptor>(),
+                    sp.GetRequiredService<ManufacturingAuditSaveChangesInterceptor>())
+                .UseHisHopeTenantRls(sp));
+        // ADR 019: read-only cross-tenant login for fan-out discovery (TenantRls:CrossTenantVaultRole,
+        // or the static TenantRls:CrossTenantConnectionName); never used for tenant work.
+        services.AddHisHopeTenantRlsCrossTenantDbContextFactory<ManufacturingDbContext>(
+            "manufacturing",
+            npgsql => npgsql.MigrationsAssembly(typeof(ManufacturingDbContext).Assembly.GetName().Name));
         services.AddSingleton<IManufacturingDbContextFactory>(sp =>
             new ManufacturingDbContextFactoryBridge(sp.GetRequiredService<IHisHopeDbContextFactory<ManufacturingDbContext>>()));
         services.AddSingleton<PostgresManufacturingStore>();
@@ -85,6 +98,8 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         var dbFactory = scope.ServiceProvider.GetRequiredService<IManufacturingDbContextFactory>();
         var logger = services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("His.Hope.ManufacturingService.DatabaseMigrations");
+        var tenantRls = scope.ServiceProvider.GetRequiredService<IOptions<TenantRlsOptions>>().Value;
+        tenantRls.Validate();
         foreach (var connectionName in dbFactory.GetRegisteredConnectionNames())
         {
             await using var db = dbFactory.CreateDbContextForConnection(connectionName);
@@ -94,7 +109,18 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
                 "ManufacturingService",
                 connectionName,
                 logger,
-                cancellationToken);
+                cancellationToken,
+                // ADR 019 P1 RLS switch: the migration only creates the policies; this step makes
+                // ENABLE/FORCE on every tenant-scoped table match TenantRls:Enforce (default:
+                // TenantRls:Enabled). It runs under the migration advisory lock as the table
+                // owner, alters only tables whose state differs, and turns RLS off again when
+                // the flag is false, so a deployment without the interceptor is never locked out.
+                (migratedDb, ct) => TenantRlsStateApplier.ApplyAsync(
+                    migratedDb,
+                    tenantRls.EnforceEffective,
+                    tenantRls.CrossTenantRole,
+                    logger,
+                    ct));
         }
 
         await using var sagaDb = await scope.ServiceProvider
@@ -112,8 +138,12 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         if (!initializeApplicationStores || !configuration.GetValue<bool>("Manufacturing:SeedDemoData"))
             return;
 
-        scope.ServiceProvider.GetRequiredService<PostgresManufacturingStore>().Initialize();
-        ManufacturingDemoSeeder.Seed(scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>());
+        // Demo seeding writes tenant rows; under enforced RLS each seed runs inside the scope of
+        // the tenant it writes (startup has no request tenant).
+        using (tenantRls.EnforceEffective ? HisHopeTenantScope.Begin(PostgresManufacturingStore.LegacySeedTenantKey) : null)
+            scope.ServiceProvider.GetRequiredService<PostgresManufacturingStore>().Initialize();
+        using (HisHopeTenantScope.Begin(ManufacturingDemoSeeder.TenantKey))
+            ManufacturingDemoSeeder.Seed(scope.ServiceProvider.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>());
     }
 
     private static async Task MigrateWithAdvisoryLockAsync(
@@ -122,7 +152,8 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         string schemaOwner,
         string connectionName,
         ILogger logger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<DbContext, CancellationToken, Task>? afterMigrate = null)
     {
         var elapsed = Stopwatch.StartNew();
         var phase = "open_connection";
@@ -196,6 +227,20 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
                 schemaOwner,
                 connectionName,
                 elapsed.ElapsedMilliseconds);
+
+            if (afterMigrate is not null)
+            {
+                phase = "apply_tenant_rls_state";
+                elapsed.Restart();
+                await afterMigrate(db, cancellationToken);
+                logger.LogInformation(
+                    "Manufacturing database migration phase completed: {Phase} for {SchemaOwner} connection {ConnectionName} after {ElapsedMilliseconds} ms",
+                    phase,
+                    schemaOwner,
+                    connectionName,
+                    elapsed.ElapsedMilliseconds);
+            }
+
             logger.LogInformation(
                 "Manufacturing database migration completed for {SchemaOwner} connection {ConnectionName}",
                 schemaOwner,
