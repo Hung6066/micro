@@ -255,8 +255,10 @@ public static class IdentityServiceEndpointExtensions
                 return Results.Redirect($"/Account/Login?ReturnUrl={Uri.EscapeDataString(loginReturnUrl)}");
             }
 
-            if (!TryReadAuthorizeRequest(returnUrl, out var clientId, out var redirectUri, out var scopes, out var state))
+            if (await ReadAuthorizeRequestAsync(context, returnUrl) is not { } authorizeRequest)
                 return Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidAuthorizationRequest });
+            var (clientId, redirectUri, scopes, state) =
+                (authorizeRequest.ClientId, authorizeRequest.RedirectUri, authorizeRequest.Scopes, authorizeRequest.State);
 
             var application = await consentService.GetClientAsync(clientId, context.RequestAborted);
             if (application is null)
@@ -311,8 +313,10 @@ public static class IdentityServiceEndpointExtensions
                 return Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.ExpiredConsentRequest });
             }
 
-            if (!TryReadAuthorizeRequest(returnUrl, out var clientId, out var redirectUri, out var scopes, out _))
+            if (await ReadAuthorizeRequestAsync(context, returnUrl) is not { } authorizeRequest)
                 return Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidConsentRequest });
+            var (clientId, redirectUri, scopes) =
+                (authorizeRequest.ClientId, authorizeRequest.RedirectUri, authorizeRequest.Scopes);
 
             var application = await consentService.GetClientAsync(clientId, context.RequestAborted);
             if (application is null || !application.RedirectUris.Contains(redirectUri, StringComparer.Ordinal))
@@ -342,7 +346,7 @@ public static class IdentityServiceEndpointExtensions
                     HttpMethod = context.Request.Method,
                     Path = context.Request.Path
                 }, context.RequestAborted);
-                return Results.Redirect(BuildAuthorizationErrorRedirect(returnUrl, "access_denied", "The user denied access."));
+                return Results.Redirect(BuildAuthorizationErrorRedirect(authorizeRequest, "access_denied", "The user denied access."));
             }
 
             if (!Guid.TryParse(userId, out var userGuid))
@@ -414,7 +418,7 @@ public static class IdentityServiceEndpointExtensions
             var samlSettings = await externalIdentityRuntime.GetSamlAsync(httpContext.RequestAborted);
             var samlAvailable = samlSettings.Enabled && !string.IsNullOrWhiteSpace(samlSettings.IdpMetadata);
             var html = BuildLoginPage(hasError, errorMessage, encodedReturnUrl, encodedSpaOrigin, externalProviders, samlAvailable);
-            var loginFormTarget = await ResolveSignInFormActionOriginAsync(returnUrl, consentService, httpContext.RequestAborted);
+            var loginFormTarget = await ResolveSignInFormActionOriginAsync(httpContext, returnUrl, consentService, httpContext.RequestAborted);
 
             httpContext.Response.OnStarting(() =>
             {
@@ -487,7 +491,7 @@ public static class IdentityServiceEndpointExtensions
             var methods = await completion.GetPendingMfaMethodsAsync(httpContext, ct);
             var html = BuildMfaPage(error, methods);
             var mfaFormTarget = await ResolveSignInFormActionOriginAsync(
-                completion.TryGetPendingMfaContext(httpContext)?.ReturnUrl, consentService, ct);
+                httpContext, completion.TryGetPendingMfaContext(httpContext)?.ReturnUrl, consentService, ct);
 
             httpContext.Response.OnStarting(() =>
             {
@@ -557,42 +561,10 @@ public static class IdentityServiceEndpointExtensions
         })
         .AllowAnonymous();
 
-        static bool TryReadAuthorizeRequest(
-            string returnUrl,
-            out string clientId,
-            out string redirectUri,
-            out List<string> scopes,
-            out string state)
-        {
-            clientId = string.Empty;
-            redirectUri = string.Empty;
-            scopes = new List<string>();
-            state = string.Empty;
-
-            if (string.IsNullOrWhiteSpace(returnUrl) || returnUrl.Length > 8192 ||
-                !returnUrl.StartsWith(IdentityApiRoutes.OidcAuthorize, StringComparison.Ordinal))
-                return false;
-
-            if (!Uri.TryCreate("http://localhost" + returnUrl, UriKind.Absolute, out var uri))
-                return false;
-
-            var query = QueryHelpers.ParseQuery(uri.Query);
-            // The parsed query is a dictionary: indexing a missing parameter throws,
-            // which turned an incomplete authorize URL into an error page.
-            string Read(string key) =>
-                query.TryGetValue(key, out var values) ? values.FirstOrDefault() ?? string.Empty : string.Empty;
-            clientId = Read("client_id");
-            redirectUri = Read("redirect_uri");
-            state = Read("state");
-            scopes = Read("scope")
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            return !string.IsNullOrWhiteSpace(clientId) &&
-                   Uri.TryCreate(redirectUri, UriKind.Absolute, out _) &&
-                   scopes.Count > 0;
-        }
+        // Plain authorize URLs carry their parameters in the query string; pushed (PAR)
+        // ones only client_id + request_uri, resolved from the stored request token.
+        static ValueTask<OidcAuthorizeRequestSnapshot?> ReadAuthorizeRequestAsync(HttpContext context, string? returnUrl) =>
+            context.RequestServices.GetRequiredService<OidcAuthorizeRequestReader>().ReadAsync(returnUrl);
 
         // Browsers enforce CSP form-action on every hop of a form submission's
         // redirect chain. A password/TOTP/LDAP sign-in POST redirects to its
@@ -601,6 +573,7 @@ public static class IdentityServiceEndpointExtensions
         // to the client's callback when consent exists. Permit exactly that one
         // origin; otherwise the browser silently cancels the post-login redirect.
         static async Task<string?> ResolveSignInFormActionOriginAsync(
+            HttpContext context,
             string? returnUrl,
             IOidcConsentService consentService,
             CancellationToken cancellationToken)
@@ -612,25 +585,24 @@ public static class IdentityServiceEndpointExtensions
                 (absolute.Scheme == Uri.UriSchemeHttps || absolute.Scheme == Uri.UriSchemeHttp))
                 return GetCspFormActionOrigin(returnUrl);
 
-            if (!TryReadAuthorizeRequest(returnUrl, out var clientId, out var redirectUri, out _, out _))
+            if (await ReadAuthorizeRequestAsync(context, returnUrl) is not { } authorizeRequest)
                 return null;
 
-            var application = await consentService.GetClientAsync(clientId, cancellationToken);
-            return application is not null && application.RedirectUris.Contains(redirectUri, StringComparer.Ordinal)
-                ? GetCspFormActionOrigin(redirectUri)
+            var application = await consentService.GetClientAsync(authorizeRequest.ClientId, cancellationToken);
+            return application is not null && application.RedirectUris.Contains(authorizeRequest.RedirectUri, StringComparer.Ordinal)
+                ? GetCspFormActionOrigin(authorizeRequest.RedirectUri)
                 : null;
         }
 
-        static string BuildAuthorizationErrorRedirect(string returnUrl, string error, string description)
+        static string BuildAuthorizationErrorRedirect(OidcAuthorizeRequestSnapshot authorizeRequest, string error, string description)
         {
-            TryReadAuthorizeRequest(returnUrl, out _, out var redirectUri, out _, out var state);
             var query = new Dictionary<string, string?>
             {
                 ["error"] = error,
                 ["error_description"] = description,
-                ["state"] = state
+                ["state"] = authorizeRequest.State
             };
-            return QueryHelpers.AddQueryString(redirectUri, query);
+            return QueryHelpers.AddQueryString(authorizeRequest.RedirectUri, query);
         }
 
         /* static string BuildConsentPage(

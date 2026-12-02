@@ -488,7 +488,7 @@ public static class IdentityDbInitializer
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Token,
-                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Logout,
+                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.EndSession,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Revocation,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
@@ -528,7 +528,7 @@ public static class IdentityDbInitializer
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Token,
-                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Logout,
+                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.EndSession,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Revocation,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
@@ -573,7 +573,7 @@ public static class IdentityDbInitializer
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Token,
-                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Logout,
+                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.EndSession,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Revocation,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
@@ -614,7 +614,7 @@ public static class IdentityDbInitializer
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Token,
-                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Logout,
+                    OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.EndSession,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Revocation,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
@@ -2059,7 +2059,7 @@ public static class IdentityDbInitializer
                     {
                         OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
                         OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Token,
-                        OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Logout,
+                        OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.EndSession,
                         OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Revocation,
                         OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                         OpenIddict.Abstractions.OpenIddictConstants.Permissions.GrantTypes.RefreshToken,

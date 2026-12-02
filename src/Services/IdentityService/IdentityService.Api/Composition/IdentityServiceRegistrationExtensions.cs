@@ -218,6 +218,9 @@ public static class IdentityServiceRegistrationExtensions
 
         // SECURITY: JWT authentication with RSA public key validation
         His.Hope.AspNetCore.Authentication.JwtAuthenticationExtensions.AddHisHopeJwtAuthentication(builder.Services, builder.Configuration);
+        // This service is the issuer: validate with its own OpenIddict keys, not a self HTTP download.
+        builder.Services.AddSingleton<Microsoft.Extensions.Options.IPostConfigureOptions<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>,
+            LocalIssuerJwtBearerConfiguration>();
 
         // Policy scheme: use JWT for API calls (Authorization header), cookie for browser.
         // This allows both cookie-based browser sessions and JWT-based API auth to coexist.
@@ -949,6 +952,7 @@ public static class IdentityServiceRegistrationExtensions
             new RedisDpopReplayCache(sp.GetRequiredService<IConnectionMultiplexer>()));
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<DpopProofValidator>();
+        builder.Services.AddScoped<OidcAuthorizeRequestReader>();
 
         // ─── OpenIddict OAuth2/OIDC Authorization Server ───
         var oidcConfig = builder.Configuration.GetSection("OpenIddict");
@@ -968,9 +972,23 @@ public static class IdentityServiceRegistrationExtensions
 
                 options.SetAuthorizationEndpointUris(IdentityApiRoutes.OidcAuthorize);
                 options.SetTokenEndpointUris(IdentityApiRoutes.OidcToken);
-                options.SetLogoutEndpointUris(IdentityApiRoutes.OidcLogout);
+                options.SetEndSessionEndpointUris(IdentityApiRoutes.OidcLogout);
                 options.SetRevocationEndpointUris(IdentityApiRoutes.OidcRevoke);
                 options.SetIntrospectionEndpointUris(IdentityApiRoutes.OidcIntrospect);
+
+                // OAuth 2.0 Pushed Authorization Requests (RFC 9126), Oidc:Par. Available but never
+                // required globally: only clients in Oidc:Par:RequiredClients (or with the ft:par
+                // requirement) must use it. OpenIddict authenticates confidential clients at
+                // /connect/par like at /connect/token; public PKCE clients may push too.
+                if (OidcPushedAuthorizationPolicy.IsEnabled(builder.Configuration))
+                {
+                    options.SetPushedAuthorizationEndpointUris(IdentityApiRoutes.OidcPushedAuthorization);
+                    var requestUriLifetime = OidcPushedAuthorizationPolicy.ResolveRequestUriLifetime(builder.Configuration);
+                    options.Configure(server => server.RequestTokenLifetime = requestUriLifetime);
+                    options.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Authentication.ValidatePushedEndpointPermissions.Descriptor);
+                    options.AddEventHandler(PushedAuthorizationEndpointPermissionHandler.Descriptor);
+                    options.AddEventHandler(RequirePushedAuthorizationForListedClientsHandler.Descriptor);
+                }
 
                 options.AllowAuthorizationCodeFlow()
                        .AllowRefreshTokenFlow()
@@ -1062,7 +1080,7 @@ public static class IdentityServiceRegistrationExtensions
                     aspNetCore.DisableTransportSecurityRequirement();
 
                 aspNetCore.EnableAuthorizationEndpointPassthrough()
-                           .EnableLogoutEndpointPassthrough()
+                           .EnableEndSessionEndpointPassthrough()
                            .EnableStatusCodePagesIntegration();
             })
             .AddValidation(options =>

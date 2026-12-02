@@ -175,7 +175,11 @@ public static class IdentityOidcAuthorizeEndpoints
             IConfiguration configuration,
             ILoggerFactory loggerFactory) =>
         {
-            // Access the OpenIddict server transaction to get the validated request
+            // Access the OpenIddict server transaction to get the validated request. For a pushed
+            // authorization request (RFC 9126) OpenIddict has already replaced it with the pushed
+            // parameters, and the query string holds only client_id and request_uri. The redirects
+            // below (login, MFA, consent, Tier 2) return to that same URL, and the request_uri stays
+            // valid until the code is issued (OpenIddict redeems the request token at sign-in).
             var feature = context.Features.Get<OpenIddictServerAspNetCoreFeature>();
             var request = feature?.Transaction?.Request
                 ?? throw new InvalidOperationException("OpenIddict request not found.");
@@ -228,7 +232,7 @@ public static class IdentityOidcAuthorizeEndpoints
             var requiresFreshAuthentication = RequiresFreshAuthentication(
                 context.User,
                 request.MaxAge,
-                request.HasPrompt("login"));
+                request.HasPromptValue(OpenIddictConstants.PromptValues.Login));
             if (requiresFreshAuthentication && !mfaEnabled)
             {
                 // Never turn a max_age/prompt=login request into a fresh

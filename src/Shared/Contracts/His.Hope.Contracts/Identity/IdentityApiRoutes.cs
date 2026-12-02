@@ -78,6 +78,8 @@ public static class IdentityApiRoutes
     public const string OidcIntrospect = "/connect/introspect";
     public const string OidcRevoke = "/connect/revoke";
     public const string OidcLogout = "/connect/logout";
+    /// <summary>OAuth 2.0 Pushed Authorization Request endpoint (RFC 9126), OpenIddict's default name.</summary>
+    public const string OidcPushedAuthorization = "/connect/par";
     public const string OidcJwks = "/connect/jwks";
     public const string OidcRegister = "/connect/register";
     public const string Admin = ApiV1 + "/admin";
