@@ -46,13 +46,17 @@
       "EventBus__CaCertificatePath": "/tmp/openship-pki/rabbitmq-ca.pem",
       "PLATFORM_PKI_FILE_RABBITMQ_CA": "${MICRO_RABBITMQ_CA}",
       "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_CRT": "${MICRO_RABBITMQ_CLIENT_CRT}",
-      "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_KEY": "${MICRO_RABBITMQ_CLIENT_KEY}"
+      "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_KEY": "${MICRO_RABBITMQ_CLIENT_KEY}",
+      "Authentication__Revocation__Enabled": "false",
+      "Authentication__Revocation__IdentityRedisKeyPrefix": "proj_yjgzp0J1iU4amRKd:svc_hX-2gCes20kQfGGg:production:"
     },
     "contentservice": {
       "ConnectionStrings__ContentDb": "${MICRO_CONTENT_DB_CONNECTION}",
       "PLATFORM_PKI_FILE_PG_CA": "${MICRO_PG_CA}",
       "PLATFORM_PKI_FILE_PG_CLIENT_CRT": "${MICRO_PG_CLIENT_CRT}",
-      "PLATFORM_PKI_FILE_PG_CLIENT_KEY": "${MICRO_PG_CLIENT_KEY}"
+      "PLATFORM_PKI_FILE_PG_CLIENT_KEY": "${MICRO_PG_CLIENT_KEY}",
+      "Authentication__Revocation__Enabled": "true",
+      "Authentication__Revocation__IdentityRedisKeyPrefix": "proj_yjgzp0J1iU4amRKd:svc_hX-2gCes20kQfGGg:production:"
     },
     "manufacturingservice": {
       "ConnectionStrings__ManufacturingDb": "${MICRO_MANUFACTURING_DB_CONNECTION}",
@@ -70,7 +74,9 @@
       "EventBus__CaCertificatePath": "/tmp/openship-pki/rabbitmq-ca.pem",
       "PLATFORM_PKI_FILE_RABBITMQ_CA": "${MICRO_RABBITMQ_CA}",
       "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_CRT": "${MICRO_RABBITMQ_CLIENT_CRT}",
-      "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_KEY": "${MICRO_RABBITMQ_CLIENT_KEY}"
+      "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_KEY": "${MICRO_RABBITMQ_CLIENT_KEY}",
+      "Authentication__Revocation__Enabled": "false",
+      "Authentication__Revocation__IdentityRedisKeyPrefix": "proj_yjgzp0J1iU4amRKd:svc_hX-2gCes20kQfGGg:production:"
     }
   }
 }
