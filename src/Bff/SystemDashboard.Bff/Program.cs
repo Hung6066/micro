@@ -48,7 +48,9 @@ builder.Services.AddDataProtection()
     .PersistKeysToStackExchangeRedis(
         redis,
         builder.Configuration[HisHopeConfigurationKeys.DataProtectionKeyName]
-            ?? "HisHope:IdentityService:DataProtection:Keys");
+            ?? "HisHope:IdentityService:DataProtection:Keys")
+    // Shared key ring: must read Vault-transit-encrypted keys written by any ring member.
+    .UseHisHopeKeyEncryption(builder.Configuration);
 builder.Services.AddSingleton<SessionTokenProtector>();
 
 // Configuration

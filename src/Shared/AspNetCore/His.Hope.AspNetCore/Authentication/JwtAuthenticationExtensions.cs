@@ -16,6 +16,11 @@ public sealed class JwtAuthenticationOptions
     public string? Authority { get; set; }
     public string? MetadataAddress { get; set; }
     public string? PublicKeyPath { get; set; }
+    /// <summary>
+    /// Optional PEM path of IdentityService's ES256 public key (<c>Jwt:EcdsaPublicKeyPath</c>), for
+    /// services that validate with static keys instead of (or as well as) the JWKS.
+    /// </summary>
+    public string? EcdsaPublicKeyPath { get; set; }
     public string? EncryptionPrivateKey { get; set; }
     public string? EncryptionPrivateKeyPath { get; set; }
     public string? Issuer { get; set; }
@@ -54,6 +59,7 @@ public static class JwtAuthenticationExtensions
                 ? $"{runtimeIssuer.TrimEnd('/')}/.well-known/openid-configuration"
                 : configuration["Jwt:MetadataAddress"],
             PublicKeyPath = configuration["Jwt:RsaPublicKeyPath"],
+            EcdsaPublicKeyPath = configuration["Jwt:EcdsaPublicKeyPath"],
             EncryptionPrivateKey = configuration["Jwt:RsaEncryptionPrivateKey"],
             EncryptionPrivateKeyPath = configuration["Jwt:RsaEncryptionPrivateKeyPath"],
             Issuer = runtimeIssuer ?? configuration["Jwt:Issuer"],
@@ -182,9 +188,13 @@ public static class JwtAuthenticationExtensions
             // while RSA-OAEP/RSA-OAEP-256 wraps the JWE content-encryption key.
             // Include both key-wrapping variants and the content algorithm so
             // rotated OpenIddict and BFF session tokens reach the decryption keys.
+            // ES256 (P-256) is accepted for the inner JWS too: IdentityService can sign
+            // tokens with its ECDSA key (Oidc:Signing:PreferredAlgorithm / per-client
+            // override). The key comes from the JWKS or from Jwt:EcdsaPublicKeyPath.
             ValidAlgorithms =
             [
                 SecurityAlgorithms.RsaSha256,
+                SecurityAlgorithms.EcdsaSha256,
                 SecurityAlgorithms.RsaOAEP,
                 SecurityAlgorithms.RsaOaepKeyWrap,
                 SecurityAlgorithms.Aes256CbcHmacSha512
@@ -234,6 +244,17 @@ public static class JwtAuthenticationExtensions
             }
 
             parameters.IssuerSigningKey = new RsaSecurityKey(rsa);
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.EcdsaPublicKeyPath) &&
+            !settings.EcdsaPublicKeyPath.Contains("${", StringComparison.Ordinal) &&
+            File.Exists(settings.EcdsaPublicKeyPath))
+        {
+            // Accepted in addition to the RSA key above and the JWKS keys. Only a
+            // P-256 key is meaningful here because only ES256 is a valid algorithm.
+            var ecdsa = ECDsa.Create();
+            ecdsa.ImportFromPem(File.ReadAllText(settings.EcdsaPublicKeyPath));
+            parameters.IssuerSigningKeys = [new ECDsaSecurityKey(ecdsa)];
         }
 
         var encryptionRsa = LoadRsaPrivateKey(settings.EncryptionPrivateKey, settings.EncryptionPrivateKeyPath);

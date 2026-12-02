@@ -22,6 +22,8 @@ public static class ScimEndpoints
 {
     private const string ScimUserSchema = "urn:ietf:params:scim:schemas:core:2.0:User";
     private const string ScimGroupSchema = "urn:ietf:params:scim:schemas:core:2.0:Group";
+    /// <summary>Member ids kept in a group audit entry (the 8000-character after/before limit).</summary>
+    private const int ScimAuditMemberIdLimit = 200;
 
     public static void MapScimEndpoints(this WebApplication app)
     {
@@ -159,13 +161,32 @@ public static class ScimEndpoints
                 .ToListAsync(ct))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var addedGroups = new List<string>();
+        var failedGroups = new List<string>();
         if (request.Roles is not null)
             foreach (var role in request.Roles.Where(item => !administrativeRoles.Contains(item.Value)))
-                await userManager.AddToRoleAsync(user, role.Value);
+                ((await userManager.AddToRoleAsync(user, role.Value)).Succeeded ? addedGroups : failedGroups).Add(role.Value);
 
         if (request.Entitlements is not null)
             foreach (var ent in request.Entitlements.Where(item => !administrativeRoles.Contains(item.Value)))
-                await userManager.AddToRoleAsync(user, ent.Value);
+                ((await userManager.AddToRoleAsync(user, ent.Value)).Succeeded ? addedGroups : failedGroups).Add(ent.Value);
+
+        // Group membership granted through provisioning is audited with the groups it added and
+        // the administrative groups it was refused (names only).
+        var requestedGroups = (request.Roles ?? []).Select(item => item.Value)
+            .Concat((request.Entitlements ?? []).Select(item => item.Value)).ToArray();
+        if (requestedGroups.Length > 0)
+        {
+            await AdminAudit.LogScimChangeAsync(db, httpContext, "SCIM_GROUP_MEMBERS_ADD", "User", user.Id.ToString(),
+                before: new { memberOf = Array.Empty<string>() },
+                after: new
+                {
+                    memberOf = addedGroups,
+                    failed = failedGroups,
+                    refusedAdministrative = requestedGroups.Where(administrativeRoles.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                },
+                outcome: failedGroups.Count == 0 ? "success" : "partial", ct);
+        }
 
         await AfterUserWriteAsync(httpContext, user, user.IsActive, "SCIM_CREATE", ct);
 
@@ -311,7 +332,7 @@ public static class ScimEndpoints
     }
 
     private static async Task<Results<Created<ScimGroupResponse>, ProblemHttpResult>> CreateGroup(
-        ScimGroupRequest request, RoleManager<Role> roleManager, CancellationToken ct)
+        ScimGroupRequest request, RoleManager<Role> roleManager, IdentityDbContext db, HttpContext httpContext, CancellationToken ct)
     {
         if (await roleManager.RoleExistsAsync(request.DisplayName))
             return TypedResults.Problem(statusCode: 409, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.ScimRoleAlreadyExists });
@@ -324,7 +345,11 @@ public static class ScimEndpoints
             CreatedAt = DateTime.UtcNow
         };
 
-        await roleManager.CreateAsync(role);
+        var created = await roleManager.CreateAsync(role);
+        await AdminAudit.LogScimChangeAsync(db, httpContext, "SCIM_GROUP_CREATE", "Group", role.Id.ToString(),
+            before: null,
+            after: new { displayName = role.Name, memberCount = 0 },
+            outcome: created.Succeeded ? "success" : "failure", ct);
 
         return TypedResults.Created($"/scim/v2/Groups/{role.Id}", new ScimGroupResponse
         {
@@ -349,14 +374,30 @@ public static class ScimEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound>> DeleteGroup(
-        string id, RoleManager<Role> roleManager, CancellationToken ct)
+        string id, RoleManager<Role> roleManager, IdentityDbContext db, HttpContext httpContext, CancellationToken ct)
     {
         var role = await roleManager.FindByIdAsync(id);
         // System roles are not SCIM-managed groups; deleting one would strip the
         // role from every holder.
         if (role is null || role.IsSystem) return TypedResults.NotFound();
 
-        await roleManager.DeleteAsync(role);
+        // Deleting a group removes every membership: record who held it (ids, capped) first.
+        var memberIds = await db.UserRoles.AsNoTracking()
+            .Where(link => link.RoleId == role.Id)
+            .Select(link => link.UserId)
+            .OrderBy(userId => userId)
+            .ToListAsync(ct);
+        var deleted = await roleManager.DeleteAsync(role);
+        await AdminAudit.LogScimChangeAsync(db, httpContext, "SCIM_GROUP_DELETE", "Group", role.Id.ToString(),
+            before: new
+            {
+                displayName = role.Name,
+                memberCount = memberIds.Count,
+                memberIds = memberIds.Take(ScimAuditMemberIdLimit).Select(userId => userId.ToString()).ToArray(),
+                memberIdsTruncated = memberIds.Count > ScimAuditMemberIdLimit
+            },
+            after: deleted.Succeeded ? null : new { displayName = role.Name, memberCount = memberIds.Count },
+            outcome: deleted.Succeeded ? "success" : "failure", ct);
         return TypedResults.NoContent();
     }
 

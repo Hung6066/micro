@@ -94,6 +94,13 @@ public class IdentityServiceTestFixture : IAsyncLifetime
         await File.WriteAllTextAsync(signingKeyPath, signingRsa.ExportRSAPrivateKeyPem());
         await File.WriteAllTextAsync(signingPublicKeyPath, signingRsa.ExportRSAPublicKeyPem());
         await File.WriteAllTextAsync(encryptionKeyPath, encryptionRsa.ExportRSAPrivateKeyPem());
+        // ES256 key published next to the RSA key (production shape once enabled). RS256
+        // stays the preferred algorithm, so every other test keeps RS256-signed tokens.
+        using var signingEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var ecdsaSigningKeyPath = Path.Combine(_keyDirectory, "oidc-signing-es256-private.pem");
+        var ecdsaPublicKeyPath = Path.Combine(_keyDirectory, "oidc-signing-es256-public.pem");
+        await File.WriteAllTextAsync(ecdsaSigningKeyPath, signingEcdsa.ExportECPrivateKeyPem());
+        await File.WriteAllTextAsync(ecdsaPublicKeyPath, signingEcdsa.ExportSubjectPublicKeyInfoPem());
 
         for (var attempt = 1; attempt <= 20; attempt++)
         {
@@ -140,6 +147,12 @@ public class IdentityServiceTestFixture : IAsyncLifetime
             ["Jwt:RsaPrivateKeyPath"] = signingKeyPath,
             ["Jwt:RsaPublicKeyPath"] = signingPublicKeyPath,
             ["Jwt:RsaEncryptionPrivateKeyPath"] = encryptionKeyPath,
+            ["OpenIddict:Signing:Ecdsa:PrivateKeyPath"] = ecdsaSigningKeyPath,
+            ["Jwt:EcdsaPublicKeyPath"] = ecdsaPublicKeyPath,
+            // Audit chain key loaded but not signing (Mode stays Sha256): the verifier can
+            // check HMAC rows written by AuditLogIntegrityHmacPostgresTests.
+            ["Audit:Integrity:KeyId"] = AuditIntegrityTestKey.KeyId,
+            ["Audit:Integrity:Key"] = Convert.ToBase64String(AuditIntegrityTestKey.Key),
             // Match the production-shaped auth bucket; individual session
             // clients and explicit rate-limit tests use isolated keys.
             ["RateLimiting:AuthPermitLimit"] = "120",

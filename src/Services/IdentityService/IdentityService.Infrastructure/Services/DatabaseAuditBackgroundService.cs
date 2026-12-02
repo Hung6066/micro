@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using His.Hope.IdentityService.Infrastructure.Persistence;
 using His.Hope.Infrastructure.Audit;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,7 @@ public class DatabaseAuditBackgroundService : BackgroundService
     private static readonly Counter<long> WritesTotal = Meter.CreateCounter<long>("audit_writes_total", description: "Total audit events written to DB");
     private static readonly Counter<long> LossTotal = Meter.CreateCounter<long>("audit_loss_total", description: "Audit events lost after retries exhausted");
     private long _dlqSize;
+    private readonly AuditDeadLetterReplayMode _replayMode;
 
     private const int BatchSize = 10;
 
@@ -31,12 +33,16 @@ public class DatabaseAuditBackgroundService : BackgroundService
         Channel<PhiAuditEntry> channel,
         IServiceScopeFactory scopeFactory,
         IConnectionMultiplexer? redis,
-        ILogger<DatabaseAuditBackgroundService> logger)
+        ILogger<DatabaseAuditBackgroundService> logger,
+        IConfiguration? configuration = null)
     {
         _channel = channel;
         _scopeFactory = scopeFactory;
         _redis = redis;
         _logger = logger;
+        // Legacy (default) keeps the in-process re-queue loop below; Worker hands replay to
+        // AuditDeadLetterReplayService; Off disables replay.
+        _replayMode = AuditDeadLetterQueue.ResolveReplayMode(configuration?[AuditDeadLetterQueue.ReplayModeKey]);
 
         Meter.CreateObservableGauge("audit_dlq_size", () => _dlqSize, description: "Dead-letter queue size");
 
@@ -109,7 +115,8 @@ public class DatabaseAuditBackgroundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _ = ReplayDeadLettersAsync(stoppingToken);
+        if (_replayMode == AuditDeadLetterReplayMode.Legacy)
+            _ = ReplayDeadLettersAsync(stoppingToken);
         var batch = new List<PhiAuditEntry>(BatchSize);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -157,6 +164,10 @@ public class DatabaseAuditBackgroundService : BackgroundService
         foreach (var entry in batch)
         {
             var success = false;
+            // One id per entry for every attempt and for the dead-letter item: a retry after
+            // an insert that did commit fails on the key instead of writing a duplicate, and
+            // the replay worker recognises the row by this id.
+            var auditLogId = Guid.NewGuid();
             try
             {
                     await _retryPipeline.ExecuteAsync(
@@ -165,22 +176,8 @@ public class DatabaseAuditBackgroundService : BackgroundService
                             // A failed insert stays tracked; without this every retry
                             // and every later entry in the batch fails with it.
                             db.ChangeTracker.Clear();
-                            var auditLog = new Domain.Entities.AuditLog
-                            {
-                                Id = Guid.NewGuid(),
-                                // Column limits of audit_logs: an oversized value must not cost the record.
-                                UserId = DatabaseAuditService.Fit(entry.UserId, 100) ?? string.Empty,
-                                UserName = null,
-                                Action = DatabaseAuditService.Fit(entry.Action, 50) ?? string.Empty,
-                                ResourceType = DatabaseAuditService.Fit(entry.ResourceType, 100) ?? string.Empty,
-                                ResourceId = DatabaseAuditService.Fit(entry.ResourceId, 100),
-                                Details = DatabaseAuditService.Fit($"{entry.HttpMethod} {entry.Path}", 2000),
-                                IpAddress = DatabaseAuditService.Fit(entry.ClientIp, 50),
-                                UserAgent = DatabaseAuditService.Fit(entry.UserAgent, 500),
-                                Timestamp = entry.Timestamp
-                            };
-
-                            db.AuditLogs.Add(auditLog);
+                            // Same mapping (column limits included) as the dead-letter replay.
+                            db.AuditLogs.Add(AuditDeadLetterQueue.ToAuditLog(entry, auditLogId));
                             await db.SaveChangesAsync(cancel);
                         },
                         ct);
@@ -199,14 +196,14 @@ public class DatabaseAuditBackgroundService : BackgroundService
             if (!success)
             {
                 LossTotal.Add(1);
-                await TryPushToDeadLetterAsync(entry);
+                await TryPushToDeadLetterAsync(entry, auditLogId);
             }
         }
 
         _dlqSize = await TryGetDlqSizeAsync();
     }
 
-    private async Task TryPushToDeadLetterAsync(PhiAuditEntry entry)
+    private async Task TryPushToDeadLetterAsync(PhiAuditEntry entry, Guid auditLogId)
     {
         if (_redis is null)
             return;
@@ -214,8 +211,8 @@ public class DatabaseAuditBackgroundService : BackgroundService
         try
         {
             var db = _redis.GetDatabase();
-            var key = $"his_hope:audit_dlq:{DateTime.UtcNow:yyyy-MM-dd}";
-            var json = JsonSerializer.Serialize(entry);
+            var key = AuditDeadLetterQueue.Key(DateTime.UtcNow);
+            var json = AuditDeadLetterQueue.Serialize(entry, auditLogId);
             await db.ListRightPushAsync(key, json);
             await db.KeyExpireAsync(key, TimeSpan.FromDays(7));
         }
@@ -234,7 +231,9 @@ public class DatabaseAuditBackgroundService : BackgroundService
         try
         {
             var db = _redis.GetDatabase();
-            var key = $"his_hope:audit_dlq:{DateTime.UtcNow:yyyy-MM-dd}";
+            var key = AuditDeadLetterQueue.Key(DateTime.UtcNow);
+            // audit_dlq_size stays "today" (existing alerts); audit_dlq_total_size covers all retained days.
+            await AuditDeadLetterQueue.TotalSizeAsync(db, DateTime.UtcNow);
             return await db.ListLengthAsync(key);
         }
         catch

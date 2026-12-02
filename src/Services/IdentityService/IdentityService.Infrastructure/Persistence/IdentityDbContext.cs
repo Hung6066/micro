@@ -4,6 +4,8 @@ using His.Hope.Infrastructure.DataLifecycle;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using His.Hope.IdentityService.Infrastructure.Services;
 using OpenIddictEntityFrameworkCore = OpenIddict.EntityFrameworkCore.Models;
 using His.Hope.IdentityService.Infrastructure.Provisioning;
 
@@ -232,12 +234,13 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             .FirstOrDefault();
         var previous = previousEntry?.IntegrityHash;
         var nextSequence = previousEntry?.IntegritySequence ?? 0;
+        var keyring = ResolveAuditIntegrityKeyring();
 
         foreach (var entry in entries)
         {
             entry.IntegritySequence = ++nextSequence;
             entry.PreviousIntegrityHash = previous;
-            entry.IntegrityHash = AuditLogIntegrity.ComputeHash(entry, previous);
+            LinkAuditEntry(entry, previous, keyring);
             previous = entry.IntegrityHash;
         }
     }
@@ -260,14 +263,44 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             .FirstOrDefaultAsync(cancellationToken);
         var previous = previousEntry?.IntegrityHash;
         var nextSequence = previousEntry?.IntegritySequence ?? 0;
+        var keyring = ResolveAuditIntegrityKeyring();
 
         foreach (var entry in entries)
         {
             entry.IntegritySequence = ++nextSequence;
             entry.PreviousIntegrityHash = previous;
-            entry.IntegrityHash = AuditLogIntegrity.ComputeHash(entry, previous);
+            LinkAuditEntry(entry, previous, keyring);
             previous = entry.IntegrityHash;
         }
+    }
+
+    /// <summary>
+    /// Legacy rows keep the unkeyed SHA-256 link; with Audit:Integrity:Mode=Hmac new rows get an
+    /// HMAC-SHA256 link and record the key id so the verifier can pick the right scheme per row.
+    /// </summary>
+    private static void LinkAuditEntry(AuditLog entry, string? previous, IAuditIntegrityKeyring keyring)
+    {
+        if (keyring.ActiveKey is { } active)
+        {
+            entry.IntegrityKeyId = active.KeyId;
+            entry.IntegrityHash = AuditLogIntegrity.ComputeHmac(entry, previous, active.KeyId, active.Key);
+            return;
+        }
+
+        entry.IntegrityKeyId = null;
+        entry.IntegrityHash = AuditLogIntegrity.ComputeHash(entry, previous);
+    }
+
+    /// <summary>
+    /// The keyring registered in the application container, or the legacy (unkeyed) keyring for
+    /// contexts created without one (design-time factory, tests, migration-only runs).
+    /// </summary>
+    internal IAuditIntegrityKeyring ResolveAuditIntegrityKeyring()
+    {
+        var applicationServices = this.GetService<IDbContextOptions>()
+            .FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider;
+        return applicationServices?.GetService(typeof(IAuditIntegrityKeyring)) as IAuditIntegrityKeyring
+            ?? AuditIntegrityKeyring.Legacy;
     }
 
     private void RejectAuditMutation()
@@ -699,6 +732,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(al => al.PreviousIntegrityHash).HasMaxLength(64);
             entity.Property(al => al.IntegrityHash).HasMaxLength(64);
             entity.Property(al => al.IntegritySequence);
+            entity.Property(al => al.IntegrityKeyId).HasMaxLength(AuditLogIntegrity.MaxKeyIdLength);
             entity.Property(al => al.Timestamp).IsRequired();
 
             entity.HasIndex(al => al.UserId);

@@ -47,7 +47,9 @@ public static class DependencyInjection
             ?? "HisHope:IdentityService:DataProtection:Keys";
         services.AddDataProtection()
             .SetApplicationName("His.Hope.IdentityService")
-            .PersistKeysToStackExchangeRedis(redis, dataProtectionKeyName);
+            .PersistKeysToStackExchangeRedis(redis, dataProtectionKeyName)
+            // Shared key ring: must read Vault-transit-encrypted keys written by any ring member.
+            .UseHisHopeKeyEncryption(configuration);
         services.AddSingleton<SessionTokenProtector>();
 
         services.AddBffResilience();

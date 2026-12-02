@@ -185,17 +185,18 @@ public sealed class ScimEndpointBranchTests
     {
         await using var scope = _fixture.Services.CreateAsyncScope();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<Role>>();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var roleName = $"SCIM-{Guid.NewGuid():N}";
         var request = new ScimGroupRequest { DisplayName = roleName };
 
-        var created = await InvokeAsync("CreateGroup", request, roleManager, CancellationToken.None);
+        var created = await InvokeAsync("CreateGroup", request, roleManager, db, ScimContext(), CancellationToken.None);
         Assert.Equal("Created`1", created.GetType().Name);
         var id = (string)ResultValue(created).GetType().GetProperty("Id")!.GetValue(ResultValue(created))!;
-        var duplicate = await InvokeAsync("CreateGroup", request, roleManager, CancellationToken.None);
+        var duplicate = await InvokeAsync("CreateGroup", request, roleManager, db, ScimContext(), CancellationToken.None);
         Assert.Equal(409, duplicate.GetType().GetProperty("StatusCode")!.GetValue(duplicate));
         var found = await InvokeAsync("GetGroup", id, roleManager, CancellationToken.None);
         Assert.Equal("Ok`1", found.GetType().Name);
-        var deleted = await InvokeAsync("DeleteGroup", id, roleManager, CancellationToken.None);
+        var deleted = await InvokeAsync("DeleteGroup", id, roleManager, db, ScimContext(), CancellationToken.None);
         Assert.Equal("NoContent", deleted.GetType().Name);
         Assert.False(await roleManager.RoleExistsAsync(roleName));
     }

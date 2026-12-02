@@ -919,7 +919,10 @@ public static class IdentityServiceRegistrationExtensions
             .SetApplicationName("His.Hope.IdentityService")
             .PersistKeysToStackExchangeRedis(
                 RedisConnectionFactory.Connect(dataProtectionRedis, builder.Configuration),
-                dataProtectionKeyName);
+                dataProtectionKeyName)
+            // Reads Vault-transit-encrypted keys; encrypts new ones only with
+            // DataProtection:KeyEncryption:Mode=VaultTransit (default Off).
+            .UseHisHopeKeyEncryption(builder.Configuration);
         builder.Services.AddSingleton<AssurancePolicyService>(sp =>
             new AssurancePolicyService(AssurancePolicyService.LoadConfiguredPolicy(
                 sp.GetRequiredService<IConfiguration>(),
@@ -1019,10 +1022,13 @@ public static class IdentityServiceRegistrationExtensions
 
                 if (oidcSecurity.SigningKey is not null)
                 {
-                    options.AddSigningKey(oidcSecurity.SigningKey);
-                    // Registered after the active key: published and accepted, not used to sign.
-                    foreach (var additionalSigningKey in oidcSecurity.AdditionalSigningKeys)
-                        options.AddSigningKey(additionalSigningKey);
+                    // OpenIddict signs with the first registered key. With the default
+                    // RS256 preference the order is: active RSA key, additional RSA keys
+                    // (published and accepted, not used to sign), then the optional ES256
+                    // keys (published and accepted; they sign only for clients listed in
+                    // Oidc:Signing:ClientAlgorithms, see ClientSigningAlgorithmHandler).
+                    foreach (var signingKey in oidcSecurity.OrderedSigningKeys())
+                        options.AddSigningKey(signingKey);
                 }
                 else
                 {
@@ -1049,6 +1055,9 @@ public static class IdentityServiceRegistrationExtensions
                 options.AddEventHandler(CustomPopulateTokenClaims.Descriptor);
                 options.AddEventHandler(CustomHandleClientCredentialsRequest.Descriptor);
                 options.AddEventHandler(CustomHandleTokenExchangeRequest.Descriptor);
+                // Both are no-ops until Oidc:Signing:ClientAlgorithms / Oidc:AccessTokenAudiences are set.
+                options.AddEventHandler(ClientSigningAlgorithmHandler.Descriptor);
+                options.AddEventHandler(AccessTokenAudienceRestrictionHandler.Descriptor);
                 if (builder.Environment.IsDevelopment() || oidcConfig.GetValue<bool>("AllowInsecureHttp"))
                     aspNetCore.DisableTransportSecurityRequirement();
 
@@ -1088,9 +1097,19 @@ public static class IdentityServiceRegistrationExtensions
         if (defaultAuditDescriptor != null)
             builder.Services.Remove(defaultAuditDescriptor);
 
+        // Audit chain keys (Audit:Integrity). Mode defaults to Sha256: new rows keep the
+        // legacy unkeyed link until Audit:Integrity:Mode=Hmac; configured keys are loaded
+        // either way so the verifier can check HMAC rows. Misconfiguration fails at startup.
+        builder.Services.AddSingleton<IAuditIntegrityKeyring>(
+            AuditIntegrityKeyring.FromConfiguration(builder.Configuration));
         builder.Services.AddSingleton<DatabaseAuditService>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<DatabaseAuditBackgroundService>();
+        // Audit:DeadLetter:ReplayMode: Legacy (default, the writer's own re-queue loop),
+        // Worker (locked, idempotent replay below) or Off.
+        if (!builder.Environment.IsEnvironment("Testing") &&
+            AuditDeadLetterQueue.ResolveReplayMode(builder.Configuration[AuditDeadLetterQueue.ReplayModeKey]) == AuditDeadLetterReplayMode.Worker)
+            builder.Services.AddHostedService<AuditDeadLetterReplayService>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<AuditIntegrityVerifier>();
 

@@ -75,6 +75,12 @@ public class AuditLog
     public long? IntegritySequence { get; set; }
 
     /// <summary>
+    /// Key id of the HMAC-SHA256 key that produced <see cref="IntegrityHash"/>. Null means the
+    /// legacy unkeyed SHA-256 link (every row written before Audit:Integrity:Mode=Hmac).
+    /// </summary>
+    public string? IntegrityKeyId { get; set; }
+
+    /// <summary>
     /// UTC timestamp when the access occurred.
     /// </summary>
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;

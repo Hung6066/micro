@@ -70,12 +70,23 @@ public class OidcFlowTests
         var keys = document.RootElement.GetProperty("keys").EnumerateArray().ToArray();
 
         Assert.NotEmpty(keys);
+        // The RS256 key stays published; the optional ES256 (P-256) key may sit next to it.
+        Assert.Contains(keys, key => key.GetProperty("kty").GetString() == "RSA" && key.GetProperty("alg").GetString() == "RS256");
         foreach (var key in keys)
         {
-            Assert.Equal("RSA", key.GetProperty("kty").GetString());
-            Assert.Equal("RS256", key.GetProperty("alg").GetString());
             Assert.Equal("sig", key.GetProperty("use").GetString());
             Assert.False(string.IsNullOrWhiteSpace(key.GetProperty("kid").GetString()));
+            if (key.GetProperty("kty").GetString() == "EC")
+            {
+                Assert.Equal("ES256", key.GetProperty("alg").GetString());
+                Assert.Equal("P-256", key.GetProperty("crv").GetString());
+                Assert.True(key.TryGetProperty("x", out _) && key.TryGetProperty("y", out _), "EC public point must be published.");
+                Assert.False(key.TryGetProperty("d", out _), "JWKS must not expose the EC private key.");
+                continue;
+            }
+
+            Assert.Equal("RSA", key.GetProperty("kty").GetString());
+            Assert.Equal("RS256", key.GetProperty("alg").GetString());
             Assert.True(key.TryGetProperty("n", out _), "RSA modulus must be published.");
             Assert.True(key.TryGetProperty("e", out _), "RSA exponent must be published.");
 

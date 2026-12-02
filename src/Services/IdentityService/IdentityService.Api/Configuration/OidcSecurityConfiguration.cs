@@ -18,6 +18,43 @@ public sealed record OidcSecurityOptions(
     /// <see cref="SigningKey"/> and keep the old one here until its tokens expire.
     /// </summary>
     public IReadOnlyList<SecurityKey> AdditionalSigningKeys { get; init; } = [];
+
+    /// <summary>
+    /// Optional ECDSA P-256 (ES256) signing key from <c>OpenIddict:Signing:Ecdsa:PrivateKeyPath</c>.
+    /// It is always published in the JWKS when configured; it signs tokens only when
+    /// <c>Oidc:Signing:PreferredAlgorithm</c> is ES256 or a client override asks for ES256.
+    /// </summary>
+    public SecurityKey? EcdsaSigningKey { get; init; }
+
+    /// <summary>Extra ES256 keys published and accepted for validation (rotation overlap).</summary>
+    public IReadOnlyList<SecurityKey> AdditionalEcdsaSigningKeys { get; init; } = [];
+
+    /// <summary>
+    /// <c>Oidc:Signing:PreferredAlgorithm</c>: RS256 (default, unchanged behaviour) or ES256.
+    /// </summary>
+    public string PreferredSigningAlgorithm { get; init; } = SecurityAlgorithms.RsaSha256;
+
+    /// <summary>
+    /// Signing keys in OpenIddict registration order. OpenIddict signs with the first
+    /// registered key (its sort keeps the registration order for keys of this kind), so
+    /// the preferred algorithm's active key goes first and every other key is published
+    /// and accepted for validation only.
+    /// </summary>
+    public IReadOnlyList<SecurityKey> OrderedSigningKeys()
+    {
+        var rsa = new List<SecurityKey>();
+        if (SigningKey is not null)
+            rsa.Add(SigningKey);
+        rsa.AddRange(AdditionalSigningKeys);
+        var ecdsa = new List<SecurityKey>();
+        if (EcdsaSigningKey is not null)
+            ecdsa.Add(EcdsaSigningKey);
+        ecdsa.AddRange(AdditionalEcdsaSigningKeys);
+
+        return string.Equals(PreferredSigningAlgorithm, SecurityAlgorithms.EcdsaSha256, StringComparison.Ordinal)
+            ? [.. ecdsa, .. rsa]
+            : [.. rsa, .. ecdsa];
+    }
 }
 
 public static class OidcSecurityConfiguration
@@ -51,6 +88,19 @@ public static class OidcSecurityConfiguration
                 "OpenIddict:AllowInsecureHttp cannot be true in Production.");
         }
 
+        var preferredAlgorithm = ResolvePreferredSigningAlgorithm(configuration);
+        var additionalSigningKeys = LoadAdditionalSigningKeys(configuration, signingKey?.KeyId);
+        var ecdsaSigningKey = TryLoadEcdsaSigningKey(configuration);
+        var rsaKeyIds = additionalSigningKeys.Select(key => key.KeyId).Append(signingKey?.KeyId).ToArray();
+        if (ecdsaSigningKey is not null && rsaKeyIds.Contains(ecdsaSigningKey.KeyId, StringComparer.Ordinal))
+            throw new InvalidOperationException(
+                "OpenIddict:Signing:Ecdsa:KeyId must differ from every RSA signing key id.");
+        var additionalEcdsaKeys = LoadAdditionalEcdsaSigningKeys(
+            configuration, rsaKeyIds.Append(ecdsaSigningKey?.KeyId).ToArray());
+        if (preferredAlgorithm == SecurityAlgorithms.EcdsaSha256 && ecdsaSigningKey is null)
+            throw new InvalidOperationException(
+                $"{PreferredSigningAlgorithmKey}=ES256 requires OpenIddict:Signing:Ecdsa:PrivateKeyPath.");
+
         return new OidcSecurityOptions(
             signingKey,
             encryptionKey,
@@ -58,8 +108,82 @@ public static class OidcSecurityConfiguration
             UseEphemeralDevelopmentKeys: signingKey is null && encryptionKey is null,
             AllowInsecureHttp: allowInsecureHttp)
         {
-            AdditionalSigningKeys = LoadAdditionalSigningKeys(configuration, signingKey?.KeyId)
+            AdditionalSigningKeys = additionalSigningKeys,
+            EcdsaSigningKey = ecdsaSigningKey,
+            AdditionalEcdsaSigningKeys = additionalEcdsaKeys,
+            PreferredSigningAlgorithm = preferredAlgorithm
         };
+    }
+
+    /// <summary>Configuration key of the preferred OIDC signing algorithm (RS256 default, or ES256).</summary>
+    public const string PreferredSigningAlgorithmKey = "Oidc:Signing:PreferredAlgorithm";
+
+    /// <summary>Default kid of the ES256 signing key.</summary>
+    public const string DefaultEcdsaKeyId = "oidc-signing-es256";
+
+    /// <summary>
+    /// Normalizes <c>Oidc:Signing:PreferredAlgorithm</c>. Unset means RS256; any value
+    /// other than RS256/ES256 is a configuration error rather than a silent fallback.
+    /// </summary>
+    public static string ResolvePreferredSigningAlgorithm(IConfiguration configuration)
+        => NormalizeSigningAlgorithm(configuration[PreferredSigningAlgorithmKey])
+            ?? throw new InvalidOperationException(
+                $"{PreferredSigningAlgorithmKey} must be RS256 or ES256.");
+
+    /// <summary>Returns RS256/ES256 for a configured value, RS256 for an empty one and null for anything else.</summary>
+    public static string? NormalizeSigningAlgorithm(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return SecurityAlgorithms.RsaSha256;
+        return value.Trim().ToUpperInvariant() switch
+        {
+            "RS256" => SecurityAlgorithms.RsaSha256,
+            "ES256" => SecurityAlgorithms.EcdsaSha256,
+            _ => null
+        };
+    }
+
+    private static SecurityKey? TryLoadEcdsaSigningKey(IConfiguration configuration)
+    {
+        var path = FirstNonPlaceholder(configuration["OpenIddict:Signing:Ecdsa:PrivateKeyPath"]);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+
+        return CreateEcdsaKey(path, FirstNonPlaceholder(configuration["OpenIddict:Signing:Ecdsa:KeyId"]) ?? DefaultEcdsaKeyId);
+    }
+
+    private static IReadOnlyList<SecurityKey> LoadAdditionalEcdsaSigningKeys(IConfiguration configuration, IReadOnlyCollection<string?> usedKeyIds)
+    {
+        var keys = new List<SecurityKey>();
+        foreach (var section in configuration.GetSection("OpenIddict:Signing:Ecdsa:AdditionalKeys").GetChildren())
+        {
+            var path = FirstNonPlaceholder(section["PrivateKeyPath"]);
+            var keyId = FirstNonPlaceholder(section["KeyId"]);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                continue;
+            if (string.IsNullOrWhiteSpace(keyId) ||
+                usedKeyIds.Contains(keyId, StringComparer.Ordinal) ||
+                keys.Any(existing => string.Equals(existing.KeyId, keyId, StringComparison.Ordinal)))
+                throw new InvalidOperationException(
+                    "Each OpenIddict:Signing:Ecdsa:AdditionalKeys entry needs a KeyId that differs from every other signing key.");
+
+            keys.Add(CreateEcdsaKey(path, keyId));
+        }
+        return keys;
+    }
+
+    private static ECDsaSecurityKey CreateEcdsaKey(string path, string keyId)
+    {
+        var ecdsa = ECDsa.Create();
+        ecdsa.ImportFromPem(File.ReadAllText(path));
+        // ES256 is P-256 only. A P-384/P-521 key would make OpenIddict pick ES384/ES512,
+        // which the relying parties are not configured to accept.
+        if (ecdsa.KeySize != 256)
+        {
+            ecdsa.Dispose();
+            throw new InvalidOperationException("The OpenIddict ES256 signing key must be an ECDSA P-256 key.");
+        }
+        return new ECDsaSecurityKey(ecdsa) { KeyId = keyId };
     }
 
     private static IReadOnlyList<SecurityKey> LoadAdditionalSigningKeys(IConfiguration configuration, string? activeKeyId)

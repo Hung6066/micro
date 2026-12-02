@@ -62,4 +62,44 @@ internal static class AdminAudit
         });
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// SCIM provisioning change (groups and group membership) written straight into the audit
+    /// chain with before/after state. Callers pass ids, names and counts only, never secrets.
+    /// </summary>
+    public static async Task LogScimChangeAsync(
+        IApplicationDbContext db,
+        HttpContext http,
+        string action,
+        string resourceType,
+        string resourceId,
+        object? before,
+        object? after,
+        string outcome,
+        CancellationToken ct)
+    {
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = Truncate(http.User.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Subject)?.Value
+                ?? http.User.FindFirst("client_id")?.Value
+                ?? "scim", 100)!,
+            UserName = Truncate(http.User.Identity?.Name, 200),
+            Action = action,
+            ResourceType = resourceType,
+            ResourceId = Truncate(resourceId, 100),
+            Details = JsonSerializer.Serialize(new
+            {
+                client = http.User.FindFirst("client_id")?.Value,
+                principalType = http.User.FindFirst(AuthorizationConstants.Claims.PrincipalType)?.Value
+            }),
+            BeforeJson = before is null ? null : Truncate(JsonSerializer.Serialize(before), 8000),
+            AfterJson = after is null ? null : Truncate(JsonSerializer.Serialize(after), 8000),
+            CorrelationId = Truncate(http.TraceIdentifier, 128),
+            Outcome = outcome,
+            Source = "scim",
+            IpAddress = Truncate(http.Connection.RemoteIpAddress?.ToString(), 50),
+            UserAgent = Truncate(http.Request.Headers.UserAgent.ToString(), 500)
+        });
+        await db.SaveChangesAsync(ct);
+    }
 }

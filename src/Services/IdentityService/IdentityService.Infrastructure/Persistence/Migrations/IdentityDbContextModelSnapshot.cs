@@ -683,6 +683,11 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("integrity_hash");
 
+                    b.Property<string>("IntegrityKeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("integrity_key_id");
+
                     b.Property<long?>("IntegritySequence")
                         .HasColumnType("bigint")
                         .HasColumnName("integrity_sequence");

@@ -63,7 +63,10 @@ public static class JwtAuthenticationExtensions
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = runtimeIssuer ?? configuration["Jwt:Issuer"] ?? "His.Hope.IdentityService",
                     ValidAudience = runtimeAudience ?? configuration["Jwt:Audience"] ?? "His.Hope",
-                    ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 },
+                    // ES256 is accepted alongside RS256 so IdentityService can sign some
+                    // clients' tokens with its P-256 key (published in the JWKS this
+                    // handler reads from MetadataAddress) without breaking validation here.
+                    ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256, SecurityAlgorithms.EcdsaSha256 },
                     ClockSkew = TimeSpan.FromMinutes(configuration.GetValue("Jwt:ClockSkewMinutes", 1)),
                 };
             }

@@ -37,7 +37,8 @@ public sealed class AuditIntegrityVerifier(
     IServiceScopeFactory scopeFactory,
     IConnectionMultiplexer redis,
     IConfiguration configuration,
-    ILogger<AuditIntegrityVerifier> logger) : BackgroundService
+    ILogger<AuditIntegrityVerifier> logger,
+    IAuditIntegrityKeyring? keyring = null) : BackgroundService
 {
     public const string CheckpointKey = "hishop:identity:audit-integrity:checkpoint";
     public const string StatusKey = "hishop:identity:audit-integrity:status";
@@ -68,7 +69,7 @@ public sealed class AuditIntegrityVerifier(
                     var fullScan = DateTime.UtcNow - lastFullScan >= fullScanEvery;
                     using var scope = scopeFactory.CreateScope();
                     var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-                    var status = await VerifyAsync(db, redis.GetDatabase(), fullScan, stoppingToken);
+                    var status = await VerifyAsync(db, redis.GetDatabase(), fullScan, stoppingToken, keyring);
                     if (fullScan)
                         lastFullScan = DateTime.UtcNow;
 
@@ -97,8 +98,14 @@ public sealed class AuditIntegrityVerifier(
         }
     }
 
+    /// <param name="keyring">
+    /// Keys for rows linked with HMAC (<c>integrity_key_id</c> set). Rows without a key id are
+    /// checked with the legacy SHA-256 link; a row naming an unknown key fails as
+    /// <c>unknown-integrity-key</c>.
+    /// </param>
     public static async Task<AuditIntegrityStatus> VerifyAsync(
-        IdentityDbContext db, IDatabase redis, bool fullScan, CancellationToken ct)
+        IdentityDbContext db, IDatabase redis, bool fullScan, CancellationToken ct,
+        IAuditIntegrityKeyring? keyring = null)
     {
         long? checkpointSequence = null;
         string? checkpointHash = null;
@@ -113,8 +120,9 @@ public sealed class AuditIntegrityVerifier(
             }
         }
 
+        keyring ??= db.ResolveAuditIntegrityKeyring();
         var chain = db.AuditLogs.AsNoTracking().IgnoreQueryFilters().Where(entry => entry.IntegritySequence != null);
-        var status = await VerifyCoreAsync(chain, checkpointSequence, checkpointHash, fullScan, ct);
+        var status = await VerifyCoreAsync(chain, checkpointSequence, checkpointHash, fullScan, keyring, ct);
 
         await redis.StringSetAsync(StatusKey, JsonSerializer.Serialize(status));
         if (status.IsValid && status.CheckedThroughSequence is { } sequence && status.HeadHash is { } head)
@@ -123,7 +131,8 @@ public sealed class AuditIntegrityVerifier(
     }
 
     private static async Task<AuditIntegrityStatus> VerifyCoreAsync(
-        IQueryable<AuditLog> chain, long? checkpointSequence, string? checkpointHash, bool fullScan, CancellationToken ct)
+        IQueryable<AuditLog> chain, long? checkpointSequence, string? checkpointHash, bool fullScan,
+        IAuditIntegrityKeyring? keyring, CancellationToken ct)
     {
         AuditIntegrityStatus Invalid(string reason, long? sequence, int entriesChecked) =>
             new(false, null, entriesChecked, reason, sequence, null, fullScan, DateTime.UtcNow);
@@ -151,6 +160,12 @@ public sealed class AuditIntegrityVerifier(
         }
 
         var entriesChecked = 0;
+        var rejectDowngrade = keyring?.Mode == AuditIntegrityMode.Hmac;
+        // An incremental run starts after the checkpoint: whether the checkpoint row was keyed
+        // decides if a legacy row right after it is a downgrade.
+        var keyedRowSeen = !fromGenesis && checkpointSequence is { } anchor &&
+            await chain.Where(entry => entry.IntegritySequence == anchor)
+                .Select(entry => entry.IntegrityKeyId).SingleOrDefaultAsync(ct) is not null;
         string? head = fromGenesis ? null : checkpointHash;
         long? headSequence = fromGenesis ? null : checkpointSequence;
         while (true)
@@ -177,7 +192,13 @@ public sealed class AuditIntegrityVerifier(
                     return Invalid("previous-hash-mismatch", sequence, entriesChecked);
                 if (string.IsNullOrWhiteSpace(entry.IntegrityHash))
                     return Invalid("missing-hash", sequence, entriesChecked);
-                if (!string.Equals(AuditLogIntegrity.ComputeHash(entry, previous), entry.IntegrityHash, StringComparison.Ordinal))
+                if (rejectDowngrade && AuditLogIntegrity.IsSchemeDowngrade(keyedRowSeen, entry))
+                    return Invalid("integrity-scheme-downgrade", sequence, entriesChecked);
+                keyedRowSeen |= entry.IntegrityKeyId is not null;
+                var expected = AuditLogIntegrity.ComputeExpectedHash(entry, previous, keyring is null ? null : keyring.Resolve);
+                if (expected is null)
+                    return Invalid("unknown-integrity-key", sequence, entriesChecked);
+                if (!string.Equals(expected, entry.IntegrityHash, StringComparison.Ordinal))
                     return Invalid("hash-mismatch", sequence, entriesChecked);
 
                 previous = entry.IntegrityHash;
