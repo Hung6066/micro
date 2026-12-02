@@ -4,10 +4,13 @@ using His.Hope.Infrastructure.Configuration;
 using His.Hope.Infrastructure.DataLifecycle;
 using His.Hope.Persistence;
 using His.Hope.Persistence.Tenancy;
+using His.Hope.Persistence.Tenancy.Rls;
+using His.Hope.AspNetCore.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
@@ -111,6 +114,9 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
         modelBuilder.Entity<ContentPublishingOutboxEntity>(entity =>
         {
             entity.ToTable("content_publishing_outbox"); entity.HasKey(x => x.Id);
+            entity.IsTenantGlobal(
+                "Transactional outbox claimed by one dispatcher per database connection across tenants; " +
+                "rows hold integration events whose tenant travels in the payload and the hishop-tenant-key envelope header.");
             entity.Property(x => x.Id).HasColumnName("id");
             entity.Property(x => x.Type).HasColumnName("type");
             entity.Property(x => x.Content).HasColumnName("content");
@@ -233,6 +239,7 @@ public sealed partial class PostgresContentStore
 
     public string BuildSitemapXml(string tenantKey, string baseUrl)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         var articles = ListArticles(tenantKey, publishedOnly: true, locale: null);
         var urls = new List<string>
         {
@@ -253,6 +260,7 @@ public sealed partial class PostgresContentStore
 
     public string BuildRssXml(string tenantKey, string baseUrl, string siteTitle)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         var articles = ListArticles(tenantKey, publishedOnly: true, locale: null, take: 20);
         var channel = new XElement(
             "channel",
@@ -298,6 +306,10 @@ public static class ContentInfrastructureServiceCollectionExtensions
 
         services.AddHttpContextAccessor();
         services.AddSingleton<SoftDeleteInterceptor>();
+        services.AddSingleton<ContentTenantIntegrityInterceptor>();
+        // ADR 019 P1: TenantRls:Enabled adds the app.tenant_key connection interceptor; when it
+        // is false (default) UseHisHopeTenantRls is a no-op and nothing changes at runtime.
+        services.AddHisHopeTenantRls(configuration);
         services.AddHisHopeTenantAwareDbContextFactory<ContentDbContext>(
             "content",
             (sp, builder, connectionString, connectionName) =>
@@ -307,7 +319,10 @@ public static class ContentInfrastructureServiceCollectionExtensions
                     connectionString,
                     connectionName,
                     npgsql => npgsql.MigrationsAssembly(typeof(ContentDbContext).Assembly.GetName().Name))
-                    .AddInterceptors(sp.GetRequiredService<SoftDeleteInterceptor>()));
+                    .AddInterceptors(
+                        sp.GetRequiredService<SoftDeleteInterceptor>(),
+                        sp.GetRequiredService<ContentTenantIntegrityInterceptor>())
+                    .UseHisHopeTenantRls(sp));
         services.AddSingleton<IContentDbContextFactory>(sp =>
             new ContentDbContextFactoryBridge(sp.GetRequiredService<IHisHopeDbContextFactory<ContentDbContext>>()));
         services.AddSingleton<PostgresContentStore>();
@@ -325,6 +340,8 @@ public static class ContentInfrastructureServiceCollectionExtensions
         var dbFactory = scope.ServiceProvider.GetRequiredService<IContentDbContextFactory>();
         var logger = services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("His.Hope.ContentService.DatabaseMigrations");
+        var tenantRls = scope.ServiceProvider.GetRequiredService<IOptions<TenantRlsOptions>>().Value;
+        tenantRls.Validate();
         foreach (var connectionName in dbFactory.GetRegisteredConnectionNames())
         {
             await using var db = dbFactory.CreateDbContextForConnection(connectionName);
@@ -389,6 +406,20 @@ public static class ContentInfrastructureServiceCollectionExtensions
                     phase,
                     connectionName,
                     elapsed.ElapsedMilliseconds);
+
+                // ADR 019 P1 RLS switch: the migration only creates the policies; this makes
+                // ENABLE/FORCE on every tenant-scoped table match TenantRls:Enforce (default:
+                // TenantRls:Enabled) under the migration advisory lock, and turns RLS off again
+                // when the flag is false.
+                phase = "apply_tenant_rls_state";
+                elapsed.Restart();
+                await TenantRlsStateApplier.ApplyAsync(
+                    db, tenantRls.EnforceEffective, tenantRls.CrossTenantRole, logger, cancellationToken);
+                logger.LogInformation(
+                    "Content database migration phase completed: {Phase} for {ConnectionName} after {ElapsedMilliseconds} ms",
+                    phase,
+                    connectionName,
+                    elapsed.ElapsedMilliseconds);
                 logger.LogInformation(
                     "Content database migration completed for connection {ConnectionName}",
                     connectionName);
@@ -424,6 +455,10 @@ public static class ContentInfrastructureServiceCollectionExtensions
         }
 
         if (initializeApplicationStore)
-            scope.ServiceProvider.GetRequiredService<PostgresContentStore>().Initialize();
+        {
+            // Startup has no request tenant: the demo seed runs in the scope of the tenant it writes.
+            using (HisHopeTenantScope.Begin(PostgresContentStore.DemoTenantKey))
+                scope.ServiceProvider.GetRequiredService<PostgresContentStore>().Initialize();
+        }
     }
 }

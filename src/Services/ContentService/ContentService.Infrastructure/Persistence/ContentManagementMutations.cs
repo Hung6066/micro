@@ -10,6 +10,7 @@ public sealed partial class PostgresContentStore
 {
     public BannerDto UpsertBanner(Guid? id, string tenantKey, UpsertBannerRequest request)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = id is null
             ? new ContentBannerEntity { Id = Guid.NewGuid(), TenantKey = tenantKey }
@@ -30,6 +31,7 @@ public sealed partial class PostgresContentStore
 
     public bool DeleteBanner(Guid id, string tenantKey)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = db.Banners.FirstOrDefault(x => x.Id == id && x.TenantKey == tenantKey);
         if (entity is null) return false;
@@ -40,6 +42,7 @@ public sealed partial class PostgresContentStore
 
     public StoryBlockDto UpsertStory(Guid? id, string tenantKey, UpsertStoryBlockRequest request)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = id is null
             ? new ContentStoryBlockEntity { Id = Guid.NewGuid(), TenantKey = tenantKey }
@@ -60,6 +63,7 @@ public sealed partial class PostgresContentStore
 
     public bool DeleteStory(Guid id, string tenantKey)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = db.StoryBlocks.FirstOrDefault(x => x.Id == id && x.TenantKey == tenantKey);
         if (entity is null) return false;
@@ -70,6 +74,7 @@ public sealed partial class PostgresContentStore
 
     public ArticleDto UpsertArticle(Guid? id, string tenantKey, UpsertArticleRequest request)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var now = DateTimeOffset.UtcNow;
         var entity = id is null
@@ -116,6 +121,7 @@ public sealed partial class PostgresContentStore
 
     public bool DeleteArticle(Guid id, string tenantKey)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = db.Articles.FirstOrDefault(x => x.Id == id && x.TenantKey == tenantKey);
         if (entity is null) return false;

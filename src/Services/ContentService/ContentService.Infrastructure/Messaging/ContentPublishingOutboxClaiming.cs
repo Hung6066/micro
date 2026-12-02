@@ -7,8 +7,22 @@ internal static class ContentPublishingOutboxClaiming
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(30);
 
-    public static async Task<ContentPublishingOutboxEntity?> ClaimAsync(ContentDbContext db, CancellationToken cancellationToken)
+    /// <summary>
+    /// Claims the oldest due message under a lease. The context uses retry-on-failure, which
+    /// refuses a user-initiated transaction outside its execution strategy ("The configured
+    /// execution strategy does not support user-initiated transactions"), so every claim used to
+    /// throw; the claim now runs as one retriable unit.
+    /// </summary>
+    public static Task<ContentPublishingOutboxEntity?> ClaimAsync(ContentDbContext db, CancellationToken cancellationToken) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(
+            db,
+            static (context, ct) => ClaimOnceAsync(context, ct),
+            cancellationToken);
+
+    private static async Task<ContentPublishingOutboxEntity?> ClaimOnceAsync(ContentDbContext db, CancellationToken cancellationToken)
     {
+        // A retried attempt must read the row again, not reuse what a failed attempt tracked.
+        db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var message = await db.PublishingOutbox
             .FromSqlRaw("""

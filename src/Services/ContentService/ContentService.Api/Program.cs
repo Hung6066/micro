@@ -101,7 +101,16 @@ static IResult ContentProblem(int statusCode, string errorCode) =>
         statusCode: statusCode,
         extensions: new Dictionary<string, object?> { ["errorCode"] = errorCode });
 
-var contentPublic = app.MapGroup("/api/v1/content/public").AllowAnonymous();
+// Public endpoints are anonymous: the tenant comes from ResolvePublicTenant (allow-listed), not
+// from a token. Run each one in that tenant's scope so app.tenant_key (ADR 019) and the save-changes
+// integrity check see the tenant the handler reads and writes.
+static async ValueTask<object?> InPublicTenantScope(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+{
+    using (HisHopeTenantScope.Begin(ContentHttpExtensions.ResolvePublicTenant(context.HttpContext)))
+        return await next(context);
+}
+
+var contentPublic = app.MapGroup("/api/v1/content/public").AllowAnonymous().AddEndpointFilter(InPublicTenantScope);
 
 contentPublic.MapGet("/home", (HttpContext context, PostgresContentStore store) =>
 {
@@ -168,7 +177,7 @@ app.MapGet("/api/v1/content/sitemap.xml", (HttpContext context, PostgresContentS
     var baseUrl = context.Request.Query["baseUrl"].FirstOrDefault() ?? "http://localhost:4205";
     var xml = store.BuildSitemapXml(tenantKey, baseUrl);
     return Results.Content(xml, "application/xml", Encoding.UTF8);
-}).AllowAnonymous();
+}).AllowAnonymous().AddEndpointFilter(InPublicTenantScope);
 
 app.MapGet("/api/v1/content/rss.xml", (HttpContext context, PostgresContentStore store) =>
 {
@@ -177,7 +186,7 @@ app.MapGet("/api/v1/content/rss.xml", (HttpContext context, PostgresContentStore
     var title = context.Request.Query["title"].FirstOrDefault() ?? "Nacoms Blog";
     var xml = store.BuildRssXml(tenantKey, baseUrl, title);
     return Results.Content(xml, "application/rss+xml", Encoding.UTF8);
-}).AllowAnonymous();
+}).AllowAnonymous().AddEndpointFilter(InPublicTenantScope);
 
 var content = app.MapGroup("/api/v1/content")
     .RequireAuthorization()

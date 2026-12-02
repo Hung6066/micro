@@ -7,11 +7,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 
 namespace His.Hope.ContentService.Infrastructure.Messaging;
 
-public sealed class ContentPublishingOutboxDispatcher(IServiceScopeFactory scopeFactory, IConfiguration configuration) : BackgroundService
+public sealed class ContentPublishingOutboxDispatcher(
+    IServiceScopeFactory scopeFactory,
+    IConfiguration configuration,
+    ILogger<ContentPublishingOutboxDispatcher> logger) : BackgroundService
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(30);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,7 +25,13 @@ public sealed class ContentPublishingOutboxDispatcher(IServiceScopeFactory scope
         {
             try { if (!await DispatchOneAsync(stoppingToken)) await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch { await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); }
+            catch (Exception exception)
+            {
+                // A failing cycle used to be swallowed without a trace (the claim threw on every
+                // cycle under retry-on-failure and nothing was logged).
+                logger.LogWarning(exception, "Content publishing outbox cycle failed; retrying in 2 s");
+                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
+            }
         }
     }
 

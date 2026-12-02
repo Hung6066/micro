@@ -8,6 +8,7 @@ public sealed partial class PostgresContentStore
 {
     public PartnershipInquiryDto CreateInquiry(string tenantKey, CreatePartnershipInquiryRequest request)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = new ContentPartnershipInquiryEntity
         {
@@ -29,6 +30,7 @@ public sealed partial class PostgresContentStore
 
     public IReadOnlyList<PartnershipInquiryDto> ListInquiries(string tenantKey)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         return db.PartnershipInquiries.AsNoTracking()
             .Where(x => x.TenantKey == tenantKey)
@@ -40,6 +42,7 @@ public sealed partial class PostgresContentStore
 
     public PartnershipInquiryDto? UpdateInquiryStatus(Guid id, string tenantKey, string status)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = db.PartnershipInquiries.FirstOrDefault(x => x.Id == id && x.TenantKey == tenantKey);
         if (entity is null) return null;
@@ -52,6 +55,7 @@ public sealed partial class PostgresContentStore
 
     public MediaAssetDto RegisterMedia(string tenantKey, string fileName, string contentType, string publicUrl, long sizeBytes)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var entity = new ContentMediaAssetEntity
         {
@@ -70,6 +74,7 @@ public sealed partial class PostgresContentStore
 
     public IReadOnlyList<MediaAssetDto> ListMedia(string tenantKey)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         return db.MediaAssets.AsNoTracking()
             .Where(x => x.TenantKey == tenantKey)
@@ -81,6 +86,7 @@ public sealed partial class PostgresContentStore
 
     public NewsletterSubscriptionDto SubscribeNewsletter(string tenantKey, string email)
     {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var normalized = email.Trim().ToLowerInvariant();
         var existing = db.NewsletterSubscriptions.FirstOrDefault(x => x.TenantKey == tenantKey && x.Email == normalized);

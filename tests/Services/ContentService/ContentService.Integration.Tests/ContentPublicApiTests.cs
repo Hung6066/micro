@@ -23,10 +23,8 @@ public sealed class ContentPublicApiTests : IClassFixture<WebApplicationFactory<
     public ContentPublicApiTests(WebApplicationFactory<Program> factory) =>
         _factory = factory.WithWebHostBuilder(builder =>
         {
-            builder.UseSetting(
-                "ConnectionStrings:ContentDb",
-                Environment.GetEnvironmentVariable("DATABASE_CONTENT_URL")
-                    ?? "Host=localhost;Port=5433;Database=contentdb;Username=postgres;Password=postgres");
+            builder.UseSetting("ConnectionStrings:ContentDb", ContentTestDatabase.ConnectionString);
+            builder.UseSetting("TenantRls:Enabled", ContentTestDatabase.TenantRlsEnabled ? "true" : "false");
         });
 
     [Fact]
@@ -118,10 +116,8 @@ public sealed class ContentManageApiTests : IClassFixture<WebApplicationFactory<
     public ContentManageApiTests(WebApplicationFactory<Program> factory) =>
         _factory = factory.WithWebHostBuilder(builder =>
         {
-            builder.UseSetting(
-                "ConnectionStrings:ContentDb",
-                Environment.GetEnvironmentVariable("DATABASE_CONTENT_URL")
-                    ?? "Host=localhost;Port=5433;Database=contentdb;Username=postgres;Password=postgres");
+            builder.UseSetting("ConnectionStrings:ContentDb", ContentTestDatabase.ConnectionString);
+            builder.UseSetting("TenantRls:Enabled", ContentTestDatabase.TenantRlsEnabled ? "true" : "false");
             builder.ConfigureServices(services =>
             {
                 services.AddAuthentication("Test")
