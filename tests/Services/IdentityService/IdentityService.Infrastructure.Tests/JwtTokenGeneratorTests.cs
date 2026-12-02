@@ -85,6 +85,75 @@ public sealed class JwtTokenGeneratorTests
         Assert.Equal("human", principal!.FindFirst("principal_type")?.Value);
     }
 
+    [Theory]
+    [InlineData("manufacturing-api")]
+    [InlineData("commerce-api")]
+    [InlineData("content-api")]
+    public void GenerateAccessToken_WithIssuedAudiences_IsAcceptedByEachApiThatOnlyAcceptsItsOwnAudience(string apiAudience)
+    {
+        using var encryption = RSA.Create(2048);
+        using var signing = RSA.Create(2048);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Issuer"] = "https://identity.test/",
+                ["Jwt:Audience"] = "manufacturing-api",
+                ["Jwt:IssuedAudiences:0"] = "commerce-api",
+                ["Jwt:IssuedAudiences:1"] = "content-api",
+                ["Jwt:IssuedAudiences:2"] = "manufacturing-api",
+                ["Jwt:RsaPrivateKey"] = signing.ExportPkcs8PrivateKeyPem(),
+                ["Jwt:RsaEncryptionPrivateKey"] = encryption.ExportPkcs8PrivateKeyPem(),
+            })
+            .Build();
+        var user = new User { Id = Guid.NewGuid(), UserName = "operator", Email = "operator@test.invalid" };
+
+        var (token, _) = new JwtTokenGenerator(configuration).GenerateAccessToken(user, ["Operator"]);
+
+        // Openship runtime identity: one API, one audience.
+        var principal = new JwtSecurityTokenHandler().ValidateToken(token, new TokenValidationParameters
+        {
+            ValidIssuer = "https://identity.test/",
+            ValidAudience = apiAudience,
+            IssuerSigningKey = new RsaSecurityKey(signing.ExportParameters(false)),
+            TokenDecryptionKey = new RsaSecurityKey(encryption.ExportParameters(true)),
+        }, out var validated);
+
+        Assert.Equal(
+            new[] { "commerce-api", "content-api", "manufacturing-api" },
+            ((JwtSecurityToken)validated).Audiences.Order(StringComparer.Ordinal).ToArray());
+        Assert.NotNull(principal);
+        // Identity's own expired-token path still validates its configured audience.
+        Assert.NotNull(new JwtTokenGenerator(configuration).GetPrincipalFromExpiredToken(token));
+    }
+
+    [Fact]
+    public void GenerateAccessToken_WithoutIssuedAudiences_KeepsTheSingleAudience()
+    {
+        using var encryption = RSA.Create(2048);
+        using var signing = RSA.Create(2048);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Issuer"] = "https://identity.test/",
+                ["Jwt:Audience"] = "manufacturing-api",
+                ["Jwt:RsaPrivateKey"] = signing.ExportPkcs8PrivateKeyPem(),
+                ["Jwt:RsaEncryptionPrivateKey"] = encryption.ExportPkcs8PrivateKeyPem(),
+            })
+            .Build();
+        var user = new User { Id = Guid.NewGuid(), UserName = "operator", Email = "operator@test.invalid" };
+
+        var (token, _) = new JwtTokenGenerator(configuration).GenerateAccessToken(user, []);
+        new JwtSecurityTokenHandler().ValidateToken(token, new TokenValidationParameters
+        {
+            ValidIssuer = "https://identity.test/",
+            ValidAudience = "manufacturing-api",
+            IssuerSigningKey = new RsaSecurityKey(signing.ExportParameters(false)),
+            TokenDecryptionKey = new RsaSecurityKey(encryption.ExportParameters(true)),
+        }, out var validated);
+
+        Assert.Equal(new[] { "manufacturing-api" }, ((JwtSecurityToken)validated).Audiences.ToArray());
+    }
+
     [Fact]
     public void GenerateAccessToken_EmitsSuperAdminClaimOnlyForConfiguredUser()
     {

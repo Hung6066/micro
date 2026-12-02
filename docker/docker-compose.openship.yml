@@ -67,6 +67,10 @@ services:
       Jwt__ValidIssuers__0: ${MANUFACTURING_JWT_ISSUER:-https://identity-api.nacoms.com.vn/}
       Jwt__ValidIssuers__1: his-hope-identity
       Jwt__Audience: ${MANUFACTURING_JWT_AUDIENCE:-manufacturing-api}
+      # Browser-session tokens are used against every API behind the gateway; each API accepts
+      # only its own audience. On Openship set these on the identityservice env as well.
+      Jwt__IssuedAudiences__0: commerce-api
+      Jwt__IssuedAudiences__1: content-api
       Jwt__AllowHttp: "false"
       Jwt__RsaPublicKeyPath: /etc/hishop/certs/jwt-public-key.pem
       Jwt__RsaEncryptionPrivateKeyPath: /etc/hishop/certs/jwt-encryption-private-key.pem

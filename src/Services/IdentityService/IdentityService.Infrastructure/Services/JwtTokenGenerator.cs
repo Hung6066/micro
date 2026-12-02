@@ -220,10 +220,17 @@ public class JwtTokenGenerator
         if (amrValues is { Count: > 0 })
             payload[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthenticationMethod] = amrValues.ToArray();
 
+        // One token per browser session is used against every Micro API behind the gateway, and
+        // on Openship each API accepts only its own audience (runtime identity). Jwt:IssuedAudiences
+        // lists them (Jwt:Audience is always included); unset keeps the single audience.
+        var audiences = IssuedAudiences(audience);
+        if (audiences.Length > 1)
+            payload[JwtRegisteredClaimNames.Aud] = audiences;
+
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = issuer,
-            Audience = audience,
+            Audience = audiences.Length > 1 ? null : audience,
             Claims = payload,
             NotBefore = now,
             IssuedAt = now,
@@ -236,6 +243,14 @@ public class JwtTokenGenerator
         };
         return (new JwtSecurityTokenHandler().CreateEncodedJwt(descriptor), expiresAt);
     }
+
+    private string[] IssuedAudiences(string audience) =>
+        new[] { audience }
+            .Concat(_configuration.GetSection("Jwt:IssuedAudiences").Get<string[]>() ?? [])
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
     /// <summary>
     /// Generates a cryptographically secure random refresh token.
