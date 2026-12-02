@@ -226,4 +226,107 @@ describe("DbAccessPageComponent", () => {
       jasmine.objectContaining({ db: "osdb_bf422962c66fb81ed15531d03a46af77", table: "leads", column: "phone", mask: "partial" }),
     );
   });
+
+  describe("tenant-scoped grants (section 20)", () => {
+    const tenantDb = () =>
+      database({
+        id: "db-t",
+        dataClass: "internal",
+        tenantRls: true,
+        policies: policies({ read: { requiredApprovals: 0, selfService: true, maxMinutes: 240 } }),
+        crossTenantPolicies: policies({
+          read: { requiredApprovals: 2, maxMinutes: 60, requiresTicket: true, breakGlass: true },
+          ddl: { requiredApprovals: 2, maxMinutes: 60, requiresTicket: true, breakGlass: true },
+        }),
+      });
+    const tenants = [
+      { key: "manufacturing", displayName: "Manufacturing" },
+      { key: "retail", displayName: "Retail" },
+    ];
+
+    it("starts on the first tenant and sends it with the request", () => {
+      const request = jasmine.createSpy("request").and.returnValue(of(grant()));
+      const page = setup({ request, catalog: () => of(catalogOf([tenantDb()], { tenants })) });
+      expect(page.tenantScoped).toBeTrue();
+      expect(page.form.controls.tenantKey.value).toBe("manufacturing");
+      expect(page.isCrossTenantRequest).toBeFalse();
+      expect(page.policy?.selfService).toBeTrue();
+      page.form.patchValue({ tenantKey: "retail", durationMinutes: 60, reason: "Check one tenant's orders" });
+      expect(page.canSubmit).toBeTrue();
+      page.submit();
+      expect(request).toHaveBeenCalledWith(jasmine.objectContaining({ databaseId: "db-t", level: "read", tenantKey: "retail" }));
+    });
+
+    it("treats all tenants as cross-tenant break-glass: its policy, a ticket and no tenant sent", () => {
+      const request = jasmine.createSpy("request").and.returnValue(of(grant()));
+      const page = setup({ request, catalog: () => of(catalogOf([tenantDb()], { tenants })) });
+      page.form.patchValue({ tenantKey: page.crossTenantValue, durationMinutes: 60, reason: "Compare every tenant" });
+      expect(page.isCrossTenantRequest).toBeTrue();
+      expect(page.policy).toEqual(jasmine.objectContaining({ requiredApprovals: 2, requiresTicket: true, breakGlass: true }));
+      expect(page.policyText(page.policy!)).toContain("Cross-tenant");
+      expect(page.canSubmit).toBeFalse(); // ticket missing
+      page.form.patchValue({ durationMinutes: 61, ticketRef: "INC-42" });
+      expect(page.canSubmit).toBeFalse(); // over 60 minutes
+      page.form.patchValue({ durationMinutes: 60 });
+      expect(page.canSubmit).toBeTrue();
+      page.submit();
+      const sent = request.calls.mostRecent().args[0];
+      expect(sent.ticketRef).toBe("INC-42");
+      expect("tenantKey" in sent).toBeFalse();
+    });
+
+    it("never sends a tenant with ddl and uses the cross-tenant policy for it", () => {
+      const request = jasmine.createSpy("request").and.returnValue(of(grant()));
+      const page = setup({ request, catalog: () => of(catalogOf([tenantDb()], { tenants })) });
+      page.form.patchValue({ level: "ddl", durationMinutes: 30, reason: "Add an index", ticketRef: "INC-7" });
+      expect(page.tenantScoped).toBeFalse();
+      expect(page.isCrossTenantRequest).toBeTrue();
+      expect(page.policy?.requiresTicket).toBeTrue();
+      page.submit();
+      expect("tenantKey" in request.calls.mostRecent().args[0]).toBeFalse();
+    });
+
+    it("does not show a tenant on a database without tenant RLS", () => {
+      const page = setup({ catalog: () => of(catalogOf([database()], { tenants })) });
+      expect(page.tenantScoped).toBeFalse();
+      expect(page.isCrossTenantRequest).toBeFalse();
+      expect(page.selectedTenantKey).toBeNull();
+    });
+
+    it("shows the tenant or cross-tenant prominently in the grant lists", () => {
+      const page = setup({
+        catalog: () => of(catalogOf([tenantDb()], { tenants, isApprover: true })),
+        grants: () =>
+          of([
+            grant({ id: "g-a", tenantKey: "manufacturing" }),
+            grant({ id: "g-b", crossTenant: true, breakGlass: true }),
+            grant({ id: "g-c", tenantKey: "gone-tenant" }),
+            grant({ id: "g-d" }),
+          ]),
+      });
+      expect(page.grantRows.map((r) => r["tenantText"])).toEqual([
+        "Manufacturing (manufacturing)",
+        "Cross-tenant (all tenants)",
+        "gone-tenant",
+        "",
+      ]);
+      expect(page.grantRows[1]["crossTenant"]).toBeTrue();
+      expect(page.grantColumns.map((c) => c.key)).toContain("tenantText");
+    });
+
+    it("explains a tenant the user cannot act for", () => {
+      const page = setup({});
+      expect(
+        page.describe(new HttpErrorResponse({ status: 403, error: { errorCode: "db_access_tenant_not_allowed" } })),
+      ).toContain("cannot act for this tenant");
+    });
+
+    it("sends the tenant RLS flag when a super admin adds a database", () => {
+      const addDatabase = jasmine.createSpy("addDatabase").and.returnValue(of({}));
+      const page = setup({ addDatabase, catalog: () => of(catalogOf([database()], { isSuperAdmin: true })) });
+      page.databaseForm.patchValue({ name: "osdb_shared", displayName: "Shared tier", dataClass: "internal", tenantRls: true });
+      page.addDatabase();
+      expect(addDatabase).toHaveBeenCalledWith(jasmine.objectContaining({ name: "osdb_shared", tenantRls: true }));
+    });
+  });
 });

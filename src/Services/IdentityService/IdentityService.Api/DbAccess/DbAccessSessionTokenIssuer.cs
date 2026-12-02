@@ -14,7 +14,8 @@ namespace His.Hope.IdentityService.Api.DbAccess;
 /// <summary>
 /// Session token for db-access-gateway (contract section 16): a JWT signed with the key published at
 /// <c>/.well-known/jwks</c>, <c>aud=db-access</c>, lifetime at most 15 minutes and never past the grant.
-/// It never reaches the browser: the BFF mints a fresh one for every gateway call.
+/// It never reaches the browser: the BFF mints a fresh one for every gateway call. A tenant-scoped grant adds
+/// <c>tenant_key</c> (section 20); the claim is absent, not null, on every other grant.
 /// </summary>
 public sealed class DbAccessSessionTokenIssuer(
     IVaultKeyProvider keys, IConfiguration configuration, IOptionsMonitor<DbAccessOptions> options, TimeProvider clock)
@@ -63,6 +64,8 @@ public sealed class DbAccessSessionTokenIssuer(
             ["export"] = grant.Export,
             ["jti"] = Guid.NewGuid().ToString("N"),
         };
+        if (grant.TenantKey is { } tenantKey)
+            claims["tenant_key"] = tenantKey;
         if (long.TryParse(user.FindFirst("auth_time")?.Value, out var authTime))
             claims["auth_time"] = authTime;
 

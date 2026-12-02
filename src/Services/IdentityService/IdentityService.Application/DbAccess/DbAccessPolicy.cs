@@ -84,6 +84,10 @@ public static class DbAccessPolicy
     private static readonly Regex Identifier = new("^[A-Za-z_][A-Za-z0-9_$]{0,62}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex GroupKey = new("^openship-db-approvers(-[a-z0-9_-]{1,64})?$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex Ticket = new(@"^[A-Za-z0-9][A-Za-z0-9._#/:-]{1,63}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex TenantKeyPattern = new(@"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    /// <summary>Longest cross-tenant grant on a tenant-RLS database (break-glass, section 20).</summary>
+    public const int CrossTenantMaxMinutes = 60;
 
     /// <summary>Postgres database name as the gateway accepts it (also the Vault role prefix).</summary>
     public static bool IsValidDbName(string? value) => value is not null && DbName.IsMatch(value);
@@ -96,6 +100,49 @@ public static class DbAccessPolicy
     public static bool IsValidTicket(string? value) => value is not null && Ticket.IsMatch(value);
 
     public static bool IsReadLevel(string level) => level is LevelRead or LevelReadUnmasked;
+
+    /// <summary>
+    /// Tenant key as the session token's <c>tenant_key</c> claim carries it (same pattern the gateway checks).
+    /// </summary>
+    public static bool IsValidTenantKey(string? value) => value is not null && TenantKeyPattern.IsMatch(value);
+
+    /// <summary>
+    /// Section 20: on a database flagged tenant-RLS, a grant without a tenant reads every tenant's rows, so it
+    /// is break-glass with four eyes whatever the matrix says: at least two approvers, a ticket, at most
+    /// <see cref="CrossTenantMaxMinutes"/> minutes, never self-service. A tenant-scoped grant, or any grant on
+    /// a database without tenant RLS, keeps the section 4 requirement.
+    /// </summary>
+    public static DbAccessRequirement ForTenantScope(DbAccessRequirement requirement, bool tenantRls, bool hasTenantKey)
+    {
+        if (!requirement.Allowed || !tenantRls || hasTenantKey)
+            return requirement;
+        return requirement with
+        {
+            RequiredApprovals = Math.Max(2, requirement.RequiredApprovals),
+            MaxMinutes = Math.Min(requirement.MaxMinutes, CrossTenantMaxMinutes),
+            RequiresTicket = true,
+            BreakGlass = true,
+            NotifyDiscord = true,
+        };
+    }
+
+    /// <summary>
+    /// Checks of a requested tenant that need no database: the key format, that the database has tenant
+    /// RLS (a tenant on any other database would only look like isolation) and that the level is not
+    /// <c>ddl</c> (ddl runs as the table owner, which can turn RLS off). Null when acceptable.
+    /// </summary>
+    public static string? ValidateTenantKey(string? tenantKey, string? level, bool tenantRls)
+    {
+        if (tenantKey is null)
+            return null;
+        if (!IsValidTenantKey(tenantKey))
+            return "Use a tenant key of 1-128 letters, digits or . _ : -";
+        if (!tenantRls)
+            return "This database does not isolate tenants with RLS; request it without a tenant.";
+        if (level == LevelDdl)
+            return "A ddl grant cannot be limited to a tenant; request ddl without a tenant (break-glass).";
+        return null;
+    }
 
     /// <param name="isReader">Requester is in <see cref="ReaderGroup"/>.</param>
     public static DbAccessRequirement Evaluate(string dataClass, string level, bool isReader)

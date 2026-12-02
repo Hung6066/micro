@@ -102,4 +102,63 @@ public sealed class DbAccessPolicyTests
     [InlineData("openship-console-viewer", false)]
     public void Approver_groups_use_the_documented_names(string key, bool valid) =>
         Assert.Equal(valid, DbAccessPolicy.IsValidApproverGroup(key));
+
+    // Section 20: tenant-scoped grants.
+
+    [Theory]
+    [InlineData("public", "read", true)]
+    [InlineData("internal", "read", true)]
+    [InlineData("internal", "write", false)]
+    [InlineData("sensitive", "read", false)]
+    [InlineData("secret", "read-unmasked", false)]
+    [InlineData("secret", "ddl", false)]
+    public void Cross_tenant_grant_on_a_tenant_rls_database_is_break_glass_with_four_eyes(string dataClass, string level, bool reader)
+    {
+        var matrix = DbAccessPolicy.Evaluate(dataClass, level, reader);
+        var cross = DbAccessPolicy.ForTenantScope(matrix, tenantRls: true, hasTenantKey: false);
+
+        Assert.True(cross.Allowed);
+        Assert.False(cross.SelfService);
+        Assert.Equal(Math.Max(2, matrix.RequiredApprovals), cross.RequiredApprovals);
+        Assert.True(cross.RequiredApprovals >= 2);
+        Assert.True(cross.BreakGlass);
+        Assert.True(cross.NotifyDiscord);
+        Assert.True(cross.RequiresTicket);
+        Assert.Equal(matrix.RequiresPasskey, cross.RequiresPasskey);
+        Assert.Equal(Math.Min(matrix.MaxMinutes, DbAccessPolicy.CrossTenantMaxMinutes), cross.MaxMinutes);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void Tenant_scoped_grants_and_databases_without_tenant_rls_keep_the_matrix(bool tenantRls, bool hasTenantKey)
+    {
+        var matrix = DbAccessPolicy.Evaluate("internal", "read", isReader: true);
+        Assert.Equal(matrix, DbAccessPolicy.ForTenantScope(matrix, tenantRls, hasTenantKey));
+    }
+
+    [Fact]
+    public void A_denied_level_stays_denied_on_a_tenant_rls_database()
+    {
+        var denied = DbAccessPolicy.Evaluate("unknown", "read", isReader: false);
+        Assert.Equal(denied, DbAccessPolicy.ForTenantScope(denied, tenantRls: true, hasTenantKey: false));
+    }
+
+    [Theory]
+    [InlineData(null, "read", false, null)]
+    [InlineData("manufacturing", "read", true, null)]
+    [InlineData("nacoms-group.hn:01", "write", true, null)]
+    [InlineData("manufacturing", "read", false, "does not isolate tenants")]
+    [InlineData("manufacturing", "ddl", true, "ddl grant cannot be limited")]
+    [InlineData("bad key", "read", true, "Use a tenant key")]
+    [InlineData("x'; --", "read", true, "Use a tenant key")]
+    public void Tenant_key_validation(string? tenantKey, string level, bool tenantRls, string? error)
+    {
+        var result = DbAccessPolicy.ValidateTenantKey(tenantKey, level, tenantRls);
+        if (error is null)
+            Assert.Null(result);
+        else
+            Assert.Contains(error, result);
+    }
 }

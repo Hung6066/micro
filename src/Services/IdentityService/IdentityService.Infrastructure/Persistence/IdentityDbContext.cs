@@ -968,6 +968,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Service).HasMaxLength(128);
             entity.Property(item => item.DataClass).HasMaxLength(16).IsRequired();
             entity.Property(item => item.ApproverGroupKey).HasMaxLength(128);
+            entity.Property(item => item.TenantRls).HasDefaultValue(false);
             entity.Property(item => item.AddedByEmail).HasMaxLength(256).IsRequired();
             entity.Property(item => item.ChangedByEmail).HasMaxLength(256);
             entity.HasIndex(item => item.Name).IsUnique();
@@ -980,6 +981,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.DbName).HasMaxLength(63).IsRequired();
             entity.Property(item => item.DataClass).HasMaxLength(16).IsRequired();
             entity.Property(item => item.Level).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.TenantKey).HasMaxLength(128);
             entity.Property(item => item.Reason).HasMaxLength(500).IsRequired();
             entity.Property(item => item.TicketRef).HasMaxLength(64);
             entity.Property(item => item.ApproverGroupKey).HasMaxLength(128).IsRequired();
@@ -1042,6 +1044,7 @@ public class IdentityDbContext : IdentityDbContext<User, Role, Guid>, IApplicati
             entity.Property(item => item.Email).HasMaxLength(256);
             entity.Property(item => item.Db).HasMaxLength(63).IsRequired();
             entity.Property(item => item.Level).HasMaxLength(16).IsRequired();
+            entity.Property(item => item.TenantKey).HasMaxLength(128);
             entity.Property(item => item.Source).HasMaxLength(16).IsRequired();
             entity.Property(item => item.SourceReason).HasMaxLength(500);
             entity.Property(item => item.StatementFingerprint).HasMaxLength(64);

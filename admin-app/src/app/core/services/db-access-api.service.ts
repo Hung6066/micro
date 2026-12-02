@@ -49,6 +49,16 @@ export interface DbAccessDatabase {
   isActive: boolean;
   policies: DbAccessLevelPolicy[];
   myOpenGrant: DbAccessGrant | null;
+  /** Section 20: the database isolates tenants with RLS; a grant may name one tenant. */
+  tenantRls?: boolean;
+  /** On a tenant-RLS database, what a grant WITHOUT a tenant (cross-tenant, break-glass) needs. */
+  crossTenantPolicies?: DbAccessLevelPolicy[] | null;
+}
+
+/** An active tenant the caller may act for (IdentityService tenant scope). */
+export interface DbAccessTenantOption {
+  key: string;
+  displayName: string;
 }
 
 export interface DbAccessCatalog {
@@ -58,6 +68,8 @@ export interface DbAccessCatalog {
   isSuperAdmin: boolean;
   isReader: boolean;
   databases: DbAccessDatabase[];
+  /** Tenants the caller may limit a grant to (only listed when a database is tenant-RLS). */
+  tenants?: DbAccessTenantOption[] | null;
 }
 
 export interface DbAccessApproval {
@@ -96,6 +108,10 @@ export interface DbAccessGrant {
   requestedByMe: boolean;
   canDecide: boolean;
   remainingMinutes: number;
+  /** Section 20: tenant the grant is limited to; null = none. */
+  tenantKey?: string | null;
+  /** Requested without a tenant on a tenant-RLS database: sees every tenant (break-glass). */
+  crossTenant?: boolean;
 }
 
 export interface CreateDbAccessGrantRequest {
@@ -105,6 +121,8 @@ export interface CreateDbAccessGrantRequest {
   reason: string;
   ticketRef: string | null;
   export: boolean;
+  /** Only on a tenant-RLS database; omitted = cross-tenant there, nothing elsewhere. */
+  tenantKey?: string;
 }
 
 export interface DbAccessDatabaseRequest {
@@ -114,6 +132,8 @@ export interface DbAccessDatabaseRequest {
   dataClass: DbDataClass;
   approverGroupKey: string | null;
   isActive: boolean;
+  /** Omitted = unchanged on update, false on add. */
+  tenantRls?: boolean;
 }
 
 export interface DbColumnClassification {
@@ -177,6 +197,8 @@ export interface DbAccessAuditRecord {
   blockReason: string | null;
   masked: boolean;
   exportSha256: string | null;
+  /** Tenant the gateway set for the statement (section 20); null = none. */
+  tenantKey?: string | null;
 }
 
 export interface DbAccessAuditFilter {

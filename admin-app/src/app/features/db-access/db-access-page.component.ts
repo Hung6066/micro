@@ -29,6 +29,7 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import {
+  CreateDbAccessGrantRequest,
   DB_ACCESS_LEVELS,
   DB_DATA_CLASSES,
   DbAccessApiService,
@@ -38,6 +39,7 @@ import {
   DbAccessGrant,
   DbAccessLevel,
   DbAccessLevelPolicy,
+  DbAccessTenantOption,
   DbColumnClassification,
   DbColumnClassificationChange,
   DbDataClass,
@@ -48,6 +50,8 @@ export const REASON_MAX_LENGTH = 500;
 export const TICKET_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._#/:-]{1,63}$/;
 export const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_$]{0,62}$/;
 export const DB_NAME_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
+/** Tenant select value meaning "no tenant" (cross-tenant on a tenant-RLS database). */
+export const CROSS_TENANT = "__cross_tenant__";
 
 type GrantTab = "mine" | "approvals" | "all";
 
@@ -156,6 +160,23 @@ type GrantTab = "mine" | "approvals" | "all";
                 }
               </mat-select>
             </mat-form-field>
+            @if (tenantScoped) {
+              <mat-form-field appearance="outline" class="tenant">
+                <mat-label>{{ "admin.dbAccessTenant" | hhTranslate: "Tenant" }}</mat-label>
+                <mat-select formControlName="tenantKey" data-testid="tenant-select">
+                  @for (tenant of tenants; track tenant.key) {
+                    <mat-option [value]="tenant.key">{{ tenant.displayName }} ({{ tenant.key }})</mat-option>
+                  }
+                  <mat-option [value]="crossTenantValue">{{
+                    "admin.dbAccessCrossTenantOption" | hhTranslate: "All tenants (cross-tenant, break-glass)"
+                  }}</mat-option>
+                </mat-select>
+                <mat-hint>{{
+                  "admin.dbAccessTenantHint"
+                    | hhTranslate: "This database isolates tenants with RLS: you only see the chosen tenant's rows."
+                }}</mat-hint>
+              </mat-form-field>
+            }
             <mat-form-field appearance="outline">
               <mat-label>{{ "admin.dbAccessDuration" | hhTranslate: "Duration (minutes)" }}</mat-label>
               <input matInput type="number" min="5" [max]="policy?.maxMinutes ?? 240" formControlName="durationMinutes" />
@@ -187,6 +208,15 @@ type GrantTab = "mine" | "approvals" | "all";
           @if (policy) {
             <p class="policy" data-testid="policy">{{ policyText(policy) }}</p>
           }
+          @if (isCrossTenantRequest) {
+            <p class="cross-tenant" role="alert" data-testid="cross-tenant-warning">
+              {{
+                "admin.dbAccessCrossTenantWarning"
+                  | hhTranslate
+                    : "Without a tenant this grant reads every tenant's rows: break-glass, two approvers and a ticket."
+              }}
+            </p>
+          }
         </mat-card-content>
       </mat-card>
 
@@ -208,6 +238,11 @@ type GrantTab = "mine" | "approvals" | "all";
         [empty]="!grantsLoading && !grantRows.length"
         [emptyMessage]="'admin.dbAccessNoGrants' | hhTranslate: 'No grants.'"
       >
+        <ng-template hhDataTableCell="tenantText" let-row>
+          <span [class.cross-tenant]="row['crossTenant']" [class.tenant-badge]="!!row['tenantKey']">{{
+            row["tenantText"]
+          }}</span>
+        </ng-template>
         <ng-template hhDataTableCell="actions" let-row>
           <div class="action-cell">
             @if (row["canDecide"]) {
@@ -404,6 +439,9 @@ type GrantTab = "mine" | "approvals" | "all";
                 <mat-label>{{ "admin.dbAccessApproverGroup" | hhTranslate: "Approver group (optional)" }}</mat-label>
                 <input matInput formControlName="approverGroupKey" maxlength="128" placeholder="openship-db-approvers-…" />
               </mat-form-field>
+              <mat-checkbox formControlName="tenantRls">{{
+                "admin.dbAccessTenantRls" | hhTranslate: "Tenant RLS (grants may be limited to one tenant)"
+              }}</mat-checkbox>
               <hh-action-button
                 type="submit"
                 kind="primary"
@@ -451,6 +489,16 @@ type GrantTab = "mine" | "approvals" | "all";
       .error {
         color: var(--color-danger);
       }
+      .cross-tenant {
+        color: var(--color-danger);
+        font-weight: 600;
+      }
+      .tenant-badge {
+        font-weight: 600;
+      }
+      .tenant {
+        flex: 0 1 18rem;
+      }
     `,
   ],
 })
@@ -464,6 +512,8 @@ export class DbAccessPageComponent implements OnInit {
   readonly dataClasses = DB_DATA_CLASSES;
   readonly masks = ["full", "partial", "hash", "null"] as const;
   readonly reasonMaxLength = REASON_MAX_LENGTH;
+  /** Select value for "no tenant" on a tenant-RLS database (cross-tenant, break-glass). */
+  readonly crossTenantValue = CROSS_TENANT;
 
   readonly form = new FormGroup({
     databaseId: new FormControl<string>("", { nonNullable: true }),
@@ -472,6 +522,8 @@ export class DbAccessPageComponent implements OnInit {
     reason: new FormControl<string>("", { nonNullable: true }),
     ticketRef: new FormControl<string>("", { nonNullable: true }),
     export: new FormControl<boolean>(false, { nonNullable: true }),
+    /** Tenant key, or CROSS_TENANT; only used on a tenant-RLS database. */
+    tenantKey: new FormControl<string>(CROSS_TENANT, { nonNullable: true }),
   });
   readonly comment = new FormControl<string>("", { nonNullable: true });
   readonly maskForm = new FormGroup({
@@ -490,6 +542,7 @@ export class DbAccessPageComponent implements OnInit {
     service: new FormControl<string>("", { nonNullable: true }),
     dataClass: new FormControl<DbDataClass>("secret", { nonNullable: true }),
     approverGroupKey: new FormControl<string>("", { nonNullable: true }),
+    tenantRls: new FormControl<boolean>(false, { nonNullable: true }),
   });
 
   catalog: DbAccessCatalog | null = null;
@@ -506,6 +559,8 @@ export class DbAccessPageComponent implements OnInit {
   tableError = "";
 
   ngOnInit(): void {
+    // A newly chosen database starts on the first tenant (tenant-scoped is the normal case).
+    this.form.controls.databaseId.valueChanges.subscribe(() => this.resetTenant());
     this.load();
   }
 
@@ -517,8 +572,33 @@ export class DbAccessPageComponent implements OnInit {
     return this.catalog?.databases.find((db) => db.id === this.form.controls.databaseId.value);
   }
 
+  /** Tenants the requester may act for (from the catalog). */
+  get tenants(): DbAccessTenantOption[] {
+    return this.catalog?.tenants ?? [];
+  }
+
+  /** The selected database isolates tenants and the level can be limited to one (never ddl). */
+  get tenantScoped(): boolean {
+    return !!this.selectedDatabase?.tenantRls && this.form.controls.level.value !== "ddl";
+  }
+
+  /** The request reads every tenant of a tenant-RLS database (break-glass policy applies). */
+  get isCrossTenantRequest(): boolean {
+    return !!this.selectedDatabase?.tenantRls && this.selectedTenantKey === null;
+  }
+
+  /** Tenant to send, or null for none. */
+  get selectedTenantKey(): string | null {
+    if (!this.tenantScoped) return null;
+    const key = this.form.controls.tenantKey.value;
+    return key && key !== CROSS_TENANT ? key : null;
+  }
+
   get policy(): DbAccessLevelPolicy | null {
-    return this.selectedDatabase?.policies.find((p) => p.level === this.form.controls.level.value) ?? null;
+    const db = this.selectedDatabase;
+    const level = this.form.controls.level.value;
+    const source = this.isCrossTenantRequest && db?.crossTenantPolicies ? db.crossTenantPolicies : db?.policies;
+    return source?.find((p) => p.level === level) ?? null;
   }
 
   get canSubmit(): boolean {
@@ -566,6 +646,7 @@ export class DbAccessPageComponent implements OnInit {
       service: db.service ?? "",
       dataClass: db.dataClass,
       approverGroupKey: db.approverGroupKey,
+      tenantRls: db.tenantRls ? this.i18n.t("admin.yes", "Yes") : "",
       openGrant: db.myOpenGrant ? this.statusLabel(db.myOpenGrant.status) : "",
       consoleGrantId: db.myOpenGrant?.status === "active" ? db.myOpenGrant.id : null,
     }));
@@ -579,6 +660,7 @@ export class DbAccessPageComponent implements OnInit {
       { key: "service", label: this.i18n.t("admin.dbAccessService", "Service") },
       { key: "dataClass", label: this.i18n.t("admin.dbAccessDataClass", "Data class (2.8)") },
       { key: "approverGroupKey", label: this.i18n.t("admin.dbAccessApproverGroup", "Approver group") },
+      { key: "tenantRls", label: this.i18n.t("admin.dbAccessTenantRlsColumn", "Tenant RLS") },
       { key: "openGrant", label: this.i18n.t("admin.dbAccessMyAccess", "My access") },
       { key: "actions", label: this.i18n.t("admin.actions", "Actions"), sortable: false, hideable: false },
     ];
@@ -589,6 +671,9 @@ export class DbAccessPageComponent implements OnInit {
       ...grant,
       approvalsText: `${grant.approvals.filter((a) => a.decision === "approve").length}/${grant.requiredApprovals}`,
       approvers: grant.approvals.map((a) => a.approverEmail).join(", "),
+      tenantKey: grant.tenantKey ?? null,
+      crossTenant: !!grant.crossTenant,
+      tenantText: this.tenantText(grant),
     }));
   }
 
@@ -597,6 +682,7 @@ export class DbAccessPageComponent implements OnInit {
     return [
       { key: "status", label: this.i18n.t("admin.status", "Status"), computed: (row) => this.statusLabel(String(row["status"])) },
       { key: "db", label: this.i18n.t("admin.dbAccessDatabase", "Database") },
+      { key: "tenantText", label: this.i18n.t("admin.dbAccessTenant", "Tenant") },
       { key: "dataClass", label: this.i18n.t("admin.dbAccessDataClass", "Data class (2.8)") },
       { key: "level", label: this.i18n.t("admin.dbAccessLevel", "Level"), computed: (row) => this.levelLabel(row["level"] as DbAccessLevel) },
       { key: "requestedByEmail", label: this.i18n.t("admin.requester", "Requester") },
@@ -624,6 +710,7 @@ export class DbAccessPageComponent implements OnInit {
       { key: "time", label: this.i18n.t("admin.time", "Time"), format: "dateTime" },
       { key: "email", label: this.i18n.t("admin.user", "User") },
       { key: "db", label: this.i18n.t("admin.dbAccessDatabase", "Database") },
+      { key: "tenantKey", label: this.i18n.t("admin.dbAccessTenant", "Tenant") },
       { key: "level", label: this.i18n.t("admin.dbAccessLevel", "Level") },
       { key: "sourceText", label: this.i18n.t("admin.dbAccessSource", "Source") },
       { key: "statementNormalized", label: this.i18n.t("admin.dbAccessStatement", "Statement (literals removed)") },
@@ -683,6 +770,7 @@ export class DbAccessPageComponent implements OnInit {
         this.loading = false;
         if (!this.form.controls.databaseId.value && this.requestableDatabases.length)
           this.form.controls.databaseId.setValue(this.requestableDatabases[0].id);
+        else this.resetTenant(false);
         if (!this.maskForm.controls.db.value && catalog.databases.length)
           this.maskForm.controls.db.setValue(catalog.databases[0].name);
         this.cdr.markForCheck();
@@ -764,17 +852,35 @@ export class DbAccessPageComponent implements OnInit {
   submit(): void {
     if (!this.canSubmit) return;
     const value = this.form.getRawValue();
-    this.act(
-      this.api.request({
-        databaseId: value.databaseId,
-        level: value.level,
-        durationMinutes: value.durationMinutes,
-        reason: value.reason.trim(),
-        ticketRef: value.ticketRef.trim() || null,
-        export: value.level !== "ddl" && !!this.catalog?.exportEnabled && value.export,
-      }),
-      () => this.form.patchValue({ reason: "", ticketRef: "", export: false }),
-    );
+    const request: CreateDbAccessGrantRequest = {
+      databaseId: value.databaseId,
+      level: value.level,
+      durationMinutes: value.durationMinutes,
+      reason: value.reason.trim(),
+      ticketRef: value.ticketRef.trim() || null,
+      export: value.level !== "ddl" && !!this.catalog?.exportEnabled && value.export,
+    };
+    const tenantKey = this.selectedTenantKey;
+    if (tenantKey) request.tenantKey = tenantKey;
+    this.act(this.api.request(request), () => this.form.patchValue({ reason: "", ticketRef: "", export: false }));
+  }
+
+  /** Grant's tenant for the approvals and grants lists; cross-tenant is spelled out. */
+  tenantText(grant: Pick<DbAccessGrant, "tenantKey" | "crossTenant">): string {
+    if (grant.tenantKey) {
+      const tenant = this.tenants.find((t) => t.key === grant.tenantKey);
+      return tenant ? `${tenant.displayName} (${tenant.key})` : grant.tenantKey;
+    }
+    if (grant.crossTenant) return this.i18n.t("admin.dbAccessCrossTenant", "Cross-tenant (all tenants)");
+    return "";
+  }
+
+  /** On a tenant-RLS database start on the first tenant the user may act for, else cross-tenant. */
+  private resetTenant(force = true): void {
+    const current = this.form.controls.tenantKey.value;
+    const keys = this.tenants.map((t) => t.key);
+    if (!force && (current === CROSS_TENANT || keys.includes(current))) return;
+    this.form.controls.tenantKey.setValue(keys[0] ?? CROSS_TENANT, { emitEvent: false });
   }
 
   approve(row: Record<string, unknown>): void {
@@ -829,6 +935,7 @@ export class DbAccessPageComponent implements OnInit {
         dataClass: v.dataClass,
         approverGroupKey: v.approverGroupKey.trim() || null,
         isActive: true,
+        tenantRls: v.tenantRls,
       }),
       () => this.databaseForm.reset(),
     );
@@ -865,6 +972,8 @@ export class DbAccessPageComponent implements OnInit {
       parts.push(this.i18n.t("admin.dbAccessPasskey", "Sign in with a passkey within 15 minutes (you and the approvers)."));
     if (policy.requiresTicket) parts.push(this.i18n.t("admin.dbAccessTicketRequired", "A ticket number is required."));
     if (policy.breakGlass) parts.push(this.i18n.t("admin.dbAccessBreakGlass", "Break-glass: reviewed after use."));
+    if (this.isCrossTenantRequest)
+      parts.push(this.i18n.t("admin.dbAccessCrossTenantPolicy", "Cross-tenant: every tenant's rows are visible."));
     return parts.join(" ");
   }
 
@@ -918,6 +1027,8 @@ export class DbAccessPageComponent implements OnInit {
         return this.i18n.t("admin.dbAccessNotPending", "This request is no longer pending.");
       case "db_access_disabled":
         return this.i18n.t("admin.dbAccessDisabled", "Database access is disabled on this IdentityService.");
+      case "db_access_tenant_not_allowed":
+        return this.i18n.t("admin.dbAccessTenantNotAllowed", "You cannot act for this tenant, or it is not active.");
     }
     if (error.status === 400) {
       const fields = Object.values(

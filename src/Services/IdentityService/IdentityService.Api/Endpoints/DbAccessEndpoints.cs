@@ -3,6 +3,7 @@ using System.Text.Json;
 using His.Hope.Contracts.Identity;
 using His.Hope.IdentityService.Api.Authorization;
 using His.Hope.IdentityService.Application.Assurance;
+using His.Hope.IdentityService.Application.Conglomerate;
 using His.Hope.IdentityService.Application.DbAccess;
 using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Infrastructure.Persistence;
@@ -59,18 +60,28 @@ public static class DbAccessEndpoints
         string Level, bool Allowed, int RequiredApprovals, int MaxMinutes, bool RequiresTicket, bool RequiresPasskey,
         bool BreakGlass, bool SelfService);
 
+    /// <param name="TenantRls">The database isolates tenants with RLS (section 20): a grant may name a tenant.</param>
+    /// <param name="CrossTenantPolicies">On a tenant-RLS database, what a grant WITHOUT a tenant needs; null otherwise.</param>
     public sealed record DatabaseDto(
         Guid Id, string Name, string DisplayName, string? Service, string DataClass, string ApproverGroupKey, bool IsActive,
-        IReadOnlyList<LevelPolicyDto> Policies, GrantDto? MyOpenGrant);
+        IReadOnlyList<LevelPolicyDto> Policies, GrantDto? MyOpenGrant, bool TenantRls = false,
+        IReadOnlyList<LevelPolicyDto>? CrossTenantPolicies = null);
+
+    /// <summary>An active tenant the caller may act for (a tenant-scoped grant may name it).</summary>
+    public sealed record TenantOptionDto(string Key, string DisplayName);
 
     public sealed record CatalogResponse(
-        bool Enabled, bool ExportEnabled, bool IsApprover, bool IsSuperAdmin, bool IsReader, IReadOnlyList<DatabaseDto> Databases);
+        bool Enabled, bool ExportEnabled, bool IsApprover, bool IsSuperAdmin, bool IsReader, IReadOnlyList<DatabaseDto> Databases,
+        IReadOnlyList<TenantOptionDto>? Tenants = null);
 
     public sealed record DatabaseRequest(
-        string? Name, string? DisplayName, string? Service, string? DataClass, string? ApproverGroupKey, bool? IsActive);
+        string? Name, string? DisplayName, string? Service, string? DataClass, string? ApproverGroupKey, bool? IsActive,
+        bool? TenantRls = null);
 
+    /// <param name="TenantKey">Optional tenant (section 20); only on a tenant-RLS database, never with ddl.</param>
     public sealed record CreateGrantRequest(
-        Guid DatabaseId, string? Level, int DurationMinutes, string? Reason, string? TicketRef, bool Export);
+        Guid DatabaseId, string? Level, int DurationMinutes, string? Reason, string? TicketRef, bool Export,
+        string? TenantKey = null);
 
     public sealed record DecisionRequest(string? Comment);
 
@@ -83,7 +94,8 @@ public static class DbAccessEndpoints
         int DurationMinutes, int RequiredApprovals, bool RequiresPasskey, bool BreakGlass, string ApproverGroupKey,
         string Status, Guid RequestedBy, string RequestedByEmail, DateTime RequestedAt, DateTime PendingUntil,
         DateTime? ActivatedAt, DateTime? ExpiresAt, string? ClosedByEmail, DateTime? ClosedAt, string? CloseReason,
-        IReadOnlyList<ApprovalDto> Approvals, bool RequestedByMe, bool CanDecide, int RemainingMinutes);
+        IReadOnlyList<ApprovalDto> Approvals, bool RequestedByMe, bool CanDecide, int RemainingMinutes,
+        string? TenantKey = null, bool CrossTenant = false);
 
     public sealed record ClassificationDto(
         Guid Id, string Db, string Schema, string Table, string Column, string Label, string Mask, DateTime ChangedAt, string ChangedByEmail);
@@ -99,12 +111,14 @@ public static class DbAccessEndpoints
     public sealed record AuditDto(
         Guid Id, DateTime Time, string GrantId, string UserId, string? Email, string Db, string Level, string Source,
         string? SourceReason, string? StatementFingerprint, string? StatementNormalized, string StatementSha256,
-        long RowsReturned, long RowsAffected, long DurationMs, string Outcome, string? BlockReason, bool Masked, string? ExportSha256);
+        long RowsReturned, long RowsAffected, long DurationMs, string Outcome, string? BlockReason, bool Masked, string? ExportSha256,
+        string? TenantKey = null);
 
     // ── Catalog ─────────────────────────────────────────────────────────────
 
     public static async Task<IResult> GetCatalog(
-        HttpContext http, IdentityDbContext db, IOptionsMonitor<DbAccessOptions> options, TimeProvider clock, CancellationToken ct)
+        HttpContext http, IdentityDbContext db, IOptionsMonitor<DbAccessOptions> options, IConglomerateTenantRegistry registry,
+        TimeProvider clock, CancellationToken ct)
     {
         var settings = options.CurrentValue;
         var now = clock.GetUtcNow().UtcDateTime;
@@ -131,13 +145,25 @@ public static class DbAccessEndpoints
                 return new LevelPolicyDto(level, requirement.Allowed, requirement.RequiredApprovals, requirement.MaxMinutes,
                     requirement.RequiresTicket, requirement.RequiresPasskey, requirement.BreakGlass, requirement.SelfService);
             }).ToArray();
+            var tenantRls = item.TenantRls == true;
+            var crossTenant = tenantRls
+                ? DbAccessPolicy.Levels.Select(level =>
+                {
+                    var requirement = DbAccessPolicy.ForTenantScope(DbAccessPolicy.Evaluate(item.DataClass, level, isReader),
+                        tenantRls: true, hasTenantKey: false);
+                    return new LevelPolicyDto(level, requirement.Allowed, requirement.RequiredApprovals, requirement.MaxMinutes,
+                        requirement.RequiresTicket, requirement.RequiresPasskey, requirement.BreakGlass, requirement.SelfService);
+                }).ToArray()
+                : null;
             var mine = open.FirstOrDefault(grant => grant.DatabaseId == item.Id);
             return new DatabaseDto(item.Id, item.Name, item.DisplayName, item.Service, item.DataClass,
                 item.ApproverGroupKey ?? settings.ApproverGroupKey, item.IsActive, policies,
-                mine is null ? null : ToDto(mine, approvals.GetValueOrDefault(mine.Id) ?? [], me, false, now));
+                mine is null ? null : ToDto(mine, approvals.GetValueOrDefault(mine.Id) ?? [], me, false, now),
+                tenantRls, crossTenant);
         }).ToArray();
         var isApprover = groups.Any(key => key == settings.ApproverGroupKey || key.StartsWith(DbAccessPolicy.ApproverGroupPrefix, StringComparison.Ordinal));
-        return Results.Ok(new CatalogResponse(settings.Enabled, settings.ExportEnabled, isApprover, superAdmin, isReader, items));
+        var tenants = items.Any(item => item.TenantRls) ? await ActableTenantsAsync(db, http.User, registry, ct) : [];
+        return Results.Ok(new CatalogResponse(settings.Enabled, settings.ExportEnabled, isApprover, superAdmin, isReader, items, tenants));
     }
 
     public static async Task<IResult> AddDatabase(
@@ -159,6 +185,7 @@ public static class DbAccessEndpoints
         {
             Id = Guid.NewGuid(), Name = name, DisplayName = request.DisplayName!.Trim(), Service = Blank(request.Service),
             DataClass = request.DataClass!, ApproverGroupKey = Blank(request.ApproverGroupKey), IsActive = request.IsActive ?? true,
+            TenantRls = request.TenantRls ?? false,
             AddedAt = clock.GetUtcNow().UtcDateTime, AddedByEmail = actor.Email,
         };
         db.DbAccessDatabases.Add(item);
@@ -189,10 +216,12 @@ public static class DbAccessEndpoints
         item.DataClass = request.DataClass!;
         item.ApproverGroupKey = Blank(request.ApproverGroupKey);
         item.IsActive = request.IsActive ?? item.IsActive;
+        item.TenantRls = request.TenantRls ?? item.TenantRls;
         item.ChangedAt = clock.GetUtcNow().UtcDateTime;
         item.ChangedByEmail = actor.Email;
         await db.SaveChangesAsync(ct);
-        // Open grants keep the policy they were approved under; a new label applies to new requests.
+        // Open grants keep the policy (and tenant scope) they were approved under; a new label or tenant-RLS
+        // flag applies to new requests.
         await AdminAudit.LogAuthorizationChangeAsync(db, http, "DB_ACCESS_DATABASE_UPDATE", DatabaseResourceType, id.ToString("D"),
             $"Database '{item.Name}' catalog entry changed.", before, JsonSerializer.Serialize(item), ct);
         return Results.Ok(new { item.Id, item.Name });
@@ -258,7 +287,7 @@ public static class DbAccessEndpoints
 
     public static async Task<IResult> CreateGrant(
         CreateGrantRequest request, HttpContext http, IdentityDbContext db, IOptionsMonitor<DbAccessOptions> options,
-        TimeProvider clock, ILoggerFactory loggers, CancellationToken ct)
+        IConglomerateTenantRegistry registry, TimeProvider clock, ILoggerFactory loggers, CancellationToken ct)
     {
         var settings = options.CurrentValue;
         if (!settings.Enabled)
@@ -273,12 +302,29 @@ public static class DbAccessEndpoints
         var groups = await GroupKeysAsync(db, actor.Id, ct);
         var level = request.Level?.Trim();
         var requirement = level is null ? null : DbAccessPolicy.Evaluate(database.DataClass, level, groups.Contains(settings.ReaderGroupKey));
+        // Section 20: without a tenant, a grant on a tenant-RLS database spans every tenant (break-glass).
+        var tenantRls = database.TenantRls == true;
+        var tenantKey = Blank(request.TenantKey);
+        if (requirement is not null)
+            requirement = DbAccessPolicy.ForTenantScope(requirement, tenantRls, tenantKey is not null);
         var errors = DbAccessPolicy.ValidateRequest(level, request.DurationMinutes, request.Reason, request.TicketRef, request.Export,
             requirement, settings.ExportEnabled);
+        if (DbAccessPolicy.ValidateTenantKey(tenantKey, level, tenantRls) is { } tenantError)
+            errors["tenantKey"] = [tenantError];
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
         if (requirement is not { Allowed: true })
             return Problem(StatusCodes.Status403Forbidden, "db_access_level_not_allowed", requirement?.DeniedReason ?? "Not allowed.");
+        if (tenantKey is not null)
+        {
+            // Same tenant scope resolution as the IAM endpoints: only an active tenant the caller may act for.
+            var tenant = (await ActableTenantsAsync(db, http.User, registry, ct))
+                .FirstOrDefault(item => string.Equals(item.Key, tenantKey, StringComparison.OrdinalIgnoreCase));
+            if (tenant is null)
+                return Problem(StatusCodes.Status403Forbidden, "db_access_tenant_not_allowed",
+                    "You cannot act for this tenant, or it is not an active tenant.");
+            tenantKey = tenant.Key;
+        }
         if (requirement.RequiresPasskey && !HasFreshPasskey(http.User))
             return PasskeyRequired();
 
@@ -293,6 +339,7 @@ public static class DbAccessEndpoints
         var grant = new DbAccessGrant
         {
             Id = Guid.NewGuid(), DatabaseId = database.Id, DbName = database.Name, DataClass = database.DataClass, Level = level!,
+            TenantKey = tenantKey, CrossTenant = tenantRls && tenantKey is null,
             Export = request.Export, Reason = request.Reason!.Trim(), TicketRef = Blank(request.TicketRef),
             DurationMinutes = request.DurationMinutes, RequiredApprovals = requirement.RequiredApprovals,
             RequiresPasskey = requirement.RequiresPasskey, BreakGlass = requirement.BreakGlass,
@@ -597,7 +644,8 @@ public static class DbAccessEndpoints
         var rows = await query.OrderByDescending(item => item.Time).Take(Math.Clamp(take ?? 200, 1, 1000)).ToListAsync(ct);
         return Results.Ok(rows.Select(item => new AuditDto(item.Id, Utc(item.Time), item.GrantIdRaw, item.UserId, item.Email, item.Db,
             item.Level, item.Source, item.SourceReason, item.StatementFingerprint, item.StatementNormalized, item.StatementSha256,
-            item.RowsReturned, item.RowsAffected, item.DurationMs, item.Outcome, item.BlockReason, item.Masked, item.ExportSha256)).ToArray());
+            item.RowsReturned, item.RowsAffected, item.DurationMs, item.Outcome, item.BlockReason, item.Masked, item.ExportSha256,
+            item.TenantKey)).ToArray());
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
@@ -631,8 +679,9 @@ public static class DbAccessEndpoints
     /// <summary>Break-glass requests and activations; a Loki alert rule routes this event to Discord.</summary>
     private static void LogBreakGlass(ILoggerFactory loggers, string stage, DbAccessGrant grant, string actorEmail) =>
         loggers.CreateLogger("DbAccess.BreakGlass").LogWarning(
-            "db_access_break_glass {Stage} grant {GrantId} db {Db} ({DataClass}) level {Level} requester {Requester} actor {Actor} ticket {Ticket}",
-            stage, grant.Id, grant.DbName, grant.DataClass, grant.Level, grant.RequestedByEmail, actorEmail, grant.TicketRef);
+            "db_access_break_glass {Stage} grant {GrantId} db {Db} ({DataClass}) level {Level} tenant {Tenant} requester {Requester} actor {Actor} ticket {Ticket}",
+            stage, grant.Id, grant.DbName, grant.DataClass, grant.Level, grant.TenantKey ?? (grant.CrossTenant ? "cross-tenant" : "-"),
+            grant.RequestedByEmail, actorEmail, grant.TicketRef);
 
     internal static Guid? CurrentUserId(ClaimsPrincipal user)
     {
@@ -655,6 +704,29 @@ public static class DbAccessEndpoints
                 join grp in db.IamGroups.AsNoTracking() on membership.GroupId equals grp.Id
                 where membership.UserId == userId && grp.IsActive && grp.Key.StartsWith("openship-db-")
                 select grp.Key).Distinct().ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Active tenant scopes the caller may act for, by <see cref="IamTenantScopeResolver"/> (the resolution the
+    /// IAM endpoints use): none when it denies, every active tenant when it is unrestricted.
+    /// </summary>
+    internal static async Task<IReadOnlyList<TenantOptionDto>> ActableTenantsAsync(
+        IdentityDbContext db, ClaimsPrincipal user, IConglomerateTenantRegistry? registry, CancellationToken ct)
+    {
+        var filter = await IamTenantScopeResolver.ResolveAsync(db, user, requestedScopeId: null, registry, ct);
+        if (filter.AccessDenied)
+            return [];
+        var tenants = await db.IamScopes.AsNoTracking()
+            .Where(scope => scope.IsActive && scope.Kind == "tenant")
+            .OrderBy(scope => scope.DisplayName)
+            .Select(scope => new TenantOptionDto(scope.Key, scope.DisplayName))
+            .ToListAsync(ct);
+        if (filter.AllowedTenantKeys is { } allowed)
+        {
+            var keys = allowed.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            tenants = tenants.Where(item => keys.Contains(item.Key)).ToList();
+        }
+        return tenants.Where(item => DbAccessPolicy.IsValidTenantKey(item.Key)).ToArray();
+    }
 
     internal static Task<bool> IsInGroupAsync(IdentityDbContext db, Guid userId, string groupKey, CancellationToken ct) =>
         (from membership in db.IamGroupMemberships.AsNoTracking()
@@ -691,7 +763,7 @@ public static class DbAccessEndpoints
             UtcOrNull(item.ExpiresAt), item.ClosedByEmail, UtcOrNull(item.ClosedAt), item.CloseReason,
             approvals.Select(approval => new ApprovalDto(approval.ApproverEmail, approval.Decision, approval.Comment, approval.WithPasskey,
                 Utc(approval.DecidedAt))).ToArray(),
-            item.RequestedBy == me, canDecide, Math.Max(remaining, 0));
+            item.RequestedBy == me, canDecide, Math.Max(remaining, 0), item.TenantKey, item.CrossTenant);
     }
 
     private static ClassificationChangeDto ToDto(DbColumnClassificationChange item, Guid? me) => new(
@@ -700,7 +772,7 @@ public static class DbAccessEndpoints
 
     private static string Snapshot(DbAccessGrant grant) => JsonSerializer.Serialize(new
     {
-        grant.Id, grant.DbName, grant.DataClass, grant.Level, grant.Export, grant.TicketRef, grant.DurationMinutes,
+        grant.Id, grant.DbName, grant.DataClass, grant.Level, grant.TenantKey, grant.CrossTenant, grant.Export, grant.TicketRef, grant.DurationMinutes,
         grant.RequiredApprovals, grant.RequiresPasskey, grant.BreakGlass, grant.ApproverGroupKey, grant.Status,
         grant.RequestedByEmail, grant.ActivatedAt, grant.ExpiresAt, grant.ClosedByEmail, grant.CloseReason,
     });

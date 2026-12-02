@@ -13,7 +13,8 @@ namespace His.Hope.IdentityService.Api.Endpoints;
 /// <summary>
 /// What db-access-gateway calls with its client_credentials token (client <c>openship-db-access-gateway</c>,
 /// scope <c>openship.db-access.gateway</c>). Shapes follow contract section 16 of
-/// openship docs/security/db-access-design.md exactly (plus 16.1 <c>source_reason</c>).
+/// openship docs/security/db-access-design.md exactly (plus 16.1 <c>source_reason</c> and the section 20
+/// <c>tenantKey</c> / <c>tenant_key</c> fields of tenant-scoped grants).
 /// </summary>
 public static class DbAccessGatewayEndpoints
 {
@@ -97,7 +98,8 @@ public static class DbAccessGatewayEndpoints
         [property: JsonPropertyName("db")] string Db,
         [property: JsonPropertyName("level")] string Level,
         [property: JsonPropertyName("export")] bool Export,
-        [property: JsonPropertyName("expiresAt")] string ExpiresAt);
+        [property: JsonPropertyName("expiresAt")] string ExpiresAt,
+        [property: JsonPropertyName("tenantKey")] string? TenantKey = null);
 
     /// <summary>One row of <c>GET /api/v1/db-access/column-classification?db=</c>.</summary>
     public sealed record ColumnRuleResponse(
@@ -126,7 +128,8 @@ public static class DbAccessGatewayEndpoints
         [property: JsonPropertyName("outcome")] string? Outcome,
         [property: JsonPropertyName("block_reason")] string? BlockReason,
         [property: JsonPropertyName("masked")] bool? Masked,
-        [property: JsonPropertyName("export_sha256")] string? ExportSha256);
+        [property: JsonPropertyName("export_sha256")] string? ExportSha256,
+        [property: JsonPropertyName("tenant_key")] string? TenantKey = null);
 
     public static async Task<IResult> GetGrant(string id, IdentityDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -141,7 +144,7 @@ public static class DbAccessGatewayEndpoints
         return Results.Ok(new GrantStatusResponse(
             grant.Id.ToString("D"), DbAccessPolicy.ContractStatus(grant.Status, grant.ExpiresAt, now),
             grant.RequestedBy.ToString("D"), grant.DbName, grant.Level, grant.Export,
-            expiresAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture)));
+            expiresAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), grant.TenantKey));
     }
 
     public static async Task<IResult> GetColumnClassification(string? db, IdentityDbContext context, CancellationToken ct)
@@ -176,6 +179,7 @@ public static class DbAccessGatewayEndpoints
         if (record.RowsAffected is null or < 0) errors.Add("rows_affected");
         if (record.DurationMs is null or < 0) errors.Add("duration_ms");
         if (record.Masked is null) errors.Add("masked");
+        if (record.TenantKey is not null && !DbAccessPolicy.IsValidTenantKey(record.TenantKey)) errors.Add("tenant_key");
         if (errors.Count > 0)
             return DbAccessEndpoints.Problem(StatusCodes.Status400BadRequest, "invalid_audit_record",
                 $"Invalid or missing fields: {string.Join(", ", errors)}.");
@@ -193,6 +197,7 @@ public static class DbAccessGatewayEndpoints
             Email = Fit(record.Email, 256),
             Db = record.Db!,
             Level = record.Level!,
+            TenantKey = record.TenantKey,
             Source = record.Source!,
             SourceReason = Fit(record.SourceReason, 500),
             StatementFingerprint = Fit(record.StatementFingerprint, 64),

@@ -1513,6 +1513,11 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("statement_sha256");
 
+                    b.Property<string>("TenantKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tenant_key");
+
                     b.Property<DateTime>("Time")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("time");
@@ -1631,6 +1636,12 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("service");
 
+                    b.Property<bool?>("TenantRls")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("tenant_rls");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -1699,6 +1710,10 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("created_by");
+
+                    b.Property<bool>("CrossTenant")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cross_tenant");
 
                     b.Property<string>("DataClass")
                         .IsRequired()
@@ -1786,6 +1801,11 @@ namespace His.Hope.IdentityService.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
+
+                    b.Property<string>("TenantKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tenant_key");
 
                     b.Property<string>("TicketRef")
                         .HasMaxLength(64)

@@ -27,7 +27,7 @@ export function cacheHitPct(stat: Pick<DbStatementStat, "shared_blks_hit" | "sha
   return total > 0 ? Math.round((stat.shared_blks_hit / total) * 1000) / 10 : null;
 }
 
-const SECURITY_RULES = new Set(["secret_column_accessible", "security_definer_without_search_path", "public_grant"]);
+const SECURITY_RULES = new Set(["secret_column_accessible", "tenant_table_without_rls", "security_definer_without_search_path", "public_grant"]);
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, warning: 1, info: 2 };
 
 export type AdvisorCategory = "all" | "performance" | "security";

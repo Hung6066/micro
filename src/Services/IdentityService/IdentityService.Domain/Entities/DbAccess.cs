@@ -16,6 +16,11 @@ public class DbAccessDatabase
     public string DataClass { get; set; } = "secret";
     /// <summary>Optional approver group (<c>openship-db-approvers-&lt;db&gt;</c>); null = the default approver group.</summary>
     public string? ApproverGroupKey { get; set; }
+    /// <summary>
+    /// The database isolates tenants with Postgres RLS on <c>app.tenant_key</c> (micro ADR 019). A grant on it may
+    /// name one tenant; a grant without one is cross-tenant and needs break-glass approval. Null means false.
+    /// </summary>
+    public bool? TenantRls { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime AddedAt { get; set; }
     public string AddedByEmail { get; set; } = string.Empty;
@@ -40,6 +45,16 @@ public class DbAccessGrant
     public string DataClass { get; set; } = string.Empty;
     /// <summary>read | read-unmasked | write | ddl.</summary>
     public string Level { get; set; } = string.Empty;
+    /// <summary>
+    /// Tenant (an active <c>iam_scopes</c> tenant key) the grant is limited to; the gateway sets
+    /// <c>app.tenant_key</c> to it on every connection. Null = no tenant.
+    /// </summary>
+    public string? TenantKey { get; set; }
+    /// <summary>
+    /// Requested without a tenant on a database flagged <see cref="DbAccessDatabase.TenantRls"/>: the grant
+    /// spans every tenant and was approved as break-glass.
+    /// </summary>
+    public bool CrossTenant { get; set; }
     public bool Export { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string? TicketRef { get; set; }
@@ -135,6 +150,8 @@ public class DbAccessAuditRecord
     public string? Email { get; set; }
     public string Db { get; set; } = string.Empty;
     public string Level { get; set; } = string.Empty;
+    /// <summary>Tenant the session was limited to (<c>tenant_key</c>, section 20); null for an unscoped session.</summary>
+    public string? TenantKey { get; set; }
     public string Source { get; set; } = string.Empty;
     public string? SourceReason { get; set; }
     public string? StatementFingerprint { get; set; }
