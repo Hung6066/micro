@@ -283,6 +283,11 @@ services:
       OpenTelemetry__OtlpEndpoint: ${OBSERVABILITY_OTEL_EXPORTER_OTLP_ENDPOINT:-https://openship-project-otel.os-93c33576-micro-production.svc.cluster.local:4317}
       OTEL_EXPORTER_OTLP_CERTIFICATE: /etc/openship-tracing/ca.crt
       CORS__AllowedOrigins: "${MANUFACTURING_CORS_ALLOWED_ORIGINS:-https://identity.nacoms.com.vn,https://web.nacoms.com.vn,https://operator.nacoms.com.vn}"
+      # Unwraps IdentityService's encrypted session token so services (public key only) can validate it.
+      # On Openship this env and the key file must also be set on the api-gateway service itself.
+      Gateway__SessionTokenDecryptionKeyPath: /etc/hishop/certs/jwt-encryption-private-key.pem
+    volumes:
+      - identity_keys:/etc/hishop/certs:ro
     depends_on:
       identityservice:
         condition: service_healthy

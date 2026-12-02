@@ -234,6 +234,7 @@ else
 // Shared key ring: must read Vault-transit-encrypted keys written by any ring member.
 dataProtection.UseHisHopeKeyEncryption(builder.Configuration);
 builder.Services.AddSingleton<SessionTokenProtector>();
+builder.Services.AddSingleton(SessionTokenDecryptor.FromConfiguration(builder.Configuration));
 
 builder.Services.AddGrpc();
 builder.Services.AddHealthChecks();
@@ -431,7 +432,11 @@ app.Use(async (context, next) =>
                             return;
                         }
                         var jwt = tokenProtector.Unprotect(protectedJwt);
-                        context.Request.Headers.Authorization = $"Bearer {jwt}";
+                        // Services cannot decrypt Identity's encrypted session token; forward
+                        // its inner signed JWT instead (see SessionTokenDecryptor).
+                        var bearer = context.RequestServices.GetRequiredService<SessionTokenDecryptor>()
+                            .ToForwardedBearer(jwt);
+                        context.Request.Headers.Authorization = $"Bearer {bearer}";
                         // Mark the internal BFF session token so IdentityService
                         // selects its RSA/JWE validator instead of treating it
                         // as an OpenIddict access token.
@@ -439,7 +444,8 @@ app.Use(async (context, next) =>
                     }
                 }
             }
-            catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or RedisException)
+            catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or RedisException
+                or Microsoft.IdentityModel.Tokens.SecurityTokenException or ArgumentException)
             {
                 // Never forward plaintext or invalid session tokens. Log it: a silent failure here
                 // shows up downstream only as an unexplained 401 (key ring mismatch or unreadable ring).
