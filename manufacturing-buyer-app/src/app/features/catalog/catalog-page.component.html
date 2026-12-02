@@ -1,57 +1,116 @@
-<section class="page-shell">
-  <div class="fx-container">
-    <div class="page-head">
-      <div>
-        <p class="page-head__eyebrow">{{ 'buyer.catalog.eyebrow' | hhTranslate }}</p>
-        <h1>{{ 'buyer.catalog.title' | hhTranslate }}</h1>
-        <p>{{ 'buyer.catalog.subtitle' | hhTranslate }}</p>
-      </div>
-      <div class="page-head__tools">
-        @if (searchQuery) {
-          <div class="search-chip">{{ 'buyer.catalog.results' | hhTranslate }} <strong>{{ searchQuery }}</strong></div>
-        }
-        <label class="sort-control">
-          <span>{{ 'buyer.catalog.sort' | hhTranslate }}</span>
-          <select [(ngModel)]="sortBy" (ngModelChange)="onSortChange()">
-            @for (opt of sortOptions; track opt.value) {
-              <option [ngValue]="opt.value">{{ opt.label | hhTranslate }}</option>
-            }
-          </select>
-        </label>
-      </div>
-    </div>
-
-    @if (loading) {
-      <div class="state">{{ 'buyer.catalog.loading' | hhTranslate }}</div>
-    } @else if (error) {
-      <div class="state state--error">{{ error | hhTranslate }}</div>
-    } @else if (!filtered.length) {
-      <div class="state">{{ 'buyer.catalog.empty' | hhTranslate }}</div>
-    } @else {
-      <div class="product-grid">
-        @for (product of filtered; track product.id) {
-          <article class="product-card fx-card">
-            <div class="product-card__media">
-              <img [src]="imageUrl(product)" [alt]="product.name" loading="lazy" />
-            </div>
-            <a [routerLink]="['/catalog', product.id]" class="product-card__link">
-              <span class="product-card__category">{{ categoryLabel(product) | hhTranslate }}</span>
-              <h3>{{ product.name }}</h3>
-            </a>
-            <p class="product-card__desc">{{ product.description }}</p>
-            <p class="product-card__availability">
-              <span>{{ 'buyer.catalog.available' | hhTranslate }}</span>
-              <strong>{{ availableQuantity(product) }}</strong>
-            </p>
-            <div class="product-card__footer">
-              <strong>{{ i18n.formatCurrency(product.unitPrice, 'VND') }}</strong>
-              <button type="button" class="fx-btn-primary" (click)="addToCart(product)">
-                {{ 'buyer.catalog.addToCart' | hhTranslate }}
-              </button>
-            </div>
-          </article>
-        }
-      </div>
-    }
-  </div>
-</section>
+<section class="catalog" data-testid="buyer-catalog">
+  <div class="fx-container">
+    <nav class="breadcrumb" [attr.aria-label]="'buyer.store.breadcrumb' | hhTranslate">
+      <a routerLink="/home">{{ 'buyer.nav.home' | hhTranslate }}</a>
+      <mat-icon>chevron_right</mat-icon>
+      <span aria-current="page">{{ 'buyer.nav.catalog' | hhTranslate }}</span>
+    </nav>
+
+    <header class="catalog__head">
+      <h1>{{ 'buyer.catalog.title' | hhTranslate }}</h1>
+      <p>{{ 'buyer.catalog.subtitle' | hhTranslate }}</p>
+    </header>
+
+    <div class="catalog__layout">
+      <aside class="filters" [class.filters--open]="filtersOpen()" [attr.aria-label]="'buyer.store.filters' | hhTranslate">
+        <div class="filters__head">
+          <h2>{{ 'buyer.store.filters' | hhTranslate }}</h2>
+          @if (activeFilterCount()) {
+            <button type="button" class="text-btn" (click)="clearAll()">{{ 'buyer.store.clearAll' | hhTranslate }}</button>
+          }
+          <button type="button" class="filters__close" (click)="filtersOpen.set(false)" [attr.aria-label]="'buyer.store.close' | hhTranslate">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+
+        <fieldset>
+          <legend>{{ 'buyer.store.category' | hhTranslate }}</legend>
+          @for (facet of categoryFacets(); track facet.key) {
+            <label class="check">
+              <input type="checkbox" [checked]="categories().includes(facet.key)" (change)="toggleCategory(facet.key)" />
+              <span>{{ facet.key | hhTranslate }}</span>
+              <small>{{ facet.count }}</small>
+            </label>
+          }
+        </fieldset>
+
+        <fieldset>
+          <legend>{{ 'buyer.store.businessNeeds' | hhTranslate }}</legend>
+          <label class="check">
+            <input type="checkbox" [checked]="exportOnly()" (change)="setFlag('export', !exportOnly())" />
+            <span>{{ 'buyer.store.filter.export' | hhTranslate }}</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" [checked]="oemOnly()" (change)="setFlag('oem', !oemOnly())" />
+            <span>{{ 'buyer.store.filter.oem' | hhTranslate }}</span>
+          </label>
+        </fieldset>
+
+        <div class="filters__promo">
+          <mat-icon>request_quote</mat-icon>
+          <div>
+            <strong>{{ 'buyer.store.wholesaleTitle' | hhTranslate }}</strong>
+            <p>{{ 'buyer.store.wholesaleBody' | hhTranslate }}</p>
+            <a routerLink="/rfq">{{ 'buyer.store.requestQuote' | hhTranslate }} →</a>
+          </div>
+        </div>
+      </aside>
+
+      <div class="results">
+        <div class="toolbar">
+          <button type="button" class="toolbar__filters" (click)="filtersOpen.set(true)">
+            <mat-icon>tune</mat-icon>
+            {{ 'buyer.store.filters' | hhTranslate }}
+            @if (activeFilterCount()) {
+              <span class="pill">{{ activeFilterCount() }}</span>
+            }
+          </button>
+          <p class="toolbar__count" aria-live="polite">
+            {{ filtered().length }} {{ 'buyer.store.products' | hhTranslate }}
+            @if (query()) {
+              <span class="chip">
+                “{{ query() }}”
+                <button type="button" (click)="clearQuery()" [attr.aria-label]="'buyer.store.clear' | hhTranslate">
+                  <mat-icon>close</mat-icon>
+                </button>
+              </span>
+            }
+          </p>
+          <label class="toolbar__sort">
+            <span>{{ 'buyer.catalog.sort' | hhTranslate }}</span>
+            <select [ngModel]="sort()" (ngModelChange)="setSort($event)">
+              @for (opt of sortOptions; track opt.value) {
+                <option [ngValue]="opt.value">{{ opt.label | hhTranslate }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
+        @if (loading()) {
+          <div class="grid" aria-busy="true">
+            @for (i of skeletons; track i) {
+              <div class="skeleton"></div>
+            }
+          </div>
+        } @else if (error()) {
+          <div class="state state--error">{{ error() | hhTranslate }}</div>
+        } @else if (!filtered().length) {
+          <div class="state">
+            <mat-icon>search_off</mat-icon>
+            <p>{{ 'buyer.catalog.empty' | hhTranslate }}</p>
+            <button type="button" class="fx-btn-outline" (click)="clearAll()">{{ 'buyer.store.clearAll' | hhTranslate }}</button>
+          </div>
+        } @else {
+          <div class="grid">
+            @for (product of filtered(); track product.id) {
+              <app-product-card [product]="product" />
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+  @if (filtersOpen()) {
+    <div class="scrim" (click)="filtersOpen.set(false)"></div>
+  }
+</section>

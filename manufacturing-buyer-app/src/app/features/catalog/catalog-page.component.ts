@@ -1,140 +1,135 @@
-import {
-  ChangeDetectionStrategy,
-  ChangeDetectorRef,
-  Component,
-  DestroyRef,
-  OnInit,
-  inject,
-} from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { catchError, forkJoin, of } from "rxjs";
-import { FormsModule } from "@angular/forms";
+import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
-import { MatButtonModule } from "@angular/material/button";
+import { Title } from "@angular/platform-browser";
+import { MatIconModule } from "@angular/material/icon";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { CommerceApiService, Product } from "../../core/services/commerce-api.service";
-import {
-  ProductSort,
-  productCategoryKey,
-  productImageUrl,
-  sortProducts,
-} from "../../core/utils/product-media.util";
-
-@Component({
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, FormsModule, RouterLink, HisHopeTranslatePipe],
-  templateUrl: "./catalog-page.component.html",
-  styleUrls: ["./catalog-page.component.scss"],
-})
-export class CatalogPageComponent implements OnInit {
-  private readonly api = inject(CommerceApiService);
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
-  private readonly cdr = inject(ChangeDetectorRef);
+import { ProductCardComponent } from "../../core/components/product-card.component";
+import { StoreProduct, StorefrontService } from "../../core/services/storefront.service";
+
+type SortKey = "featured" | "price-asc" | "price-desc" | "name";
+
+interface Facet {
+  key: string;
+  count: number;
+}
+
+@Component({
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, RouterLink, MatIconModule, HisHopeTranslatePipe, ProductCardComponent],
+  templateUrl: "./catalog-page.component.html",
+  styleUrls: ["./catalog-page.component.scss"],
+})
+export class CatalogPageComponent implements OnInit {
+  private readonly storefront = inject(StorefrontService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly title = inject(Title);
   readonly i18n = inject(HisHopeI18nService);
-
-  products: Product[] = [];
-  filtered: Product[] = [];
-  loading = true;
-  error = "";
-  availability: Record<string, { quantity: number; uom: string }> = {};
-  searchQuery = "";
-  sortBy: ProductSort = "default";
-
-  readonly sortOptions: { value: ProductSort; label: string }[] = [
-    { value: "default", label: "buyer.catalog.sort.default" },
+
+  readonly products = signal<StoreProduct[]>([]);
+  readonly loading = signal(true);
+  readonly error = signal("");
+  readonly query = signal("");
+  readonly categories = signal<string[]>([]);
+  readonly exportOnly = signal(false);
+  readonly oemOnly = signal(false);
+  readonly sort = signal<SortKey>("featured");
+  readonly filtersOpen = signal(false);
+  readonly skeletons = [1, 2, 3, 4, 5, 6];
+
+  readonly sortOptions: { value: SortKey; label: string }[] = [
+    { value: "featured", label: "buyer.catalog.sort.default" },
     { value: "price-asc", label: "buyer.catalog.sort.priceAsc" },
     { value: "price-desc", label: "buyer.catalog.sort.priceDesc" },
     { value: "name", label: "buyer.catalog.sort.name" },
-  ];
-
-  ngOnInit(): void {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      this.searchQuery = params.get("q") ?? "";
-      this.applyFilter();
-      this.cdr.markForCheck();
-    });
-
-    this.api.getProducts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (response) => {
-        this.products = response.items ?? [];
-        this.applyFilter();
-        this.loading = false;
-        if (this.products.length) {
-          forkJoin(
-            this.products.map((product) =>
-              this.api.getAvailability(product.sku).pipe(
-                catchError(() => of(null)),
-              ),
-            ),
-          )
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((availability) => {
-              this.availability = Object.fromEntries(
-                availability
-                  .filter((item): item is NonNullable<typeof item> => item !== null)
-                  .map((item) => [item.sku, { quantity: item.releasedQuantity, uom: item.uom }]),
-              );
-              this.cdr.markForCheck();
-            });
-        }
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.error = "buyer.catalog.error";
-        this.loading = false;
-        this.cdr.markForCheck();
-      },
-    });
-  }
-
-  onSortChange(): void {
-    this.applyFilter();
-    this.cdr.markForCheck();
-  }
-
-  categoryLabel(product: Product): string {
-    return productCategoryKey(product.sku);
-  }
-
-  imageUrl(product: Product): string {
-    return productImageUrl(product.sku);
+  ];
+
+  readonly categoryFacets = computed<Facet[]>(() => {
+    const counts = new Map<string, number>();
+    for (const product of this.products()) counts.set(product.categoryKey, (counts.get(product.categoryKey) ?? 0) + 1);
+    return [...counts].map(([key, count]) => ({ key, count }));
+  });
+
+  readonly filtered = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const cats = this.categories();
+    const items = this.products().filter(
+      (product) =>
+        (!q || `${product.name} ${product.sku} ${product.description}`.toLowerCase().includes(q)) &&
+        (!cats.length || cats.includes(product.categoryKey)) &&
+        (!this.exportOnly() || product.supportsExport) &&
+        (!this.oemOnly() || product.supportsPrivateLabel),
+    );
+    switch (this.sort()) {
+      case "price-asc":
+        return [...items].sort((a, b) => a.price - b.price);
+      case "price-desc":
+        return [...items].sort((a, b) => b.price - a.price);
+      case "name":
+        return [...items].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+      default:
+        return items;
+    }
+  });
+
+  readonly activeFilterCount = computed(
+    () => this.categories().length + (this.exportOnly() ? 1 : 0) + (this.oemOnly() ? 1 : 0),
+  );
+
+  ngOnInit(): void {
+    this.title.setTitle(`${this.i18n.t("buyer.catalog.title")} | Nacoms`);
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.query.set(params.get("q") ?? "");
+      this.categories.set(params.getAll("cat"));
+      this.exportOnly.set(params.get("export") === "1");
+      this.oemOnly.set(params.get("oem") === "1");
+      const sort = params.get("sort") as SortKey | null;
+      this.sort.set(sort && this.sortOptions.some((option) => option.value === sort) ? sort : "featured");
+    });
+
+    this.storefront.products().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (items) => {
+        this.products.set(items);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.error.set("buyer.catalog.error");
+        this.loading.set(false);
+      },
+    });
   }
 
-  availableQuantity(product: Product): string {
-    const item = this.availability[product.sku];
-    return item ? `${item.quantity} ${item.uom}` : "—";
+  toggleCategory(key: string): void {
+    const current = this.categories();
+    this.navigate({ cat: current.includes(key) ? current.filter((value) => value !== key) : [...current, key] });
   }
-
-  addToCart(product: Product): void {
-    this.api.getCart().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (cart) => {
-        const lines = [...(cart.lines ?? [])];
-        const existing = lines.find((line) => line.productId === product.id);
-        if (existing) {
-          existing.quantity += Math.max(product.minOrderQty, 1);
-        } else {
-          lines.push({ productId: product.id, quantity: Math.max(product.minOrderQty, 1) });
-        }
-        this.api.updateCart(lines).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-          next: () => void this.router.navigateByUrl("/cart"),
-        });
-      },
-    });
-  }
-
-  private applyFilter(): void {
-    const query = this.searchQuery.trim().toLowerCase();
-    const matched = !query
-      ? this.products
-      : this.products.filter(
-          (product) =>
-            product.name.toLowerCase().includes(query) ||
-            product.sku.toLowerCase().includes(query) ||
-            product.description.toLowerCase().includes(query),
-        );
-    this.filtered = sortProducts(matched, this.sortBy);
-  }
-}
+
+  setFlag(name: "export" | "oem", on: boolean): void {
+    this.navigate({ [name]: on ? "1" : null });
+  }
+
+  setSort(value: SortKey): void {
+    this.navigate({ sort: value === "featured" ? null : value });
+  }
+
+  clearQuery(): void {
+    this.navigate({ q: null });
+  }
+
+  clearAll(): void {
+    this.navigate({ cat: [], export: null, oem: null, q: null });
+  }
+
+  private navigate(queryParams: Record<string, string | string[] | null>): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams,
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+    });
+  }
+}

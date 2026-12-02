@@ -429,3 +429,6 @@
   .stats__grid article { border-inline-start: 0; border-top: 1px solid color-mix(in srgb, var(--buyer-on-inverse) 25%, transparent); padding: 1.25rem 0; }
   .stats__grid article:first-child { border-top: 0; }
 }
+
+.featured__products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 960px) { .featured__products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }

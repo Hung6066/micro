@@ -28,11 +28,11 @@ export const buyerTranslations = {
     "buyer.footer.contact": "Liên hệ đặt hàng",
     "buyer.footer.copy": "Trái cây sấy dẻo chất lượng cao — thu mua tươi, chế biến trong ngày, mang hương vị miền Tây đến mọi nhà.",
     "buyer.login.title": "Đăng nhập để đặt hàng",
-    "buyer.login.description": "Trái cây sấy dẻo B2B — tài khoản pilot: {{account}}",
+    "buyer.login.description": "Đăng nhập để xem giá sỉ theo hạng khách hàng, thanh toán và theo dõi đơn hàng.",
     "buyer.pilot": "tài khoản thử nghiệm buyer",
     "buyer.login.action": "Đăng nhập với His.Hope",
     "buyer.back.home": "← Quay về trang chủ",
-    "buyer.cart.title": "Xác nhận đơn hàng",
+    "buyer.cart.title": "Giỏ hàng của bạn",
     "buyer.cart.loading": "Đang tải giỏ hàng...",
     "buyer.cart.empty": "Giỏ hàng trống.",
     "buyer.catalog.back": "Quay lại danh mục",
@@ -60,7 +60,7 @@ export const buyerTranslations = {
     "buyer.notifications.markRead": "Đánh dấu đã đọc",
     "buyer.catalog.eyebrow": "Cửa hàng Nacoms",
     "buyer.catalog.title": "Sản phẩm",
-    "buyer.catalog.subtitle": "Trái cây sấy dẻo — đặt hàng B2B trực tiếp trên portal buyer.",
+    "buyer.catalog.subtitle": "Trái cây sấy dẻo từ miền Tây — giá lẻ công khai, đăng nhập để nhận giá sỉ.",
     "buyer.catalog.results": "Kết quả:",
     "buyer.catalog.sort": "Sắp xếp",
     "buyer.catalog.sort.default": "Mặc định",
@@ -111,7 +111,7 @@ export const buyerTranslations = {
     ,"buyer.footer.partner.gifts": "Quà tặng doanh nghiệp"
     ,"buyer.footer.partner.oem": "Private label / OEM"
     ,"buyer.footer.partner.export": "Xuất khẩu"
-    ,"buyer.footer.copyright": "© 2026 Nacoms — Pilot portal buyer (customer-factory-x)"
+    ,"buyer.footer.copyright": "© 2026 Nacoms. Bảo lưu mọi quyền."
     ,"buyer.home.banner": "Banner Nacoms"
     ,"buyer.home.featuredSubtitle": "Trái cây sấy dẻo từ vườn cây Đồng bằng sông Cửu Long — giữ trọn vị ngọt tự nhiên"
     ,"buyer.home.categorySubtitle": "Khám phá từng dòng trái cây sấy — mỗi vị một câu chuyện miền Tây"
@@ -217,6 +217,65 @@ export const buyerTranslations = {
     ,"buyer.newsletter.submit": "Đăng ký"
     ,"buyer.newsletter.success": "Đã đăng ký nhận tin. Cảm ơn bạn!"
     ,"buyer.newsletter.error": "Không đăng ký được. Vui lòng thử lại."
+    ,"buyer.store.skip": "Bỏ qua tới nội dung chính"
+    ,"buyer.store.topbar.promo": "Giá sỉ riêng cho đại lý và doanh nghiệp"
+    ,"buyer.store.topbar.wholesale": "Nhận báo giá sỉ"
+    ,"buyer.store.signIn": "Đăng nhập"
+    ,"buyer.store.breadcrumb": "Đường dẫn"
+    ,"buyer.store.filters": "Bộ lọc"
+    ,"buyer.store.clearAll": "Xoá bộ lọc"
+    ,"buyer.store.clear": "Xoá"
+    ,"buyer.store.close": "Đóng"
+    ,"buyer.store.category": "Danh mục"
+    ,"buyer.store.businessNeeds": "Nhu cầu kinh doanh"
+    ,"buyer.store.filter.export": "Đủ điều kiện xuất khẩu"
+    ,"buyer.store.filter.oem": "Nhận in nhãn riêng (OEM)"
+    ,"buyer.store.wholesaleTitle": "Mua số lượng lớn?"
+    ,"buyer.store.wholesaleBody": "Gửi yêu cầu để nhận báo giá sỉ theo số lượng."
+    ,"buyer.store.requestQuote": "Yêu cầu báo giá"
+    ,"buyer.store.products": "sản phẩm"
+    ,"buyer.store.badge.export": "Xuất khẩu"
+    ,"buyer.store.badge.oem": "OEM"
+    ,"buyer.store.yourPrice": "Giá theo hạng khách hàng của bạn"
+    ,"buyer.store.wholesaleHint": "Giá lẻ · Đăng nhập để xem giá sỉ"
+    ,"buyer.store.added": "Đã thêm"
+    ,"buyer.store.moq": "Đặt tối thiểu"
+    ,"buyer.store.notFound": "Không tìm thấy sản phẩm"
+    ,"buyer.store.retailNote": "Giá bán lẻ công khai."
+    ,"buyer.store.signInForWholesale": "Đăng nhập để xem giá sỉ"
+    ,"buyer.store.quantity": "Số lượng"
+    ,"buyer.store.decrease": "Giảm số lượng"
+    ,"buyer.store.increase": "Tăng số lượng"
+    ,"buyer.store.buyNow": "Mua ngay"
+    ,"buyer.store.assurance.quality": "Sấy khép kín, giữ trọn vị ngọt tự nhiên"
+    ,"buyer.store.assurance.tracking": "Theo dõi trạng thái đơn hàng trong tài khoản"
+    ,"buyer.store.assurance.support": "Hỗ trợ đặt hàng qua hotline 1900 6366"
+    ,"buyer.store.specs": "Thông số sản phẩm"
+    ,"buyer.store.packSize": "Quy cách"
+    ,"buyer.store.unit": "Đơn vị bán"
+    ,"buyer.store.related": "Có thể bạn cũng thích"
+    ,"buyer.store.gallery": "Ảnh sản phẩm"
+    ,"buyer.store.continueShopping": "Tiếp tục mua sắm"
+    ,"buyer.store.remove": "Xoá"
+    ,"buyer.store.orderSummary": "Tóm tắt đơn hàng"
+    ,"buyer.store.subtotal": "Tạm tính"
+    ,"buyer.store.shipping": "Phí vận chuyển"
+    ,"buyer.store.shippingLater": "Tính khi xác nhận đơn"
+    ,"buyer.store.signInToCheckout": "Đăng nhập để thanh toán"
+    ,"buyer.store.signInCheckoutHint": "Giỏ hàng được giữ nguyên sau khi đăng nhập."
+    ,"buyer.store.allProducts": "Tất cả sản phẩm"
+    ,"buyer.store.help": "Hỗ trợ"
+    ,"buyer.store.trackOrder": "Tra cứu đơn hàng"
+    ,"buyer.store.secure": "Đăng nhập và thanh toán được bảo mật"
+    ,"buyer.store.trust.label": "Cam kết của Nacoms"
+    ,"buyer.store.trust.origin": "Nguồn gốc miền Tây"
+    ,"buyer.store.trust.originBody": "Trái cây thu mua từ vườn Đồng bằng sông Cửu Long"
+    ,"buyer.store.trust.wholesale": "Giá sỉ theo hạng"
+    ,"buyer.store.trust.wholesaleBody": "Đại lý và nhà phân phối có bảng giá riêng"
+    ,"buyer.store.trust.export": "OEM & xuất khẩu"
+    ,"buyer.store.trust.exportBody": "Nhận in nhãn riêng và đơn hàng xuất khẩu"
+    ,"buyer.store.trust.support": "Hỗ trợ tận tâm"
+    ,"buyer.store.trust.supportBody": "Gọi hotline 1900 6366 để được tư vấn"
   },
   "en-US": {
     "buyer.search.placeholder": "Search mango, pineapple, passion fruit...",
@@ -247,11 +306,11 @@ export const buyerTranslations = {
     "buyer.footer.contact": "Order contact",
     "buyer.footer.copy": "High-quality dried fruit, sourced fresh and processed the same day to bring Mekong flavours to every home.",
     "buyer.login.title": "Sign in to place an order",
-    "buyer.login.description": "B2B dried fruit — pilot account: {{account}}",
+    "buyer.login.description": "Sign in to see your wholesale price, check out and track your orders.",
     "buyer.pilot": "buyer pilot account",
     "buyer.login.action": "Sign in with His.Hope",
     "buyer.back.home": "← Back to home",
-    "buyer.cart.title": "Confirm your order",
+    "buyer.cart.title": "Your cart",
     "buyer.cart.loading": "Loading cart...",
     "buyer.cart.empty": "Your cart is empty.",
     "buyer.catalog.back": "Back to catalog",
@@ -279,7 +338,7 @@ export const buyerTranslations = {
     "buyer.notifications.markRead": "Mark as read",
     "buyer.catalog.eyebrow": "Nacoms store",
     "buyer.catalog.title": "Products",
-    "buyer.catalog.subtitle": "Dried fruit — order B2B directly from the buyer portal.",
+    "buyer.catalog.subtitle": "Soft dried fruit from the Mekong Delta — public retail prices, sign in for wholesale.",
     "buyer.catalog.results": "Results:",
     "buyer.catalog.sort": "Sort",
     "buyer.catalog.sort.default": "Default",
@@ -330,7 +389,7 @@ export const buyerTranslations = {
     ,"buyer.footer.partner.gifts": "Corporate gifts"
     ,"buyer.footer.partner.oem": "Private label / OEM"
     ,"buyer.footer.partner.export": "Export"
-    ,"buyer.footer.copyright": "© 2026 Nacoms — Buyer portal pilot (customer-factory-x)"
+    ,"buyer.footer.copyright": "© 2026 Nacoms. All rights reserved."
     ,"buyer.home.banner": "Nacoms banner"
     ,"buyer.home.featuredSubtitle": "Dried fruit from Mekong Delta orchards, preserving its natural sweetness"
     ,"buyer.home.categorySubtitle": "Explore each dried-fruit collection, each with a Mekong story"
@@ -436,5 +495,64 @@ export const buyerTranslations = {
     ,"buyer.newsletter.submit": "Subscribe"
     ,"buyer.newsletter.success": "Subscribed. Thank you!"
     ,"buyer.newsletter.error": "We could not subscribe you. Please try again."
+    ,"buyer.store.skip": "Skip to main content"
+    ,"buyer.store.topbar.promo": "Dedicated wholesale pricing for resellers and businesses"
+    ,"buyer.store.topbar.wholesale": "Get a wholesale quote"
+    ,"buyer.store.signIn": "Sign in"
+    ,"buyer.store.breadcrumb": "Breadcrumb"
+    ,"buyer.store.filters": "Filters"
+    ,"buyer.store.clearAll": "Clear filters"
+    ,"buyer.store.clear": "Clear"
+    ,"buyer.store.close": "Close"
+    ,"buyer.store.category": "Category"
+    ,"buyer.store.businessNeeds": "Business needs"
+    ,"buyer.store.filter.export": "Export ready"
+    ,"buyer.store.filter.oem": "Private label (OEM)"
+    ,"buyer.store.wholesaleTitle": "Buying in bulk?"
+    ,"buyer.store.wholesaleBody": "Request a wholesale quote for your volume."
+    ,"buyer.store.requestQuote": "Request a quote"
+    ,"buyer.store.products": "products"
+    ,"buyer.store.badge.export": "Export"
+    ,"buyer.store.badge.oem": "OEM"
+    ,"buyer.store.yourPrice": "Your customer-tier price"
+    ,"buyer.store.wholesaleHint": "Retail price · Sign in for wholesale"
+    ,"buyer.store.added": "Added"
+    ,"buyer.store.moq": "Minimum order"
+    ,"buyer.store.notFound": "Product not found"
+    ,"buyer.store.retailNote": "Public retail price."
+    ,"buyer.store.signInForWholesale": "Sign in for wholesale pricing"
+    ,"buyer.store.quantity": "Quantity"
+    ,"buyer.store.decrease": "Decrease quantity"
+    ,"buyer.store.increase": "Increase quantity"
+    ,"buyer.store.buyNow": "Buy now"
+    ,"buyer.store.assurance.quality": "Closed-loop drying keeps the natural sweetness"
+    ,"buyer.store.assurance.tracking": "Track every order from your account"
+    ,"buyer.store.assurance.support": "Ordering help on hotline 1900 6366"
+    ,"buyer.store.specs": "Specifications"
+    ,"buyer.store.packSize": "Pack size"
+    ,"buyer.store.unit": "Sales unit"
+    ,"buyer.store.related": "You may also like"
+    ,"buyer.store.gallery": "Product images"
+    ,"buyer.store.continueShopping": "Continue shopping"
+    ,"buyer.store.remove": "Remove"
+    ,"buyer.store.orderSummary": "Order summary"
+    ,"buyer.store.subtotal": "Subtotal"
+    ,"buyer.store.shipping": "Shipping"
+    ,"buyer.store.shippingLater": "Calculated on confirmation"
+    ,"buyer.store.signInToCheckout": "Sign in to check out"
+    ,"buyer.store.signInCheckoutHint": "Your cart is kept after you sign in."
+    ,"buyer.store.allProducts": "All products"
+    ,"buyer.store.help": "Help"
+    ,"buyer.store.trackOrder": "Track an order"
+    ,"buyer.store.secure": "Secure sign-in and checkout"
+    ,"buyer.store.trust.label": "Why Nacoms"
+    ,"buyer.store.trust.origin": "Mekong Delta origin"
+    ,"buyer.store.trust.originBody": "Fruit sourced from Mekong Delta orchards"
+    ,"buyer.store.trust.wholesale": "Tiered wholesale pricing"
+    ,"buyer.store.trust.wholesaleBody": "Resellers and distributors get their own price list"
+    ,"buyer.store.trust.export": "OEM & export"
+    ,"buyer.store.trust.exportBody": "Private label and export orders welcome"
+    ,"buyer.store.trust.support": "Dedicated support"
+    ,"buyer.store.trust.supportBody": "Call 1900 6366 for advice"
   }
 } as const;

@@ -1,6 +1,6 @@
 import { ApplicationConfig, ErrorHandler, PLATFORM_ID } from "@angular/core";
 import { DOCUMENT } from "@angular/common";
-import { provideRouter } from "@angular/router";
+import { provideRouter, withInMemoryScrolling } from "@angular/router";
 import { provideAnimations } from "@angular/platform-browser/animations";
 import {
   HttpClient,
@@ -88,7 +88,7 @@ export const appConfig: ApplicationConfig = {
       provide: HIS_HOPE_LOCALIZATION_API_URL,
       useValue: runtime.localizationApiUrl,
     },
-    provideRouter(routes),
+    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: "enabled", anchorScrolling: "enabled" })),
     provideAnimations(),
     provideHttpClient(
       withInterceptors([

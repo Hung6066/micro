@@ -9,8 +9,7 @@ test.describe('manufacturing buyer localization and theme @buyer-app', () => {
     await page.reload();
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', /light|dark/);
-    // Catalog is intentionally protected by the buyer portal guard; the
-    // public shell must still render its localized navigation before login.
+    // The storefront shell renders its localized navigation before login.
     await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
 
 await page.getByRole('button', { name: /dark theme/i }).click();
@@ -43,5 +42,23 @@ await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high');
     await page.goto(`${buyerUrl}/auth/callback?code=invalid&state=invalid`);
     await expect.poll(() => page.url(), { timeout: 15_000 }).toContain('/auth/login');
     expect(tokenErrors).toEqual([]);
+  });
+});
+
+test.describe('manufacturing buyer public storefront @buyer-app', () => {
+  test('visitors browse the catalog, keep a cart and are asked to sign in only at checkout', async ({ page }) => {
+    await page.goto(`${buyerUrl}/catalog`);
+    await expect(page).toHaveURL(/\/catalog/);
+    const firstCard = page.locator('app-product-card').first();
+    await expect(firstCard).toBeVisible({ timeout: 15_000 });
+
+    await firstCard.locator('a.card__name').click();
+    await expect(page.locator('[data-testid="buyer-product-detail"] h1')).toBeVisible();
+    await page.locator('.buy__add').click();
+    await expect(page.locator('.cart-btn__badge')).toBeVisible();
+
+    await page.goto(`${buyerUrl}/cart`);
+    await expect(page.locator('.line')).toHaveCount(1);
+    await expect(page.locator('.summary__cta')).toContainText(/sign in|đăng nhập/i);
   });
 });

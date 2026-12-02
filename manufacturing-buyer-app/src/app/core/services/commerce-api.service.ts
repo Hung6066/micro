@@ -9,9 +9,33 @@ import {
 } from "@his-hope/frontend-foundation/contracts";
 import { environment } from "../../../environments/environment";
 
-export type ProductCatalogItem = HisHopeCommerceProductCatalogItemDto;
+/** The API also returns media and packaging fields the shared contract does not list yet. */
+export type ProductCatalogItem = HisHopeCommerceProductCatalogItemDto & {
+  category?: string;
+  packSize?: string;
+  imageUrl?: string;
+  galleryImageUrls?: string[];
+  salesUomCode?: string;
+};
 export type Product = ProductCatalogItem & { unitPrice: number };
 export type Rfq = HisHopeCommerceRfqDto;
+
+/** Storefront product before sign-in: retail (list) price only. */
+export interface PublicProduct {
+  id: string;
+  sku: string;
+  name: string;
+  description: string;
+  listUnitPrice: number;
+  minOrderQty: number;
+  supportsPrivateLabel: boolean;
+  supportsExport: boolean;
+  category: string;
+  packSize: string;
+  imageUrl: string;
+  galleryImageUrls: string[];
+  salesUomCode: string;
+}
 
 export interface CartLine {
   productId: string;
@@ -81,6 +105,15 @@ export class CommerceApiService {
     return this.http
       .get<ProductCatalogItem>(`${this.base}/products/${encodeURIComponent(productId)}`)
       .pipe(map((item) => ({ ...item, unitPrice: item.effectiveUnitPrice })));
+  }
+
+  /** Anonymous storefront catalog (retail prices). */
+  getPublicProducts() {
+    return this.http.get<{ items: PublicProduct[] }>(`${this.base}/public/products`);
+  }
+
+  getPublicProduct(productId: string) {
+    return this.http.get<PublicProduct>(`${this.base}/public/products/${encodeURIComponent(productId)}`);
   }
 
   getCart() {

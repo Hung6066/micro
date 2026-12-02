@@ -1,4 +1,4 @@
-import { Component, inject, signal } from "@angular/core";
+import { Component, OnInit, inject, signal } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { Router, RouterModule, NavigationEnd } from "@angular/router";
 import { FormsModule } from "@angular/forms";
@@ -6,6 +6,7 @@ import { MatIconModule } from "@angular/material/icon";
 import { MatButtonModule } from "@angular/material/button";
 import { Observable, filter } from "rxjs";
 import { AuthService } from "./core/services/auth.service";
+import { CartService } from "./core/services/cart.service";
 import {
   HisHopeOfflineBannerComponent,
   HisHopeToastComponent,
@@ -20,14 +21,13 @@ import { NewsletterSignupComponent } from "./core/components/newsletter-signup.c
 interface NavItem {
   route: string;
   label: string;
-  authRequired?: boolean;
+  fragment?: string;
 }
 
 interface CategoryLink {
   id: string;
   label: string;
   icon: string;
-  anchor: string;
 }
 
 @Component({
@@ -48,8 +48,9 @@ interface CategoryLink {
   templateUrl: "./app.component.html",
   styleUrls: ["./app.component.scss"],
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   readonly authService = inject(AuthService);
+  readonly cart = inject(CartService);
   readonly theme = inject(HisHopeThemeService);
   readonly isAuthenticated$: Observable<boolean> = this.authService.isAuthenticated$;
   readonly mobileMenuOpen = signal(false);
@@ -57,21 +58,24 @@ export class AppComponent {
   readonly searchQuery = signal("");
   readonly isHome = signal(true);
 
+  /** Category chips open the catalog filtered by that category. */
   readonly categoryLinks: readonly CategoryLink[] = [
-    { id: "xoai", label: "buyer.category.xoai", icon: "eco", anchor: "xoai" },
-    { id: "thom", label: "buyer.category.thom", icon: "spa", anchor: "thom" },
-    { id: "chanh-day", label: "buyer.category.chanh-day", icon: "local_florist", anchor: "chanh-day" },
-    { id: "mix", label: "buyer.category.mix", icon: "breakfast_dining", anchor: "mix" },
-    { id: "tac", label: "buyer.category.tac", icon: "brightness_5", anchor: "tac" },
-    { id: "chom", label: "buyer.category.chom", icon: "forest", anchor: "chom" },
+    { id: "xoai", label: "buyer.category.xoai", icon: "eco" },
+    { id: "thom", label: "buyer.category.thom", icon: "spa" },
+    { id: "chanh-day", label: "buyer.category.chanh-day", icon: "local_florist" },
+    { id: "mix", label: "buyer.category.mix", icon: "breakfast_dining" },
+    { id: "tac", label: "buyer.category.tac", icon: "brightness_5" },
+    { id: "chom", label: "buyer.category.chom", icon: "forest" },
   ];
 
+  /** Storefront navigation; account pages (orders, profile) live in the account menu. */
   readonly navItems: readonly NavItem[] = [
     { route: "/home", label: "buyer.nav.home" },
-    { route: "/catalog", label: "buyer.nav.catalog", authRequired: true },
-    { route: "/rfq", label: "buyer.nav.rfq", authRequired: true },
-    { route: "/orders", label: "buyer.nav.orders", authRequired: true },
-    { route: "/profile", label: "buyer.nav.account", authRequired: true },
+    { route: "/catalog", label: "buyer.nav.catalog" },
+    { route: "/rfq", label: "buyer.nav.rfq" },
+    { route: "/cooperation", label: "buyer.nav.cooperation" },
+    { route: "/blog", label: "buyer.nav.blog" },
+    { route: "/home", label: "buyer.nav.story", fragment: "cau-chuyen" },
   ];
 
   private readonly router = inject(Router);
@@ -80,14 +84,23 @@ export class AppComponent {
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe(() => {
-        this.isHome.set(this.router.url.startsWith("/home") || this.router.url === "/");
+        const url = this.router.url;
+        this.isHome.set(url.startsWith("/home") || url === "/");
         this.mobileMenuOpen.set(false);
+        this.userMenuOpen.set(false);
+        if (url.startsWith("/catalog")) {
+          this.searchQuery.set(this.router.parseUrl(url).queryParams["q"] ?? "");
+        }
       });
+  }
+
+  ngOnInit(): void {
+    this.cart.load().subscribe();
   }
 
   onLogin(returnUrl?: string): void {
     this.userMenuOpen.set(false);
-    this.authService.login(returnUrl);
+    this.authService.login(returnUrl ?? this.router.url);
   }
 
   onLogout(): void {
@@ -113,18 +126,6 @@ export class AppComponent {
 
   submitSearch(): void {
     const query = this.searchQuery().trim();
-    if (!query) {
-      void this.router.navigateByUrl("/catalog");
-      return;
-    }
-    void this.router.navigate(["/catalog"], { queryParams: { q: query } });
-  }
-
-  scrollToCategory(anchor: string): void {
-    if (this.isHome()) {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-    void this.router.navigate(["/home"], { fragment: anchor });
+    void this.router.navigate(["/catalog"], { queryParams: query ? { q: query } : {} });
   }
 }

@@ -55,6 +55,47 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
     }
 
     [Fact]
+    public async Task Storefront_catalog_is_anonymous_and_shows_only_the_retail_price()
+    {
+        var client = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<His.Hope.CommerceService.Application.Orders.ICommerceCatalogPersistence, StorefrontCatalog>()))
+            .CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/commerce/public/products");
+        request.Headers.Add("X-HisHope-Tenant", "customer-factory-x");
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var items = body.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal("Mango", Assert.Single(items).GetProperty("name").GetString());
+        Assert.Equal(120000m, items[0].GetProperty("listUnitPrice").GetDecimal());
+        foreach (var item in items)
+        {
+            Assert.True(item.GetProperty("listUnitPrice").GetDecimal() > 0);
+            Assert.False(item.TryGetProperty("wholesaleUnitPrice", out _));
+            Assert.False(item.TryGetProperty("effectiveUnitPrice", out _));
+            Assert.False(item.TryGetProperty("tenantKey", out _));
+        }
+
+        using var detail = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commerce/public/products/{items[0].GetProperty("id").GetString()}");
+        detail.Headers.Add("X-HisHope-Tenant", "customer-factory-x");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(detail)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("target-tenant")]
+    public async Task Storefront_catalog_is_hidden_for_tenants_without_a_storefront(string? tenant)
+    {
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/commerce/public/products");
+        if (tenant is not null)
+            request.Headers.Add("X-HisHope-Tenant", tenant);
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Operator_status_update_rejects_end_user_portal_class()
     {
         var client = CreateClient(PortalClassConstants.EndUser, "customer-factory-x", ["commerce.write", "commerce.orders.update"]);
@@ -130,6 +171,24 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
         client.DefaultRequestHeaders.Add("X-Test-Scopes", "commerce.read commerce.write");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Test");
         return client;
+    }
+
+    /// <summary>One active product, one inactive one, and one of another tenant.</summary>
+    private sealed class StorefrontCatalog : His.Hope.CommerceService.Application.Orders.ICommerceCatalogPersistence
+    {
+        public Task<IReadOnlyList<His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot>> GetProductsAsync(
+            string tenantKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot>>(
+                new His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot[]
+                {
+                    new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "customer-factory-x", "MANGO", "Mango", "", 120000m, 90000m, 10, true, true),
+                    new(Guid.NewGuid(), "customer-factory-x", "OLD", "Old", "", 1m, 1m, 1, false, false, IsActive: false),
+                    new(Guid.NewGuid(), "target-tenant", "OTHER", "Other", "", 1m, 1m, 1, false, false),
+                }.Where(product => product.TenantKey == tenantKey).ToArray());
+
+        public Task SaveProductsAsync(
+            IReadOnlyList<His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot> products,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>

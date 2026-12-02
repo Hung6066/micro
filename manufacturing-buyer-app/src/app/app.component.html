@@ -1,8 +1,23 @@
 <hh-offline-banner />
+<a class="skip-link" href="#main">{{ 'buyer.store.skip' | hhTranslate }}</a>
+
+<div class="topbar">
+  <div class="fx-container topbar__inner">
+    <span><mat-icon>local_shipping</mat-icon>{{ 'buyer.store.topbar.promo' | hhTranslate }}</span>
+    <span class="topbar__links">
+      <a routerLink="/rfq">{{ 'buyer.store.topbar.wholesale' | hhTranslate }}</a>
+      <a href="tel:19006366"><mat-icon>call</mat-icon>1900 6366</a>
+    </span>
+  </div>
+</div>
 
 <header class="site-header">
   <div class="header-top">
     <div class="fx-container header-top__inner">
+      <button type="button" class="mobile-toggle" (click)="toggleMobileMenu()" [attr.aria-expanded]="mobileMenuOpen()" [attr.aria-label]="'buyer.menu' | hhTranslate">
+        <mat-icon>{{ mobileMenuOpen() ? "close" : "menu" }}</mat-icon>
+      </button>
+
       <a class="brand" routerLink="/home">
         <span class="brand__mark">N</span>
         <span class="brand__text">
@@ -11,11 +26,12 @@
         </span>
       </a>
 
-      <form class="search" (submit)="$event.preventDefault(); submitSearch()">
+      <form class="search" role="search" (submit)="$event.preventDefault(); submitSearch()">
         <mat-icon>search</mat-icon>
         <input
           type="search"
           name="searchQuery"
+          [attr.aria-label]="'buyer.search.placeholder' | hhTranslate"
           [placeholder]="'buyer.search.placeholder' | hhTranslate"
           [ngModel]="searchQuery()"
           (ngModelChange)="searchQuery.set($event)"
@@ -24,10 +40,10 @@
       </form>
 
       <div class="header-actions">
-        <hh-language-switcher />
+        <hh-language-switcher class="hide-sm" />
         <button
           type="button"
-          class="theme-toggle"
+          class="icon-btn hide-sm"
           (click)="toggleTheme()"
           [attr.aria-label]="(theme.resolvedTheme() === 'dark' ? 'buyer.theme.toLight' : 'buyer.theme.toDark') | hhTranslate"
         >
@@ -35,58 +51,68 @@
         </button>
         <button
           type="button"
-          class="theme-toggle"
+          class="icon-btn hide-sm"
           (click)="toggleContrast()"
           [attr.aria-label]="(theme.highContrast() ? 'buyer.theme.contrastOff' : 'buyer.theme.contrastOn') | hhTranslate"
         >
           <mat-icon>{{ theme.highContrast() ? 'contrast' : 'tonality' }}</mat-icon>
         </button>
+
         @if (isAuthenticated$ | async) {
-          <a class="action-link" routerLink="/cart">
-            <mat-icon>shopping_cart</mat-icon>
-            <span>{{ 'buyer.cart' | hhTranslate }}</span>
-          </a>
-          <a class="action-link" routerLink="/notifications">
+          <a class="icon-btn" routerLink="/notifications" [attr.aria-label]="'buyer.notifications' | hhTranslate">
             <mat-icon>notifications</mat-icon>
           </a>
-          <button type="button" class="action-link account" (click)="toggleUserMenu()">
-            <mat-icon>account_circle</mat-icon>
-            <span>{{ 'buyer.account' | hhTranslate }}</span>
-          </button>
-          @if (userMenuOpen()) {
-            <div class="user-menu">
-              <a routerLink="/profile">{{ 'buyer.profile' | hhTranslate }}</a>
-              <a routerLink="/orders">{{ 'buyer.nav.orders' | hhTranslate }}</a>
-              <button type="button" (click)="onLogout()">{{ 'buyer.logout' | hhTranslate }}</button>
-            </div>
-          }
+          <div class="account">
+            <button type="button" class="action-link" (click)="toggleUserMenu()" [attr.aria-expanded]="userMenuOpen()">
+              <mat-icon>account_circle</mat-icon>
+              <span>{{ 'buyer.account' | hhTranslate }}</span>
+            </button>
+            @if (userMenuOpen()) {
+              <div class="user-menu" (click)="userMenuOpen.set(false)">
+                <a routerLink="/orders"><mat-icon>receipt_long</mat-icon>{{ 'buyer.nav.orders' | hhTranslate }}</a>
+                <a routerLink="/rfq"><mat-icon>request_quote</mat-icon>{{ 'buyer.nav.rfq' | hhTranslate }}</a>
+                <a routerLink="/notifications"><mat-icon>notifications</mat-icon>{{ 'buyer.notifications' | hhTranslate }}</a>
+                <a routerLink="/profile"><mat-icon>person</mat-icon>{{ 'buyer.profile' | hhTranslate }}</a>
+                <button type="button" (click)="onLogout()"><mat-icon>logout</mat-icon>{{ 'buyer.logout' | hhTranslate }}</button>
+              </div>
+            }
+          </div>
         } @else {
-          <button type="button" class="fx-btn-primary header-login" (click)="onLogin('/catalog')">
-            {{ 'buyer.login.order' | hhTranslate }}
+          <button type="button" class="action-link" (click)="onLogin()">
+            <mat-icon>person_outline</mat-icon>
+            <span>{{ 'buyer.store.signIn' | hhTranslate }}</span>
           </button>
         }
-        <button type="button" class="mobile-toggle" (click)="toggleMobileMenu()" [attr.aria-label]="'buyer.menu' | hhTranslate">
-          <mat-icon>{{ mobileMenuOpen() ? "close" : "menu" }}</mat-icon>
-        </button>
+
+        <a class="cart-btn" routerLink="/cart" [attr.aria-label]="('buyer.cart' | hhTranslate) + ' (' + cart.count() + ')'">
+          <mat-icon>shopping_bag</mat-icon>
+          @if (cart.count()) {
+            <span class="cart-btn__badge">{{ cart.count() > 99 ? '99+' : cart.count() }}</span>
+          }
+          <span class="cart-btn__label">{{ 'buyer.cart' | hhTranslate }}</span>
+        </a>
       </div>
     </div>
   </div>
 
-  <nav class="header-nav" [class.header-nav--open]="mobileMenuOpen()">
+  <nav class="header-nav" [class.header-nav--open]="mobileMenuOpen()" [attr.aria-label]="'buyer.menu' | hhTranslate">
     <div class="fx-container header-nav__inner">
-      @for (item of navItems; track item.route) {
+      @for (item of navItems; track item.route + (item.fragment ?? '')) {
         <a
           [routerLink]="item.route"
+          [fragment]="item.fragment"
           routerLinkActive="active"
           [routerLinkActiveOptions]="{ exact: item.route === '/home' }"
         >
           {{ item.label | hhTranslate }}
         </a>
       }
-      <a routerLink="/blog">{{ 'buyer.nav.blog' | hhTranslate }}</a>
-      <a routerLink="/home" fragment="cau-chuyen">{{ 'buyer.nav.story' | hhTranslate }}</a>
-      <a routerLink="/cooperation">{{ 'buyer.nav.cooperation' | hhTranslate }}</a>
-      <a routerLink="/rfq">{{ 'buyer.nav.rfq' | hhTranslate }}</a>
+      <div class="header-nav__mobile-only">
+        <hh-language-switcher />
+        <button type="button" class="icon-btn" (click)="toggleTheme()" [attr.aria-label]="(theme.resolvedTheme() === 'dark' ? 'buyer.theme.toLight' : 'buyer.theme.toDark') | hhTranslate">
+          <mat-icon>{{ theme.resolvedTheme() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -94,19 +120,28 @@
     <div class="category-strip">
       <div class="fx-container category-strip__inner">
         @for (cat of categoryLinks; track cat.id) {
-          <button type="button" class="category-chip" (click)="scrollToCategory(cat.anchor)">
+          <a class="category-chip" routerLink="/catalog" [queryParams]="{ cat: cat.label }">
             <mat-icon>{{ cat.icon }}</mat-icon>
             <span>{{ cat.label | hhTranslate }}</span>
-          </button>
+          </a>
         }
       </div>
     </div>
   }
 </header>
 
-<main class="main-content">
+<main class="main-content" id="main">
   <router-outlet />
 </main>
+
+<section class="trust-bar" [attr.aria-label]="'buyer.store.trust.label' | hhTranslate">
+  <div class="fx-container trust-bar__grid">
+    <div><mat-icon>eco</mat-icon><span><strong>{{ 'buyer.store.trust.origin' | hhTranslate }}</strong>{{ 'buyer.store.trust.originBody' | hhTranslate }}</span></div>
+    <div><mat-icon>inventory_2</mat-icon><span><strong>{{ 'buyer.store.trust.wholesale' | hhTranslate }}</strong>{{ 'buyer.store.trust.wholesaleBody' | hhTranslate }}</span></div>
+    <div><mat-icon>public</mat-icon><span><strong>{{ 'buyer.store.trust.export' | hhTranslate }}</strong>{{ 'buyer.store.trust.exportBody' | hhTranslate }}</span></div>
+    <div><mat-icon>support_agent</mat-icon><span><strong>{{ 'buyer.store.trust.support' | hhTranslate }}</strong>{{ 'buyer.store.trust.supportBody' | hhTranslate }}</span></div>
+  </div>
+</section>
 
 <footer class="site-footer">
   <div class="fx-container footer-grid">
@@ -123,35 +158,43 @@
     <div>
       <h4>{{ 'buyer.footer.products' | hhTranslate }}</h4>
       <ul>
-        <li><a routerLink="/catalog">{{ 'buyer.footer.product.mango' | hhTranslate }}</a></li>
-        <li><a routerLink="/catalog">{{ 'buyer.footer.product.pineapple' | hhTranslate }}</a></li>
-        <li><a routerLink="/catalog">{{ 'buyer.footer.product.passionFruit' | hhTranslate }}</a></li>
-        <li><a routerLink="/catalog">{{ 'buyer.footer.product.mix' | hhTranslate }}</a></li>
+        <li><a routerLink="/catalog" [queryParams]="{ cat: 'buyer.category.xoai' }">{{ 'buyer.footer.product.mango' | hhTranslate }}</a></li>
+        <li><a routerLink="/catalog" [queryParams]="{ cat: 'buyer.category.thom' }">{{ 'buyer.footer.product.pineapple' | hhTranslate }}</a></li>
+        <li><a routerLink="/catalog" [queryParams]="{ cat: 'buyer.category.chanh-day' }">{{ 'buyer.footer.product.passionFruit' | hhTranslate }}</a></li>
+        <li><a routerLink="/catalog" [queryParams]="{ cat: 'buyer.category.mix' }">{{ 'buyer.footer.product.mix' | hhTranslate }}</a></li>
+        <li><a routerLink="/catalog">{{ 'buyer.store.allProducts' | hhTranslate }}</a></li>
       </ul>
     </div>
     <div>
       <h4>{{ 'buyer.footer.cooperation' | hhTranslate }}</h4>
       <ul>
         <li><a routerLink="/cooperation">{{ 'buyer.footer.partner.distributor' | hhTranslate }}</a></li>
-        <li>{{ 'buyer.footer.partner.gifts' | hhTranslate }}</li>
-        <li>{{ 'buyer.footer.partner.oem' | hhTranslate }}</li>
-        <li>{{ 'buyer.footer.partner.export' | hhTranslate }}</li>
+        <li><a routerLink="/cooperation">{{ 'buyer.footer.partner.gifts' | hhTranslate }}</a></li>
+        <li><a routerLink="/cooperation">{{ 'buyer.footer.partner.oem' | hhTranslate }}</a></li>
+        <li><a routerLink="/cooperation">{{ 'buyer.footer.partner.export' | hhTranslate }}</a></li>
+        <li><a routerLink="/rfq">{{ 'buyer.nav.rfq' | hhTranslate }}</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>{{ 'buyer.store.help' | hhTranslate }}</h4>
+      <ul>
+        <li><a routerLink="/orders">{{ 'buyer.store.trackOrder' | hhTranslate }}</a></li>
+        <li><a routerLink="/blog">{{ 'buyer.nav.blog' | hhTranslate }}</a></li>
+        <li><a routerLink="/home" fragment="cau-chuyen">{{ 'buyer.nav.story' | hhTranslate }}</a></li>
+        <li>{{ 'buyer.footer.hotline' | hhTranslate }}: <a href="tel:19006366"><strong>1900 6366</strong></a></li>
       </ul>
     </div>
     <div>
       <app-newsletter-signup />
     </div>
-    <div id="hop-tac">
-      <h4>{{ 'buyer.footer.contact' | hhTranslate }}</h4>
-      <p>{{ 'buyer.footer.hotline' | hhTranslate }}: <strong>1900 6366</strong></p>
-      <p>{{ 'buyer.footer.email' | hhTranslate }}: <strong>sales@nacoms.example</strong></p>
-      <button type="button" class="fx-btn-primary" (click)="onLogin('/catalog')">
-        {{ 'buyer.login.portal' | hhTranslate }}
-      </button>
-    </div>
   </div>
   <div class="footer-bottom">
-    <div class="fx-container">{{ 'buyer.footer.copyright' | hhTranslate }}</div>
+    <div class="fx-container footer-bottom__inner">
+      <span>{{ 'buyer.footer.copyright' | hhTranslate }}</span>
+      <span class="footer-bottom__pay">
+        <mat-icon>lock</mat-icon>{{ 'buyer.store.secure' | hhTranslate }}
+      </span>
+    </div>
   </div>
 </footer>
 

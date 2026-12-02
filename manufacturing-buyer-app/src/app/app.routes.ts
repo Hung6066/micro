@@ -2,6 +2,8 @@ import { Routes } from "@angular/router";
 import { authGuard } from "./core/guards/auth.guard";
 import { endUserPortalGuard } from "./core/guards/end-user-portal.guard";
 
+// Storefront pages (home, catalog, product, cart, blog, cooperation) are public; checkout,
+// orders, RFQ and account pages require a signed-in end-user buyer.
 export const routes: Routes = [
   { path: "", pathMatch: "full", redirectTo: "home" },
   {
@@ -21,13 +23,11 @@ export const routes: Routes = [
   },
   {
     path: "catalog",
-    canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
       import("./features/catalog/catalog-page.component").then((m) => m.CatalogPageComponent),
   },
   {
     path: "catalog/:productId",
-    canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
       import("./features/catalog/product-detail-page.component").then(
         (m) => m.ProductDetailPageComponent,
@@ -35,7 +35,6 @@ export const routes: Routes = [
   },
   {
     path: "cart",
-    canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
       import("./features/cart/cart-page.component").then((m) => m.CartPageComponent),
   },

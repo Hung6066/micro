@@ -1,16 +1,47 @@
-/** Nacoms-inspired media map — Unsplash CDN (pilot; swap for owned assets). */
-const U = (id: string, w = 1200) =>
-  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`;
+/**
+ * Built-in artwork used until a product has its own photos (uploaded in the operator app and
+ * returned as imageUrl / galleryImageUrls). Self-contained SVG: no third-party image host.
+ */
+type Palette = readonly [string, string, string];
+
+const PALETTES: Record<string, Palette> = {
+  mango: ["#ffb703", "#fb8500", "#ffe8a3"],
+  pineapple: ["#f9d423", "#7cb518", "#fff3b0"],
+  passion: ["#9d4edd", "#ffb703", "#f3d9ff"],
+  mix: ["#ef476f", "#ffd166", "#ffe3ea"],
+  kumquat: ["#ff9f1c", "#2a9d8f", "#ffe5c2"],
+  rambutan: ["#d62828", "#80b918", "#ffd6d6"],
+  orchard: ["#2d6a4f", "#95d5b2", "#d8f3dc"],
+};
+
+function artwork(palette: Palette, w: number, h: number): string {
+  const [a, b, c] = palette;
+  const r = Math.min(w, h);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${a}"/></linearGradient>` +
+    `<radialGradient id="f" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs>` +
+    `<rect width="${w}" height="${h}" fill="url(#g)"/>` +
+    `<circle cx="${w * 0.78}" cy="${h * 0.2}" r="${r * 0.32}" fill="#fff" opacity=".18"/>` +
+    `<circle cx="${w * 0.12}" cy="${h * 0.9}" r="${r * 0.26}" fill="#fff" opacity=".14"/>` +
+    `<ellipse cx="${w / 2}" cy="${h * 0.56}" rx="${r * 0.3}" ry="${r * 0.26}" fill="url(#f)"/>` +
+    `<ellipse cx="${w / 2 - r * 0.09}" cy="${h * 0.48}" rx="${r * 0.08}" ry="${r * 0.05}" fill="#fff" opacity=".45"/>` +
+    `<path d="M${w / 2} ${h * 0.56 - r * 0.26} q ${r * 0.06} ${-r * 0.12} ${r * 0.16} ${-r * 0.12}" stroke="#2d6a4f" stroke-width="${r * 0.025}" fill="none" stroke-linecap="round"/>` +
+    `</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const art = (palette: keyof typeof PALETTES, w = 900, h = w) => artwork(PALETTES[palette], w, h);
 
 const PRODUCT_IMAGES: Record<string, string> = {
-  "FX-MANGO-SOFT": U("photo-1605027990126-548a374fe831", 900),
-  "FX-MANGO-CHILI": U("photo-1559181563-c2780ebf9d4d", 900),
-  "FX-PINE-SOFT": U("photo-1587049350793-b760d7b16036", 900),
-  "FX-PINE-CHILI": U("photo-1550258989-632a7033001a", 900),
-  "FX-PASSION": U("photo-1615485290624-6c1f5a1a2ae4", 900),
-  "FX-MIX": U("photo-1610837125200-a876848f7aeb", 900),
-  "FX-KUMQUAT": U("photo-1587735246450-1d7d43f7f9b7", 900),
-  "FX-RAMBUTAN": U("photo-1595475203575-5d2716c8c6c3", 900),
+  "FX-MANGO-SOFT": art("mango"),
+  "FX-MANGO-CHILI": art("mango"),
+  "FX-PINE-SOFT": art("pineapple"),
+  "FX-PINE-CHILI": art("pineapple"),
+  "FX-PASSION": art("passion"),
+  "FX-MIX": art("mix"),
+  "FX-KUMQUAT": art("kumquat"),
+  "FX-RAMBUTAN": art("rambutan"),
 };
 
 const CATEGORY_IMAGES: Record<string, string> = {
@@ -23,31 +54,33 @@ const CATEGORY_IMAGES: Record<string, string> = {
 };
 
 export function productImageUrl(sku: string): string {
-  return PRODUCT_IMAGES[sku] ?? U("photo-1610837125200-a876848f7f9b7", 900);
+  return PRODUCT_IMAGES[sku] ?? art("orchard");
 }
 
 export function categoryImageUrl(categoryId: string): string {
-  return CATEGORY_IMAGES[categoryId] ?? U("photo-1622206157934-1f4720b5d0b0", 900);
+  return CATEGORY_IMAGES[categoryId] ?? art("orchard");
 }
+
+const U = (palette: keyof typeof PALETTES, w: number) => art(palette, w, Math.round(w * 0.56));
 
 export const HERO_SLIDES = [
   {
     id: "story",
-    image: U("photo-1622206157934-1f4720b5d0b0", 1600),
+    image: U("orchard", 1600),
     eyebrow: "buyer.home.hero.story.eyebrow",
     title: "buyer.home.hero.story.title",
     subtitle: "buyer.home.hero.story.subtitle",
   },
   {
     id: "mango",
-    image: U("photo-1605027990126-548a374fe831", 1600),
+    image: U("mango", 1600),
     eyebrow: "buyer.home.hero.mango.eyebrow",
     title: "buyer.home.hero.mango.title",
     subtitle: "buyer.home.hero.mango.subtitle",
   },
   {
     id: "process",
-    image: U("photo-1464226184884-fa280b87eda0", 1600),
+    image: U("pineapple", 1600),
     eyebrow: "buyer.home.hero.process.eyebrow",
     title: "buyer.home.hero.process.title",
     subtitle: "buyer.home.hero.process.subtitle",
@@ -69,7 +102,7 @@ export const FOUNDER_STORY = {
   title: "Câu chuyện Nacoms",
   body:
     "Một lần tình cờ founder lang thang ở Đồng Tháp, ngạc nhiên trước cánh đồng xoài trĩu quả và sự sum suê của trái cây miền Tây. Từ đó, Nacoms ra đời với mong muốn mang nông sản Việt đến gần hơn với người tiêu dùng — qua dòng trái cây sấy dẻo chất lượng cao.",
-  image: U("photo-1622206157934-1f4720b5d0b0", 1000),
+  image: art("orchard", 1000, 800),
 };
 
 export const BLOG_POSTS = [

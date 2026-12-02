@@ -9,15 +9,15 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Router, RouterLink } from "@angular/router";
 import { DatePipe } from "@angular/common";
-import { catchError, of, take } from "rxjs";
+import { catchError, of } from "rxjs";
 import { MatIconModule } from "@angular/material/icon";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeContentArticleDto } from "@his-hope/frontend-foundation/contracts";
-import { AuthService } from "../../core/services/auth.service";
+import { ProductCardComponent } from "../../core/components/product-card.component";
+import { StoreProduct, StorefrontService } from "../../core/services/storefront.service";
 import { BUYER_TENANT_KEY, ContentApiService } from "../../core/services/content-api.service";
 import {
   BLOG_POSTS,
-  FEATURED_PRODUCTS,
   FOUNDER_STORY,
   HERO_SLIDES,
   categoryImageUrl,
@@ -56,12 +56,12 @@ interface FounderStoryView {
 
 @Component({
   standalone: true,
-  imports: [MatIconModule, RouterLink, DatePipe, HisHopeTranslatePipe],
+  imports: [MatIconModule, RouterLink, DatePipe, HisHopeTranslatePipe, ProductCardComponent],
   templateUrl: "./home-page.component.html",
   styleUrls: ["./home-page.component.scss"],
 })
 export class HomePageComponent implements OnInit {
-  private readonly auth = inject(AuthService);
+  private readonly storefront = inject(StorefrontService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contentApi = inject(ContentApiService);
@@ -87,7 +87,8 @@ export class HomePageComponent implements OnInit {
     body: FOUNDER_STORY.body,
     image: FOUNDER_STORY.image,
   });
-  readonly featuredProducts = FEATURED_PRODUCTS;
+  /** Real catalog (public retail prices, or the buyer's tier once signed in). */
+  readonly featuredProducts = signal<StoreProduct[]>([]);
   readonly blogPosts = signal<HisHopeContentArticleDto[]>([]);
   readonly activeSlide = signal(0);
 
@@ -147,6 +148,10 @@ export class HomePageComponent implements OnInit {
     const timerId = window.setInterval(() => this.nextSlide(), 6000);
     this.destroyRef.onDestroy(() => window.clearInterval(timerId));
 
+    this.storefront
+      .products()
+      .pipe(catchError(() => of([] as StoreProduct[])), takeUntilDestroyed(this.destroyRef))
+      .subscribe((items) => this.featuredProducts.set(items.slice(0, 8)));
   }
 
   private loadHome(locale: string): void {
@@ -212,16 +217,8 @@ export class HomePageComponent implements OnInit {
     this.activeSlide.set(index);
   }
 
-  startOrdering(): void {
-    this.auth.isAuthenticated$
-      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
-      .subscribe((isAuth) => {
-        if (isAuth) {
-          void this.router.navigateByUrl("/catalog");
-        } else {
-          this.auth.login("/catalog");
-        }
-      });
+  startOrdering(categoryKey?: string): void {
+    void this.router.navigate(["/catalog"], { queryParams: categoryKey ? { cat: categoryKey } : {} });
   }
 
   goToCooperation(): void {

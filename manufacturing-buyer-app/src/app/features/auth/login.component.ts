@@ -15,7 +15,7 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
       <div class="login-card fx-card">
 <p class="eyebrow">{{ 'buyer.login.eyebrow' | hhTranslate }}</p>
         <h1>{{ 'buyer.login.title' | hhTranslate }}</h1>
-        <p>{{ 'buyer.login.description' | hhTranslate: 'B2B dried fruit — pilot account: {{account}}' : { account: 'buyer.pilot' } }}</p>
+        <p>{{ 'buyer.login.description' | hhTranslate }}</p>
         <button type="button" class="fx-btn-primary" [disabled]="checkingAuth" (click)="startLogin()">
           {{ 'buyer.login.action' | hhTranslate }}
         </button>
