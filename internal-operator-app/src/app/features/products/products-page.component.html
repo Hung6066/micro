@@ -1,0 +1,273 @@
+<hh-page-layout data-testid="operator-products">
+  <hh-page-header hhPageHeader [title]="'operator.products.title' | hhTranslate: 'Products'" [subtitle]="subtitle" />
+
+  @if (loading()) {
+    <hh-state kind="loading" [message]="'operator.products.loading' | hhTranslate: 'Loading products…'" />
+  } @else if (loadError()) {
+    <hh-state kind="error" [message]="loadError() | hhTranslate" />
+  } @else {
+    @if (!catalogSynced()) {
+      <p class="notice notice--warn" role="status">
+        {{ "operator.products.notSynced" | hhTranslate: "The factory catalog has not reached the web yet. Existing products can be edited, but new ones need it: ask an administrator to republish factory products." }}
+      </p>
+    }
+    @if (statusKey()) {
+      <p class="notice notice--ok" role="status">{{ statusKey() | hhTranslate }}</p>
+    }
+
+    <div class="products-grid" [class.products-grid--editing]="editorOpen()">
+      <section class="product-list" aria-labelledby="product-list-title">
+        <div class="product-list__head">
+          <h2 id="product-list-title">
+            {{ "operator.products.listTitle" | hhTranslate: "On the web" }}
+            <span class="count">{{ products().length }}</span>
+          </h2>
+          <hh-action-button
+            kind="primary"
+            icon="add"
+            [label]="'operator.products.new' | hhTranslate: 'New product'"
+            [disabled]="!catalogSynced() || !availableSkus().length"
+            (pressed)="startNew()"
+          />
+        </div>
+
+        <div class="filters">
+          <input
+            type="search"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+            name="search"
+            [attr.aria-label]="'operator.products.search' | hhTranslate: 'Search by SKU, name or category'"
+            [placeholder]="'operator.products.search' | hhTranslate: 'Search by SKU, name or category'"
+          />
+          <hh-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)" name="statusFilter">
+            <option value="all">{{ "operator.products.filter.all" | hhTranslate: "All" }}</option>
+            <option value="active">{{ "operator.products.filter.active" | hhTranslate: "On sale" }}</option>
+            <option value="inactive">{{ "operator.products.filter.inactive" | hhTranslate: "Hidden" }}</option>
+            <option value="attention">
+              {{ "operator.products.filter.attention" | hhTranslate: "Needs attention" }} ({{ attentionCount() }})
+            </option>
+          </hh-select>
+        </div>
+
+        @if (!filtered().length) {
+          <hh-state
+            kind="empty"
+            [message]="(products().length ? 'operator.products.noMatch' : 'operator.products.empty') | hhTranslate"
+          />
+        } @else {
+          <ul class="product-cards">
+            @for (row of filtered(); track row.product.id) {
+              <li>
+                <button
+                  type="button"
+                  class="product-card"
+                  [class.product-card--selected]="editingId() === row.product.id"
+                  (click)="edit(row)"
+                >
+                  @if (row.product.imageUrl) {
+                    <img [src]="row.product.imageUrl" alt="" class="product-card__thumb" loading="lazy" />
+                  } @else {
+                    <span class="product-card__thumb product-card__thumb--empty" aria-hidden="true">
+                      <span class="material-icons">image</span>
+                    </span>
+                  }
+                  <span class="product-card__body">
+                    <strong>{{ row.product.name }}</strong>
+                    <span class="product-card__meta">
+                      <code>{{ row.product.sku }}</code>
+                      · {{ row.product.unitPrice | currency: "VND" : "symbol" : "1.0-0" }}
+                      @if (row.product.salesUomCode) { / {{ row.product.salesUomCode }} }
+                    </span>
+                    <span class="badges">
+                      @if (row.product.isActive) {
+                        <span class="badge badge--ok">{{ "operator.products.badge.onSale" | hhTranslate: "On sale" }}</span>
+                      } @else {
+                        <span class="badge">{{ "operator.products.badge.hidden" | hhTranslate: "Hidden" }}</span>
+                      }
+                      @if (!row.linkedToManufacturing) {
+                        <span class="badge badge--warn">{{ "operator.products.badge.notLinked" | hhTranslate: "Not in factory catalog" }}</span>
+                      } @else if (row.manufacturingActive === false) {
+                        <span class="badge badge--warn">{{ "operator.products.badge.factoryRetired" | hhTranslate: "Factory stopped this SKU" }}</span>
+                      }
+                    </span>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (editorOpen()) {
+        <form class="product-editor" (ngSubmit)="save()" novalidate>
+          <div class="product-editor__head">
+            <h2>
+              {{ (editingId() ? "operator.products.edit" : "operator.products.new") | hhTranslate }}
+            </h2>
+            <button type="button" class="icon-button" (click)="closeEditor()" [attr.aria-label]="'operator.products.close' | hhTranslate: 'Close'">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <fieldset>
+            <legend>{{ "operator.products.section.factory" | hhTranslate: "From the factory" }}</legend>
+            @if (editingId()) {
+              <div class="readonly-field">
+                <span>{{ "operator.products.sku" | hhTranslate: "SKU" }}</span>
+                <code>{{ draft.sku }}</code>
+              </div>
+            } @else {
+              <label for="sku">
+                {{ "operator.products.pickSku" | hhTranslate: "Factory SKU" }}
+                <hh-select id="sku" [ngModel]="draft.sku" (ngModelChange)="onSkuPicked($event)" name="sku" required>
+                  <option value="">{{ "operator.products.pickSkuPlaceholder" | hhTranslate: "Choose a product the factory makes" }}</option>
+                  @for (item of availableSkus(); track item.sku) {
+                    <option [value]="item.sku">{{ item.sku }} — {{ item.name }} ({{ item.baseUomCode }})</option>
+                  }
+                </hh-select>
+              </label>
+            }
+            @if (factoryRow(); as factory) {
+              <p class="hint">
+                {{ "operator.products.factoryLine" | hhTranslate: "Factory name: {{name}} · base unit: {{uom}}" : { name: factory.name, uom: factory.baseUomCode } }}
+                @if (!factory.active) {
+                  <strong class="text-warn">{{ "operator.products.factoryInactive" | hhTranslate: "The factory stopped this SKU, so it cannot be put on sale." }}</strong>
+                }
+              </p>
+            } @else if (editingId()) {
+              <p class="hint text-warn">{{ "operator.products.notLinkedHint" | hhTranslate: "This SKU is not in the factory catalog. It can be edited but not put on sale." }}</p>
+            }
+          </fieldset>
+
+          <fieldset>
+            <legend>{{ "operator.products.section.web" | hhTranslate: "What buyers see" }}</legend>
+            <label>
+              {{ "operator.products.name" | hhTranslate: "Name on the web" }}
+              <input [(ngModel)]="draft.name" name="name" maxlength="500" required />
+            </label>
+            <label>
+              {{ "operator.products.description" | hhTranslate: "Description" }}
+              <textarea [(ngModel)]="draft.description" name="description" rows="4" maxlength="4000"></textarea>
+            </label>
+            <div class="row">
+              <label>
+                {{ "operator.products.category" | hhTranslate: "Category" }}
+                <input [(ngModel)]="draft.category" name="category" maxlength="100" />
+              </label>
+              <label>
+                {{ "operator.products.packSize" | hhTranslate: "Pack size" }}
+                <input [(ngModel)]="draft.packSize" name="packSize" maxlength="100" placeholder="500 g" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>{{ "operator.products.section.price" | hhTranslate: "Price and unit" }}</legend>
+            <div class="row">
+              <label>
+                {{ "operator.products.unitPrice" | hhTranslate: "Retail price (VND)" }}
+                <input type="number" min="1" step="1" [(ngModel)]="draft.unitPrice" name="unitPrice" required />
+              </label>
+              <label>
+                {{ "operator.products.wholesalePrice" | hhTranslate: "Wholesale price (VND)" }}
+                <input type="number" min="0" step="1" [(ngModel)]="draft.wholesaleUnitPrice" name="wholesaleUnitPrice" />
+              </label>
+            </div>
+            <div class="row">
+              <label>
+                {{ "operator.products.salesUom" | hhTranslate: "Sales unit" }}
+                <input [(ngModel)]="draft.salesUomCode" name="salesUomCode" maxlength="30" placeholder="bag" />
+              </label>
+              <label>
+                {{ "operator.products.minOrderQty" | hhTranslate: "Minimum order" }}
+                <input type="number" min="1" step="1" [(ngModel)]="draft.minOrderQty" name="minOrderQty" required />
+              </label>
+            </div>
+            @if (factoryRow(); as factory) {
+              @if (draft.salesUomCode && draft.salesUomCode.trim().toLowerCase() !== factory.baseUomCode) {
+                <p class="hint">
+                  {{ "operator.products.uomHint" | hhTranslate: "Orders in {{sales}} are converted to {{base}} at the factory. Make sure the factory has a {{sales}} → {{base}} conversion, or orders will be rejected." : { sales: draft.salesUomCode, base: factory.baseUomCode } }}
+                </p>
+              }
+            }
+            <div class="checks">
+              <label class="check"><input type="checkbox" [(ngModel)]="draft.supportsPrivateLabel" name="supportsPrivateLabel" /> {{ "operator.products.privateLabel" | hhTranslate: "Private label available" }}</label>
+              <label class="check"><input type="checkbox" [(ngModel)]="draft.supportsExport" name="supportsExport" /> {{ "operator.products.export" | hhTranslate: "Export available" }}</label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>{{ "operator.products.section.images" | hhTranslate: "Images" }}</legend>
+            <div class="main-image">
+              @if (draft.imageUrl) {
+                <img [src]="draft.imageUrl" alt="" />
+              } @else {
+                <span class="main-image__empty"><span class="material-icons" aria-hidden="true">add_photo_alternate</span></span>
+              }
+              <div class="main-image__actions">
+                <input #mainInput type="file" accept="image/*" hidden (change)="onImageSelected($event, 'main')" />
+                <hh-action-button
+                  kind="secondary"
+                  icon="upload"
+                  [label]="(uploading() === 'main' ? 'operator.products.uploading' : 'operator.products.uploadMain') | hhTranslate"
+                  [disabled]="!!uploading()"
+                  (pressed)="mainInput.click()"
+                />
+                @if (draft.imageUrl) {
+                  <button type="button" class="link-button" (click)="draft.imageUrl = ''">{{ "operator.products.removeImage" | hhTranslate: "Remove" }}</button>
+                }
+              </div>
+            </div>
+
+            <p class="hint">{{ "operator.products.galleryHint" | hhTranslate: "Gallery: up to {{max}} more images." : { max: maxGallery } }}</p>
+            <ul class="gallery">
+              @for (url of draft.galleryImageUrls; track url) {
+                <li>
+                  <img [src]="url" alt="" />
+                  <span class="gallery__actions">
+                    <button type="button" (click)="makeMainImage(url)" [attr.aria-label]="'operator.products.makeMain' | hhTranslate: 'Use as main image'">
+                      <span class="material-icons" aria-hidden="true">star</span>
+                    </button>
+                    <button type="button" (click)="removeGalleryImage(url)" [attr.aria-label]="'operator.products.removeImage' | hhTranslate: 'Remove'">
+                      <span class="material-icons" aria-hidden="true">delete</span>
+                    </button>
+                  </span>
+                </li>
+              }
+              @if (draft.galleryImageUrls.length < maxGallery) {
+                <li>
+                  <input #galleryInput type="file" accept="image/*" multiple hidden (change)="onImageSelected($event, 'gallery')" />
+                  <button type="button" class="gallery__add" [disabled]="!!uploading()" (click)="galleryInput.click()">
+                    <span class="material-icons" aria-hidden="true">{{ uploading() === "gallery" ? "hourglass_top" : "add" }}</span>
+                    <span class="visually-hidden">{{ "operator.products.addGallery" | hhTranslate: "Add images" }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </fieldset>
+
+          <label class="check check--strong">
+            <input type="checkbox" [(ngModel)]="draft.isActive" name="isActive" />
+            {{ "operator.products.isActive" | hhTranslate: "Show on the buyer web" }}
+          </label>
+
+          @if (formError()) {
+            <p class="notice notice--error" role="alert">{{ formError() | hhTranslate }}</p>
+          }
+
+          <div class="product-editor__actions">
+            <hh-action-button
+              kind="primary"
+              icon="save"
+              type="submit"
+              [label]="(saving() ? 'operator.products.saving' : 'operator.products.save') | hhTranslate"
+              [disabled]="saving() || !!uploading()"
+            />
+            <hh-action-button kind="secondary" icon="close" [label]="'operator.products.cancel' | hhTranslate: 'Cancel'" (pressed)="closeEditor()" />
+          </div>
+        </form>
+      }
+    </div>
+  }
+</hh-page-layout>

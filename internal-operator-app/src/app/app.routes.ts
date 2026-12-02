@@ -124,6 +124,11 @@ export const routes: Routes = [
       import("./features/users/users-page.component").then((m) => m.UsersPageComponent),
   },
   {
+    path: "products",
+    canActivate: [authGuard, operatorPortalGuard],
+    loadComponent: () => import("./features/products/products-page.component").then((m) => m.ProductsPageComponent),
+  },
+  {
     path: "orders",
     canActivate: [authGuard, operatorPortalGuard],
     loadComponent: () =>

@@ -53,6 +53,13 @@ const BASE_NAV: readonly PortalNavItem[] = [
     fallback: "Users",
   },
   {
+    id: "products",
+    route: "/products",
+    icon: "inventory_2",
+    labelKey: "operator.products.nav",
+    fallback: "Products",
+  },
+  {
     id: "orders",
     route: "/orders",
     icon: "receipt_long",
@@ -175,11 +182,11 @@ function buildNavItems(workspace: OperatorWorkspace): readonly PortalNavItem[] {
   const byId = (ids: readonly string[]) =>
     [...BASE_NAV, ...MANUFACTURING_NAV].filter((item) => ids.includes(item.id));
   if (workspace === "buyer") {
-    return byId(["dashboard", "master-data", "content", "rfqs", "orders", "users"]);
+    return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "users"]);
   }
   return hasManufacturing
     ? byId(["dashboard", "inventory", "production", "procurement", "traceability", "recipes", "product-specifications", "quality-inspections", "deviations", "capas", "forecast", "sales-allocation", "maintenance"])
-    : byId(["dashboard", "users", "orders", "content", "rfqs"]);
+    : byId(["dashboard", "users", "products", "orders", "content", "rfqs"]);
 }
 
 function buildNavSections(items: readonly PortalNavItem[], workspace: OperatorWorkspace): readonly PortalNavSection[] {
@@ -187,7 +194,7 @@ function buildNavSections(items: readonly PortalNavItem[], workspace: OperatorWo
   if (workspace === "buyer") {
     return [
       { id: "overview", labelKey: "admin.menuOverview", fallback: "Overview", items: byId(["dashboard"]) },
-      { id: "catalog", labelKey: "buyer.nav.catalog", fallback: "Catalog & pricing", items: byId(["master-data"]) },
+      { id: "catalog", labelKey: "buyer.nav.catalog", fallback: "Catalog & pricing", items: byId(["products", "master-data"]) },
       { id: "content", labelKey: "operator.content.nav", fallback: "Content", items: byId(["content"]) },
       { id: "sales", labelKey: "customerPortal.salesSection", fallback: "Sales", items: byId(["rfqs", "orders"]) },
       { id: "workspace", labelKey: "customerPortal.identityAdministration", fallback: "Workspace", items: byId(["users"]) },

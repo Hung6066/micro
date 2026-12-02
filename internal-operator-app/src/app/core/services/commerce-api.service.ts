@@ -8,6 +8,68 @@ import {
 } from "@his-hope/frontend-foundation/contracts";
 import { environment } from "../../../environments/environment";
 
+/** Selling product as CommerceService stores it (prices, media, sales unit). */
+export interface CommerceProduct {
+  id: string;
+  sku: string;
+  name: string;
+  description: string;
+  unitPrice: number;
+  wholesaleUnitPrice: number;
+  minOrderQty: number;
+  supportsPrivateLabel: boolean;
+  supportsExport: boolean;
+  tenantKey: string;
+  category?: string | null;
+  packSize?: string | null;
+  imageUrl?: string | null;
+  galleryImageUrls?: string[] | null;
+  isActive: boolean;
+  salesUomCode?: string | null;
+}
+
+/** A selling product joined with the factory master row it is linked to by SKU. */
+export interface CommerceAdminProduct {
+  product: CommerceProduct;
+  linkedToManufacturing: boolean;
+  manufacturingName?: string | null;
+  baseUomCode?: string | null;
+  manufacturingActive?: boolean | null;
+}
+
+export interface CommerceAdminProductList {
+  manufacturingCatalogSynced: boolean;
+  items: CommerceAdminProduct[];
+}
+
+/** Commerce's read-only mirror of a ManufacturingService product (owner of SKU, name, base unit, active). */
+export interface ManufacturingCatalogProduct {
+  tenantKey: string;
+  sku: string;
+  manufacturingProductId: string;
+  name: string;
+  baseUomCode: string;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface UpsertCommerceProductRequest {
+  sku: string;
+  name: string;
+  description: string;
+  unitPrice: number;
+  wholesaleUnitPrice: number;
+  minOrderQty: number;
+  supportsPrivateLabel: boolean;
+  supportsExport: boolean;
+  category: string;
+  packSize: string;
+  imageUrl: string;
+  galleryImageUrls: string[];
+  isActive: boolean;
+  salesUomCode: string;
+}
+
 @Injectable({ providedIn: "root" })
 export class CommerceApiService {
   private readonly http = inject(HttpClient);
@@ -23,5 +85,21 @@ export class CommerceApiService {
 
   respondToRfq(rfqId: string, body: HisHopeRespondCommerceRfqRequest) {
     return this.http.patch<HisHopeCommerceRfqDto>(`${this.base}/rfqs/${rfqId}/respond`, body);
+  }
+
+  getAdminProducts() {
+    return this.http.get<CommerceAdminProductList>(`${this.base}/admin/products`);
+  }
+
+  getManufacturingCatalog() {
+    return this.http.get<{ items: ManufacturingCatalogProduct[] }>(`${this.base}/admin/manufacturing-products`);
+  }
+
+  createProduct(body: UpsertCommerceProductRequest) {
+    return this.http.post<CommerceProduct>(`${this.base}/admin/products`, body);
+  }
+
+  updateProduct(productId: string, body: UpsertCommerceProductRequest) {
+    return this.http.put<CommerceProduct>(`${this.base}/admin/products/${productId}`, body);
   }
 }
