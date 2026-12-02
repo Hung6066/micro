@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.DataProtection;
 using His.Hope.Configuration;
 using His.Hope.SharedKernel.Protocol;
 using His.Hope.ServiceDefaults;
+using His.Hope.ApiGateway;
 
 His.Hope.Configuration.PlatformPki.Materialize();
 var builder = WebApplication.CreateBuilder(args);
@@ -210,14 +211,28 @@ var redisConnection = RuntimeConfigurationExtensions.ToRedisConnectionString(
     runtimeEndpoints.GetRequired("redis"));
 var redis = RedisConnectionFactory.Connect(redisConnection, builder.Configuration);
 builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
-builder.Services.AddDataProtection()
-    .SetApplicationName("His.Hope.IdentityService")
-    .PersistKeysToStackExchangeRedis(
-        redis,
-        builder.Configuration[HisHopeConfigurationKeys.DataProtectionKeyName]
-            ?? "HisHope:IdentityService:DataProtection:Keys")
-    // Shared key ring: must read Vault-transit-encrypted keys written by any ring member.
-    .UseHisHopeKeyEncryption(builder.Configuration);
+// Sessions and the session-token key ring belong to IdentityService. With a per-service Redis
+// prefix (Openship) they live under IdentityService's prefix, so read them there; otherwise the
+// gateway would find no session, attach no bearer and every downstream API would answer 401.
+var identitySessionRedis = new IdentitySessionRedis(redis, IdentitySessionRedis.ReadPrefix(builder.Configuration));
+builder.Services.AddSingleton(identitySessionRedis);
+var dataProtectionKeyRing = builder.Configuration[HisHopeConfigurationKeys.DataProtectionKeyName]
+    ?? "HisHope:IdentityService:DataProtection:Keys";
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("His.Hope.IdentityService");
+if (identitySessionRedis.IdentityKeyPrefix is null)
+{
+    dataProtection.PersistKeysToStackExchangeRedis(redis, dataProtectionKeyRing);
+}
+else
+{
+    // Read-only consumer of IdentityService's ring: IdentityService generates and rotates keys.
+    builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(options =>
+        options.XmlRepository = identitySessionRedis.CreateKeyRingRepository(dataProtectionKeyRing));
+    dataProtection.DisableAutomaticKeyGeneration();
+}
+// Shared key ring: must read Vault-transit-encrypted keys written by any ring member.
+dataProtection.UseHisHopeKeyEncryption(builder.Configuration);
 builder.Services.AddSingleton<SessionTokenProtector>();
 
 builder.Services.AddGrpc();
@@ -386,15 +401,16 @@ app.Use(async (context, next) =>
         (!cookieBackedIdentityRoute || continuityRoute) &&
         (!context.Request.Headers.ContainsKey("Authorization") || continuityRoute))
     {
-        var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+        var sessions = context.RequestServices.GetRequiredService<IdentitySessionRedis>();
         var tokenProtector = context.RequestServices.GetRequiredService<SessionTokenProtector>();
-        var db = redis.GetDatabase();
-        var sessionJson = await db.StringGetAsync($"session:{sessionId}");
-        if (sessionJson.HasValue)
+        var sessionLogger = context.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("His.Hope.ApiGateway.SessionBridge");
+        var sessionJson = await sessions.GetSessionJsonAsync(sessionId!, sessionLogger);
+        if (sessionJson is not null)
         {
             try
             {
-                using var document = JsonDocument.Parse((string)sessionJson!);
+                using var document = JsonDocument.Parse(sessionJson);
                 if (document.RootElement.TryGetProperty("Jwt", out var jwtElement))
                 {
                     var protectedJwt = jwtElement.GetString();
@@ -423,9 +439,12 @@ app.Use(async (context, next) =>
                     }
                 }
             }
-            catch (System.Security.Cryptography.CryptographicException)
+            catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or RedisException)
             {
-                // Never forward plaintext or invalid session tokens.
+                // Never forward plaintext or invalid session tokens. Log it: a silent failure here
+                // shows up downstream only as an unexplained 401 (key ring mismatch or unreadable ring).
+                sessionLogger.LogWarning("Browser session token could not be unprotected ({Reason}); request forwarded without a bearer.",
+                    exception.Message);
             }
         }
     }
@@ -448,14 +467,15 @@ app.Use(async (context, next) =>
         {
             var csrfCookie = context.Request.Cookies["hishop_csrf"];
             var csrfHeader = context.Request.Headers["X-CSRF-Token"].FirstOrDefault();
-            var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-            var sessionJson = await redis.GetDatabase().StringGetAsync($"session:{sessionId}");
+            var sessions = context.RequestServices.GetRequiredService<IdentitySessionRedis>();
+            var sessionJson = await sessions.GetSessionJsonAsync(sessionId,
+                context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("His.Hope.ApiGateway.SessionBridge"));
             var valid = false;
-            if (sessionJson.HasValue && !string.IsNullOrWhiteSpace(csrfCookie) && !string.IsNullOrWhiteSpace(csrfHeader))
+            if (sessionJson is not null && !string.IsNullOrWhiteSpace(csrfCookie) && !string.IsNullOrWhiteSpace(csrfHeader))
             {
                 try
                 {
-                    using var document = JsonDocument.Parse((string)sessionJson!);
+                    using var document = JsonDocument.Parse(sessionJson);
                     var expected = document.RootElement.TryGetProperty("CsrfToken", out var csrf)
                         ? csrf.GetString()
                         : null;

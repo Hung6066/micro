@@ -276,6 +276,9 @@ services:
       SERVICE_COMMERCE_URL: http://commerceservice:5015
       SERVICE_CONTENT_URL: http://contentservice:5016
       SERVICE_MANUFACTURING_URL: http://manufacturingservice:5050
+      # Browser sessions and their key ring live under IdentityService's Redis prefix (read-only grant
+      # from Openship 83c10cc4d); without this the gateway attaches no bearer and APIs answer 401.
+      Gateway__IdentityRedisKeyPrefix: ${GATEWAY_IDENTITY_REDIS_KEY_PREFIX:-proj_yjgzp0J1iU4amRKd:svc_hX-2gCes20kQfGGg:production:}
       Otlp__Endpoint: ${OBSERVABILITY_OTEL_EXPORTER_OTLP_ENDPOINT:-https://openship-project-otel.os-93c33576-micro-production.svc.cluster.local:4317}
       OpenTelemetry__OtlpEndpoint: ${OBSERVABILITY_OTEL_EXPORTER_OTLP_ENDPOINT:-https://openship-project-otel.os-93c33576-micro-production.svc.cluster.local:4317}
       OTEL_EXPORTER_OTLP_CERTIFICATE: /etc/openship-tracing/ca.crt
