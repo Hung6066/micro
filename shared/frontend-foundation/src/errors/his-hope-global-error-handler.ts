@@ -2,6 +2,7 @@ import { ErrorHandler, Injectable } from "@angular/core";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeErrorReportingService } from "../http/his-hope-error-reporting.service";
 import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { reloadOnceForStaleChunk } from "./his-hope-stale-chunk";
 
 /** Catches otherwise-uncaught errors (template/render errors, rejected
  *  promises Angular surfaces, RxJS subscriptions without an error handler)
@@ -16,6 +17,9 @@ export class HisHopeGlobalErrorHandler implements ErrorHandler {
   ) {}
 
   handleError(error: unknown): void {
+    // A tab from before a deploy asks for a lazy chunk the new build no longer has:
+    // load the new build instead of showing "an error occurred".
+    if (reloadOnceForStaleChunk(error)) return;
     const message = this.describe(error);
     console.error("[His.Hope] Unhandled error:", error);
     this.errorReporting.report({
