@@ -54,96 +54,13 @@ public partial class IdentityService : IIdentityService
     }
 
     /// <summary>
-    /// Loads permission codes for the given set of role names.
-    /// Queries the RolePermission join table via the IdentityDbContext.
+    /// Effective permissions of a user holding <paramref name="roleNames"/>, from the
+    /// resolver shared with the OIDC token builder and the IAM analyzer.
     /// </summary>
-    private async Task<List<string>> GetPermissionsForRolesAsync(IEnumerable<string> roleNames, Guid? userId = null, CancellationToken ct = default)
+    private async Task<List<string>> GetPermissionsForRolesAsync(IEnumerable<string> roleNames, Guid userId, CancellationToken ct = default)
     {
-        var roleIds = await _context.Roles
-            .Where(r => roleNames.Contains(r.Name!))
-            .Select(r => r.Id)
-            .ToListAsync(ct);
-
-        var permissions = await _context.RolePermissions
-            .Where(rp => roleIds.Contains(rp.RoleId))
-            .Select(rp => rp.PermissionCode)
-            .Distinct()
-            .ToListAsync(ct);
-
-        if (userId is Guid subjectUserId)
-        {
-            var now = DateTime.UtcNow;
-
-            // IAM control-plane assignments are the authoritative extension to
-            // legacy ASP.NET Identity roles. Only active, published sets are
-            // projected into a human token, and group assignments are resolved
-            // through server-side membership (never from frontend claims).
-            var groupIds = await _context.IamGroupMemberships
-                .Where(membership => membership.UserId == subjectUserId)
-                .Join(_context.IamGroups.Where(group => group.IsActive), membership => membership.GroupId, group => group.Id, (_, group) => group.Id)
-                .ToListAsync(ct);
-            var assignedSetJson = await _context.IamPermissionSetAssignments
-                .Where(assignment => assignment.Status == "active" &&
-                    (assignment.ExpiresAt == null || assignment.ExpiresAt > now) &&
-                    ((assignment.PrincipalType == "human" && assignment.PrincipalId == subjectUserId) ||
-                     (assignment.PrincipalType == "group" && groupIds.Contains(assignment.PrincipalId))))
-                .Join(_context.IamPermissionSets.Where(set => set.LifecycleStatus == "published"),
-                    assignment => assignment.PermissionSetId,
-                    set => set.Id,
-                    (_, set) => set.PermissionsJson)
-                .ToListAsync(ct);
-            var registeredPrefixes = await _context.IamServiceDefinitions
-                .Select(service => service.PermissionPrefix)
-                .ToArrayAsync(ct);
-            foreach (var permissionsJson in assignedSetJson)
-            {
-                try
-                {
-                    var assignedPermissions = JsonSerializer.Deserialize<string[]>(permissionsJson) ?? [];
-                    permissions.AddRange(assignedPermissions.Where(permission =>
-                        PermissionCatalogRules.IsValid(permission, registeredPrefixes) &&
-                        !permissions.Contains(permission, StringComparer.OrdinalIgnoreCase)));
-                }
-                catch (JsonException)
-                {
-                    LogMalformedPermissionSet(_logger, subjectUserId);
-                }
-            }
-
-            var breakGlassPermissions = await _context.BreakGlassRequests
-                .Where(request => request.SubjectUserId == subjectUserId && request.Status == "approved" && request.RevokedAt == null && request.ExpiresAt > now)
-                .Select(request => request.PermissionCode)
-                .Distinct()
-                .ToListAsync(ct);
-            permissions.AddRange(breakGlassPermissions.Where(permission => !permissions.Contains(permission, StringComparer.OrdinalIgnoreCase)));
-
-            // A human permission boundary is a hard upper envelope. If one is
-            // present, every role, group and break-glass grant must fit inside
-            // its allow-list before the token is minted.
-            var boundaries = await _context.IamPermissionBoundaries
-                .Where(boundary => boundary.IsActive && boundary.PrincipalType == "human" && boundary.PrincipalId == subjectUserId)
-                .Select(boundary => boundary.AllowedPermissionsJson)
-                .ToListAsync(ct);
-            foreach (var allowedJson in boundaries)
-            {
-                try
-                {
-                    var allowed = (JsonSerializer.Deserialize<string[]>(allowedJson) ?? [])
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    permissions = permissions
-                        .Where(allowed.Contains)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-                }
-                catch (JsonException)
-                {
-                    LogMalformedPermissionBoundary(_logger, subjectUserId);
-                    permissions = [];
-                }
-            }
-        }
-
-        return permissions;
+        var resolution = await EffectivePermissionResolver.ResolveForUserAsync(_context, userId, roleNames, _logger, ct);
+        return resolution.Permissions.ToList();
     }
 
     public async Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(
@@ -678,12 +595,6 @@ public partial class IdentityService : IIdentityService
             LogSecurityEventFailed(_logger, ex, eventType);
         }
     }
-
-    [LoggerMessage(EventId = 4301, Level = LogLevel.Warning, Message = "Malformed IAM permission set for subject {SubjectUserId}.")]
-    private static partial void LogMalformedPermissionSet(ILogger logger, Guid subjectUserId);
-
-    [LoggerMessage(EventId = 4302, Level = LogLevel.Warning, Message = "Malformed IAM permission boundary for subject {SubjectUserId}.")]
-    private static partial void LogMalformedPermissionBoundary(ILogger logger, Guid subjectUserId);
 
     [LoggerMessage(EventId = 4303, Level = LogLevel.Warning, Message = "Locked account login attempt for user {UserId} from {IpAddress}; remaining lockout minutes {RemainingMinutes}.")]
     private static partial void LogLockedAccountAttempt(ILogger logger, Guid userId, string? ipAddress, double remainingMinutes);

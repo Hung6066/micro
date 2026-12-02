@@ -470,9 +470,21 @@ export class RoleEditDialogComponent implements OnInit {
       )
       .subscribe((result) => {
         if (result) {
-          this.toast.success(this.i18n.t("admin.roleSaved", "Role saved"), {
-            duration: 2000,
-          });
+          // 202: the role is assigned to users and four-eyes approval is on.
+          // Nothing changed yet; the approver applies it from the change
+          // request queue.
+          const pendingApproval = Boolean(
+            (result as { changeRequestId?: string }).changeRequestId,
+          );
+          this.toast.success(
+            pendingApproval
+              ? this.i18n.t(
+                  "admin.authorizationChangeCreated",
+                  "Approval request created. After approval, the approving administrator applies it from Authorization change requests.",
+                )
+              : this.i18n.t("admin.roleSaved", "Role saved"),
+            { duration: pendingApproval ? 5000 : 2000 },
+          );
           this.dialogRef.close(true);
         }
       });

@@ -870,6 +870,8 @@ public static class IdentityServiceRegistrationExtensions
         // LDAP Sync service (disabled by default)
         builder.Services.AddScoped<ExternalIdentityProviderRuntime>();
         builder.Services.AddScoped<LdapSyncService>();
+        // Leaver paths outside the API layer (LDAP sync) end sessions through this.
+        builder.Services.AddScoped<His.Hope.IdentityService.Application.Interfaces.IUserSessionRevoker, His.Hope.IdentityService.Api.Services.UserSessionRevoker>();
         if (!builder.Environment.IsEnvironment("Testing"))
             builder.Services.AddHostedService<LdapBackgroundService>();
         builder.Services.AddOptions<IdentityRetentionOptions>()

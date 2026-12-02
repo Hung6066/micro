@@ -688,13 +688,6 @@ public class CustomPopulateTokenClaims :
             identity.AddClaim(new Claim("facility_ids", string.Join(",", memberships.Distinct(StringComparer.OrdinalIgnoreCase))));
         }
 
-        var permissions = await _dbContext.RolePermissions.AsNoTracking()
-            .TagWith("Identity.Oidc.ResolveRolePermissions")
-            .Where(rp => roles.Contains(rp.Role.Name!))
-            .Select(rp => rp.PermissionCode)
-            .Distinct()
-            .ToListAsync(context.CancellationToken);
-
         var groupIds = await _dbContext.IamGroupMemberships.AsNoTracking()
             .TagWith("Identity.Oidc.ResolveUserGroups")
             .Where(membership => membership.UserId == user.Id)
@@ -723,71 +716,20 @@ public class CustomPopulateTokenClaims :
             policyClaim.SetDestinations(OpenIddictConstants.Destinations.AccessToken);
             identity.AddClaim(policyClaim);
         }
-        var assignedSetJson = await _dbContext.IamPermissionSetAssignments.AsNoTracking()
-            .TagWith("Identity.Oidc.ResolvePermissionSets")
-            .Where(assignment => assignment.Status == AuthorizationConstants.LifecycleStatuses.Active &&
-                (assignment.ExpiresAt == null || assignment.ExpiresAt > DateTime.UtcNow) &&
-                ((assignment.PrincipalType == AuthorizationConstants.PrincipalTypes.Human && assignment.PrincipalId == user.Id) ||
-                 (assignment.PrincipalType == "group" && groupIds.Contains(assignment.PrincipalId))))
-            .Join(_dbContext.IamPermissionSets.AsNoTracking().Where(set => set.LifecycleStatus == AuthorizationConstants.LifecycleStatuses.Published),
-                assignment => assignment.PermissionSetId,
-                set => set.Id,
-                (_, set) => set.PermissionsJson)
-            .ToListAsync(context.CancellationToken);
-        var registeredPrefixes = await _dbContext.IamServiceDefinitions.AsNoTracking()
-            .Where(item => item.IsActive).Select(item => item.PermissionPrefix)
-            .ToListAsync(context.CancellationToken);
-        foreach (var json in assignedSetJson)
+        // Effective permissions come from the shared resolver, which the IAM
+        // analyzer also uses, so what an administrator sees there is exactly what
+        // this token carries: role permissions, published permission sets assigned
+        // to the user or an active group, approved break-glass grants, restricted
+        // to the server catalog and intersected with every active boundary.
+        var resolution = await EffectivePermissionResolver.ResolveTokenPermissionsAsync(
+            _dbContext, _configuration, user.Id, roles, _logger, context.CancellationToken);
+        foreach (var constraintsJson in resolution.ResourceConstraintsJson)
         {
-            try
-            {
-                permissions.AddRange((JsonSerializer.Deserialize<string[]>(json) ?? [])
-                    .Where(code => PermissionCatalogRules.IsValid(code, registeredPrefixes)));
-            }
-            catch (JsonException)
-            {
-                _logger.LogWarning("Ignoring malformed IAM permission set JSON for user {UserId}.", user.Id);
-            }
+            var constraints = new Claim("authorization_constraints", constraintsJson);
+            constraints.SetDestinations(OpenIddictConstants.Destinations.AccessToken);
+            identity.AddClaim(constraints);
         }
-
-        permissions.AddRange(await _dbContext.BreakGlassRequests.AsNoTracking()
-            .TagWith("Identity.Oidc.ResolveBreakGlassPermissions")
-            .Where(item => item.SubjectUserId == user.Id && item.Status == "approved" &&
-                item.RevokedAt == null && item.ExpiresAt > DateTime.UtcNow)
-            .Select(item => item.PermissionCode)
-            .ToListAsync(context.CancellationToken));
-
-        var boundaries = await _dbContext.IamPermissionBoundaries.AsNoTracking()
-            .TagWith("Identity.Oidc.ResolveUserPermissionBoundaries")
-            .Where(item => item.IsActive && item.PrincipalType == AuthorizationConstants.PrincipalTypes.Human && item.PrincipalId == user.Id)
-            .ToListAsync(context.CancellationToken);
-        foreach (var boundary in boundaries)
-        {
-            try
-            {
-                var allowed = (JsonSerializer.Deserialize<string[]>(boundary.AllowedPermissionsJson) ?? [])
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                permissions = permissions.Where(allowed.Contains).ToList();
-                if (!string.IsNullOrWhiteSpace(boundary.ResourceConstraintsJson))
-                {
-                    var constraints = new Claim("authorization_constraints", boundary.ResourceConstraintsJson);
-                    constraints.SetDestinations(OpenIddictConstants.Destinations.AccessToken);
-                    identity.AddClaim(constraints);
-                }
-            }
-            catch (JsonException)
-            {
-                _logger.LogError("Denying permissions because boundary JSON is malformed for user {UserId}.", user.Id);
-                permissions = [];
-            }
-        }
-
-        permissions = permissions
-            .Where(code => PermissionCatalogRules.IsValid(code, registeredPrefixes))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (configuredSuperAdminIds.Any(id => string.Equals(id, user.Id.ToString(), StringComparison.OrdinalIgnoreCase)))
-            permissions = PrivilegedIdentityPermissionBoundary.Filter(permissions).ToList();
+        var permissions = resolution.Permissions;
         if (permissions.Count > 0)
         {
             var permissionsClaim = new Claim(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.Permissions, string.Join(",", permissions));

@@ -11,6 +11,8 @@ import { CommonModule } from "@angular/common";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { catchError, of } from "rxjs";
 import {
+  HisHopeDataTableColumn,
+  HisHopeDataTableComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeTableStateComponent,
@@ -21,9 +23,14 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { User } from "../../core/contracts/admin.contracts";
+import { IamEffectiveAccessResult } from "../../core/contracts/iam.contracts";
 import { IamApiService } from "../../core/services/iam-api.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
+import {
+  describePermissionRemoval,
+  describePermissionSources,
+} from "./effective-permission-format";
 
 import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
 @Component({
@@ -32,6 +39,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
   imports: [
     HisHopeActionButtonComponent,
     CommonModule,
+    HisHopeDataTableComponent,
     ReactiveFormsModule,
     HisHopePageHeaderComponent,
     HisHopePageLayoutComponent,
@@ -47,7 +55,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
       [subtitle]="
         'admin.effectiveAccessSubtitle'
           | hhTranslate
-            : 'Resolve a principal’s effective permissions from assignments and boundaries.'
+            : 'Exactly the permissions the user’s access token carries: legacy roles, permission sets assigned directly or through a group, and approved break-glass grants, limited by permission boundaries.'
       "
     /><hh-toolbar hhPageToolbar [label]="'admin.effectiveAccess' | hhTranslate"
       ><hh-action-button
@@ -101,8 +109,30 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
         [label]="'admin.retry' | hhTranslate: 'Retry'"
         (pressed)="load()"
     /></hh-table-state>
-    <pre *ngIf="result">{{ result | json }}</pre>
+    <ng-container *ngIf="result">
+      <p class="summary">{{ summary }}</p>
+      <hh-data-table
+        [label]="'admin.effectiveAccessGranted' | hhTranslate: 'Granted permissions'"
+        [columns]="grantedColumns"
+        [rows]="grantedRows"
+        [empty]="!grantedRows.length"
+        emptyMessage="admin.effectiveAccessNoPermissions"
+      />
+      <h3 class="section-title">
+        {{ "admin.effectiveAccessRemoved" | hhTranslate: "Granted but not in the token" }}
+      </h3>
+      <hh-data-table
+        [label]="'admin.effectiveAccessRemoved' | hhTranslate: 'Granted but not in the token'"
+        [columns]="removedColumns"
+        [rows]="removedRows"
+        [empty]="!removedRows.length"
+        emptyMessage="admin.effectiveAccessNothingRemoved"
+      />
+    </ng-container>
   </hh-page-layout>`,
+  styles: [
+    ".summary{margin:var(--space-md) 0;color:var(--text-secondary)}.section-title{margin:var(--space-lg) 0 var(--space-sm)}",
+  ],
 })
 export class IamEffectiveAccessPageComponent implements OnInit {
   private readonly api = inject(IamApiService);
@@ -114,7 +144,7 @@ export class IamEffectiveAccessPageComponent implements OnInit {
   readonly formGroup = new FormGroup({
     selectedUserId: new FormControl("", { nonNullable: true }),
   });
-  result: unknown;
+  result: IamEffectiveAccessResult | null = null;
   error = "";
   readonly state = new AdminResourceStateController<User[]>({
     destroyRef: this.destroyRef,
@@ -124,6 +154,41 @@ export class IamEffectiveAccessPageComponent implements OnInit {
   });
   get loadingUsers(): boolean {
     return this.state.loading;
+  }
+  get summary(): string {
+    return this.i18n.t("admin.effectiveAccessSummary", "{{count}} permissions in the access token.", {
+      count: this.result?.permissions.length ?? 0,
+    });
+  }
+  get grantedColumns(): HisHopeDataTableColumn[] {
+    this.i18n.locale();
+    return [
+      { key: "code", label: this.i18n.t("admin.permission", "Permission") },
+      { key: "source", label: this.i18n.t("admin.effectiveAccessSource", "Granted by"), sortable: false },
+    ];
+  }
+  get removedColumns(): HisHopeDataTableColumn[] {
+    return [
+      ...this.grantedColumns,
+      { key: "removedBy", label: this.i18n.t("admin.effectiveAccessRemovedBy", "Why it is not in the token"), sortable: false },
+    ];
+  }
+  /** One row per token permission with every grant that produced it. */
+  get grantedRows(): Record<string, unknown>[] {
+    const result = this.result;
+    if (!result) return [];
+    const grants = new Map((result.grants ?? []).map((grant) => [grant.code, grant.sources]));
+    return result.permissions.map((code) => ({
+      code,
+      source: describePermissionSources(this.i18n, grants.get(code)),
+    }));
+  }
+  get removedRows(): Record<string, unknown>[] {
+    return (this.result?.removed ?? []).map((item) => ({
+      code: item.code,
+      source: describePermissionSources(this.i18n, item.sources),
+      removedBy: describePermissionRemoval(this.i18n, item.removedBy),
+    }));
   }
   constructor() {
     effect(() => {

@@ -1,3 +1,4 @@
+using His.Hope.IdentityService.Application.Interfaces;
 using His.Hope.IdentityService.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +10,12 @@ namespace His.Hope.IdentityService.Infrastructure.Services;
 public sealed class LdapSyncService(
     ExternalIdentityProviderRuntime runtime,
     UserManager<User> userManager,
-    ILogger<LdapSyncService> logger)
+    ILogger<LdapSyncService> logger,
+    IUserSessionRevoker sessionRevoker)
 {
+    /// <summary>Audit source of the sessions this sync revokes.</summary>
+    public const string AuditSource = "ldap-sync";
+
     public async Task SyncAsync(CancellationToken ct = default)
     {
         var config = await runtime.GetLdapAsync(ct);
@@ -94,6 +99,7 @@ public sealed class LdapSyncService(
         user.LastName = profile.LastName ?? user.LastName;
         // The directory may disable an account, but it must never re-enable one an
         // administrator disabled locally.
+        var deactivated = !isNew && user.IsActive && !profile.IsActive;
         if (isNew)
             user.IsActive = profile.IsActive;
         else if (!profile.IsActive)
@@ -102,6 +108,14 @@ public sealed class LdapSyncService(
         var result = isNew ? await userManager.CreateAsync(user) : await userManager.UpdateAsync(user);
         if (!result.Succeeded)
             throw new InvalidOperationException("Unable to provision LDAP user.");
+        if (deactivated)
+        {
+            // A leaver disabled in the directory loses every session now, like the
+            // HR and SCIM leaver paths, instead of keeping access until token expiry.
+            await userManager.UpdateSecurityStampAsync(user);
+            await sessionRevoker.RevokeAllAsync(user.Id, AuditSource,
+                "Account disabled in the LDAP directory.", ct);
+        }
 
         // Mark the account as directory-managed. The sync uses this marker to
         // decide which accounts it is allowed to disable.
@@ -162,6 +176,17 @@ public sealed class LdapSyncService(
             user.IsActive = false;
             await userManager.UpdateAsync(user);
             await userManager.UpdateSecurityStampAsync(user);
+            try
+            {
+                await sessionRevoker.RevokeAllAsync(user.Id, AuditSource,
+                    "Account no longer present in the LDAP directory.", ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The account is already disabled, so it cannot sign in or refresh;
+                // keep deactivating the remaining leavers and surface the failure.
+                logger.LogError(ex, "Revoking the sessions of LDAP leaver {UserId} failed", user.Id);
+            }
         }
     }
 

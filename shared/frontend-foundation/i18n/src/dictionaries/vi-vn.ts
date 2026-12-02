@@ -184,6 +184,37 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     maxSessionSeconds: "Thời lượng phiên tối đa (giây)",
     permission: "Quyền",
     policySimulator: "Mô phỏng policy",
+    policySimulatorSubtitle:
+      "Kiểm tra access token của người dùng có chứa một quyền hay không, và vai trò, bộ quyền, nhóm, quyền khẩn cấp hoặc giới hạn quyền nào quyết định.",
+    policySimulatorGranted: "Cho phép: access token chứa quyền {{permission}}.",
+    policySimulatorRemoved:
+      "Từ chối: quyền {{permission}} được cấp nhưng bị loại bỏ trước khi phát hành token.",
+    policySimulatorInactive:
+      "Từ chối: tài khoản đã bị vô hiệu hóa nên không thể nhận token.",
+    policySimulatorNotGranted:
+      "Từ chối: không có vai trò, bộ quyền, nhóm hoặc quyền khẩn cấp nào cấp quyền {{permission}}.",
+    policySimulatorAllowed: "Cho phép",
+    policySimulatorDenied: "Từ chối",
+    effectiveAccessSubtitle:
+      "Chính xác các quyền mà access token của người dùng chứa: vai trò cũ, bộ quyền được gán trực tiếp hoặc qua nhóm và quyền khẩn cấp đã được phê duyệt, trong giới hạn của permission boundary.",
+    effectiveAccessSummary: "Access token chứa {{count}} quyền.",
+    effectiveAccessGranted: "Quyền được cấp",
+    effectiveAccessRemoved: "Được cấp nhưng không có trong token",
+    effectiveAccessSource: "Được cấp bởi",
+    effectiveAccessRemovedBy: "Lý do không có trong token",
+    effectiveAccessNoPermissions: "Access token không chứa quyền nào.",
+    effectiveAccessNothingRemoved: "Không có quyền được cấp nào bị loại bỏ.",
+    permissionSourceRole: "Vai trò {{name}}",
+    permissionSourceSetViaGroup: "Bộ quyền {{name}} qua nhóm {{group}}",
+    permissionSourceSetDirect: "Bộ quyền {{name}} (gán trực tiếp)",
+    permissionSourceBreakGlass: "Quyền khẩn cấp #{{id}}",
+    permissionRemovedByBoundary: "Bị loại bởi permission boundary #{{id}}",
+    permissionRemovedByMalformedBoundary:
+      "Permission boundary #{{id}} bị lỗi định dạng nên mọi quyền đều bị từ chối",
+    permissionRemovedByCatalog:
+      "Không có trong danh mục quyền hoặc namespace của dịch vụ đang hoạt động",
+    permissionRemovedBySuperAdminBoundary:
+      "Token của super admin chỉ chứa quyền control-plane",
     revocations: "Thu hồi quyền",
     rulesJson: "JSON rules",
     select: "Chọn",
@@ -592,7 +623,31 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       approved: "Đã phê duyệt",
       rejected: "Đã từ chối",
       expired: "Đã hết hạn",
+      executed: "Đã áp dụng",
     },
+    authorizationChangeCreated:
+      "Đã tạo yêu cầu phê duyệt. Sau khi được phê duyệt, quản trị viên phê duyệt sẽ áp dụng thay đổi tại trang Yêu cầu thay đổi phân quyền.",
+    authorizationChangeApply: "Áp dụng",
+    authorizationChangeApplied: "Đã áp dụng",
+    authorizationChangeAppliedAt: "Đã áp dụng",
+    authorizationChangeAppliedToast: "Đã áp dụng thay đổi được phê duyệt.",
+    authorizationChangeApplyApproverOnly:
+      "Chỉ quản trị viên đã phê duyệt mới có thể áp dụng thay đổi này.",
+    authorizationChangeApplyExpired:
+      "Phê duyệt đã hết hạn trước khi thay đổi được áp dụng. Hãy tạo lại yêu cầu.",
+    authorizationChangeApplyUnsupported:
+      "Không thể áp dụng loại thay đổi này tại đây.",
+    authorizationChangeApplyStepUp:
+      "Cần đăng nhập lại với MFA để áp dụng thay đổi này. Hãy đăng xuất, đăng nhập lại với MFA rồi áp dụng trong vòng 15 phút.",
+    authorizationChangeApplyPasskeyStepUp:
+      "Cần đăng nhập lại bằng passkey để áp dụng thay đổi này. Hãy đăng xuất, đăng nhập lại bằng passkey rồi áp dụng trong vòng 15 phút.",
+    authorizationChangeApplyNotApproved:
+      "Thay đổi không còn áp dụng được: đã được áp dụng, phê duyệt đã hết hạn hoặc bạn không phải người phê duyệt.",
+    authorizationChangeApplyStale:
+      "Tài nguyên đã thay đổi sau khi yêu cầu được tạo. Hãy tạo lại yêu cầu.",
+    authorizationChangeApplyMakerChecker:
+      "Bạn là tác giả bản nháp policy này, nên một quản trị viên khác phải phê duyệt và áp dụng.",
+    authorizationChangeApplyFailed: "Không thể áp dụng thay đổi đã được phê duyệt.",
     pendingAccessRequests: "yêu cầu cấp quyền đang chờ",
     pendingAccessReviews: "đợt rà soát quyền đang chờ",
     rollbackPolicy: "Khôi phục policy trước",

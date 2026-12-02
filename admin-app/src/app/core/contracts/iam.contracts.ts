@@ -19,3 +19,12 @@ export interface IamGroupMember { userId: string; email: string; displayName: st
 export interface IamAccessAnalyzerResult { schemaVersion: string; analyzedAt: string; findingCount: number; findings: Array<{ resourceType: string; resourceId: string; severity: string; code: string; message: string }>; }
 export interface IamNewAccessDiffResult { schemaVersion: string; added: string[]; removed: string[]; unchanged: string[]; evaluatedAt: string; }
 export interface IamUnusedPermissionsResult { schemaVersion: string; unusedPermissions: string[]; count: number; evaluatedAt: string; }
+/** One grant of an effective permission (GET .../analyzer/effective-access/{id}). */
+export interface IamEffectivePermissionSource { kind: "role" | "permission-set" | "break-glass" | string; id: string; name: string; viaGroupId?: string | null; viaGroupName?: string | null; expiresAt?: string | null; }
+export interface IamEffectivePermissionGrant { code: string; sources: IamEffectivePermissionSource[]; }
+/** reason: boundary | malformed-boundary | catalog | privileged-identity-boundary. */
+export interface IamEffectivePermissionRemoval { reason: string; boundaryId?: string | null; }
+export interface IamRemovedPermission { code: string; sources: IamEffectivePermissionSource[]; removedBy: IamEffectivePermissionRemoval; }
+/** permissions is exactly what the principal's access token carries; grants/removed explain it. */
+export interface IamEffectiveAccessResult { schemaVersion: string; principalId: string; principalType?: string; permissions: string[]; roles?: string[]; grants?: IamEffectivePermissionGrant[]; removed?: IamRemovedPermission[]; boundaryIds?: string[]; evaluatedAt: string; }
+export interface IamPolicySimulationResult { schemaVersion: string; userId: string; permissionCode: string; allowed: boolean; decision?: "granted" | "removed" | "not-granted" | "user-inactive" | string; sources?: IamEffectivePermissionSource[]; removedBy?: IamEffectivePermissionRemoval[]; evaluatedAt: string; }

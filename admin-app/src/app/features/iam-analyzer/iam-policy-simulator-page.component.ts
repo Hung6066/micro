@@ -11,6 +11,7 @@ import { CommonModule } from "@angular/common";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { catchError, forkJoin, of } from "rxjs";
 import {
+  HisHopeAlertComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeTableStateComponent,
@@ -24,9 +25,14 @@ import {
   PermissionDefinition,
   User,
 } from "../../core/contracts/admin.contracts";
+import { IamPolicySimulationResult } from "../../core/contracts/iam.contracts";
 import { IamApiService } from "../../core/services/iam-api.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
+import {
+  describePermissionRemoval,
+  describePermissionSources,
+} from "./effective-permission-format";
 
 import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
 @Component({
@@ -34,6 +40,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
   standalone: true,
   imports: [
     HisHopeActionButtonComponent,
+    HisHopeAlertComponent,
     CommonModule,
     ReactiveFormsModule,
     HisHopePageHeaderComponent,
@@ -50,7 +57,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
       [subtitle]="
         'admin.policySimulatorSubtitle'
           | hhTranslate
-            : 'Test a permission decision before changing production assignments.'
+            : 'Check whether the user’s access token carries a permission, and which role, permission set, group, break-glass grant or boundary decides it.'
       "
     /><hh-toolbar hhPageToolbar [label]="'admin.policySimulator' | hhTranslate"
       ><hh-action-button
@@ -118,8 +125,27 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
         [label]="'admin.retry' | hhTranslate: 'Retry'"
         (pressed)="load()"
     /></hh-table-state>
-    <pre *ngIf="result">{{ result | json }}</pre>
+    <ng-container *ngIf="result">
+      <hh-alert
+        [tone]="result.allowed ? 'success' : 'warning'"
+        [icon]="result.allowed ? 'check_circle' : 'block'"
+        [title]="verdict"
+      />
+      <dl class="explanation">
+        <ng-container *ngIf="sourceText">
+          <dt>{{ "admin.effectiveAccessSource" | hhTranslate: "Granted by" }}</dt>
+          <dd>{{ sourceText }}</dd>
+        </ng-container>
+        <ng-container *ngIf="removalText">
+          <dt>{{ "admin.effectiveAccessRemovedBy" | hhTranslate: "Why it is not in the token" }}</dt>
+          <dd>{{ removalText }}</dd>
+        </ng-container>
+      </dl>
+    </ng-container>
   </hh-page-layout>`,
+  styles: [
+    ".explanation{display:grid;gap:var(--space-xs);margin:var(--space-md) 0}.explanation dt{font-weight:var(--font-weight-semibold);color:var(--text-secondary)}.explanation dd{margin:0}",
+  ],
 })
 export class IamPolicySimulatorPageComponent implements OnInit {
   private readonly api = inject(IamApiService);
@@ -133,7 +159,7 @@ export class IamPolicySimulatorPageComponent implements OnInit {
     userId: new FormControl("", { nonNullable: true }),
     permission: new FormControl("", { nonNullable: true }),
   });
-  result: unknown;
+  result: IamPolicySimulationResult | null = null;
   error = "";
   readonly state = new AdminResourceStateController<{
     users: User[];
@@ -146,6 +172,33 @@ export class IamPolicySimulatorPageComponent implements OnInit {
   });
   get loadingUsers(): boolean {
     return this.state.loading;
+  }
+  get verdict(): string {
+    const result = this.result;
+    if (!result) return "";
+    const params = { permission: result.permissionCode };
+    switch (result.decision) {
+      case "granted":
+        return this.i18n.t("admin.policySimulatorGranted", "Allowed: the access token carries {{permission}}.", params);
+      case "removed":
+        return this.i18n.t("admin.policySimulatorRemoved", "Denied: {{permission}} is granted but removed before the token is issued.", params);
+      case "user-inactive":
+        return this.i18n.t("admin.policySimulatorInactive", "Denied: the account is disabled and cannot obtain a token.", params);
+      case "not-granted":
+        return this.i18n.t("admin.policySimulatorNotGranted", "Denied: no role, permission set, group or break-glass grant gives {{permission}}.", params);
+      default:
+        return result.allowed
+          ? this.i18n.t("admin.policySimulatorAllowed", "Allowed", params)
+          : this.i18n.t("admin.policySimulatorDenied", "Denied", params);
+    }
+  }
+  get sourceText(): string {
+    return describePermissionSources(this.i18n, this.result?.sources);
+  }
+  get removalText(): string {
+    return (this.result?.removedBy ?? [])
+      .map((removal) => describePermissionRemoval(this.i18n, removal))
+      .join("; ");
   }
   constructor() {
     effect(() => {

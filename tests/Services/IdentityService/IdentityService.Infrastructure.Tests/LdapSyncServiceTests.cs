@@ -1,5 +1,6 @@
 using System.Reflection;
 using FluentAssertions;
+using His.Hope.IdentityService.Application.Interfaces;
 using His.Hope.IdentityService.Domain.Entities;
 using His.Hope.IdentityService.Infrastructure.Persistence;
 using His.Hope.IdentityService.Infrastructure.Services;
@@ -70,7 +71,7 @@ public sealed class LdapSyncServiceTests
         manager.Setup(x => x.GetRolesAsync(It.IsAny<User>())).ReturnsAsync([]);
         manager.Setup(x => x.AddToRoleAsync(It.IsAny<User>(), It.IsAny<string>())).ReturnsAsync(IdentityResult.Success);
 
-        var result = await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance)
+        var result = await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker())
             .ProvisionUserAsync(new LdapUserProfile("directory-user", "directory@example.test", "Directory", "User", ["CN=Doctors"], true, "CN=directory-user"));
 
         result.UserName.Should().Be("directory-user");
@@ -93,7 +94,7 @@ public sealed class LdapSyncServiceTests
         manager.Setup(x => x.UpdateAsync(existing)).ReturnsAsync(IdentityResult.Success);
         manager.Setup(x => x.RemoveFromRoleAsync(existing, "Nurse")).ReturnsAsync(IdentityResult.Success);
 
-        await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance)
+        await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker())
             .ProvisionUserAsync(new LdapUserProfile("directory-user", "new@example.test", "Updated", "User", ["CN=Doctors"], true, "CN=directory-user"));
 
         existing.Email.Should().Be("new@example.test");
@@ -118,7 +119,7 @@ public sealed class LdapSyncServiceTests
         manager.Setup(x => x.GetRolesAsync(existing)).ReturnsAsync([]);
         manager.Setup(x => x.AddToRoleAsync(existing, "Provider")).ReturnsAsync(IdentityResult.Success);
 
-        var result = await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance)
+        var result = await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker())
             .ProvisionUserAsync(new LdapUserProfile(
                 "new-directory-name", "directory@example.test", "Directory", "User", ["CN=Doctors"], true, "CN=user"));
 
@@ -139,7 +140,7 @@ public sealed class LdapSyncServiceTests
         manager.Setup(x => x.CreateAsync(It.IsAny<User>()))
             .ReturnsAsync(IdentityResult.Failed(new IdentityError { Code = "duplicate" }));
 
-        var act = () => new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance)
+        var act = () => new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker())
             .ProvisionUserAsync(new LdapUserProfile(
                 "directory-user", "directory@example.test", null, null, null, true, "CN=user"));
 
@@ -157,7 +158,7 @@ public sealed class LdapSyncServiceTests
             new ConfigurationBuilder().AddInMemoryCollection().Build(), db);
         var manager = Manager();
 
-        await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance).SyncAsync();
+        await new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker()).SyncAsync();
 
         manager.Verify(x => x.CreateAsync(It.IsAny<User>()), Times.Never);
         manager.Verify(x => x.UpdateAsync(It.IsAny<User>()), Times.Never);
@@ -183,7 +184,7 @@ public sealed class LdapSyncServiceTests
         var act = () => new LdapSyncService(
             new ExternalIdentityProviderRuntime(configuration, db),
             manager.Object,
-            NullLogger<LdapSyncService>.Instance).SyncAsync();
+            NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker()).SyncAsync();
 
         await act.Should().NotThrowAsync();
         manager.Verify(x => x.CreateAsync(It.IsAny<User>()), Times.Never);
@@ -208,7 +209,7 @@ public sealed class LdapSyncServiceTests
         manager.Setup(x => x.GetLoginsAsync(missing))
             .ReturnsAsync([new UserLoginInfo("Ldap", "missing", "LDAP")]);
         manager.Setup(x => x.GetLoginsAsync(localAdmin)).ReturnsAsync([]);
-        var service = new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance);
+        var service = new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker());
         var method = typeof(LdapSyncService).GetMethod("DeactivateMissingUsers", BindingFlags.NonPublic | BindingFlags.Instance);
         method.Should().NotBeNull();
 
@@ -243,7 +244,7 @@ public sealed class LdapSyncServiceTests
         cancellation.Cancel();
         var manager = Manager();
 
-        var act = () => new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance)
+        var act = () => new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker())
             .ProvisionUserAsync(new LdapUserProfile("directory-user", "directory@example.test", null, null, null, true, "CN=user"), cancellation.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
@@ -259,10 +260,122 @@ public sealed class LdapSyncServiceTests
         var runtime = new ExternalIdentityProviderRuntime(
             new ConfigurationBuilder().AddInMemoryCollection().Build(), db);
         var manager = Manager();
-        var service = new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance);
+        var service = new LdapSyncService(runtime, manager.Object, NullLogger<LdapSyncService>.Instance, new RecordingSessionRevoker());
 
         (await service.AuthenticateAsync(string.Empty, "password")).Should().BeFalse();
         (await service.AuthenticateAndGetProfileAsync("user", string.Empty)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeactivateMissingUsers_revokes_every_session_of_each_leaver()
+    {
+        await using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        // The fake directory returned "present"; "leaver" was provisioned from it
+        // earlier and is gone now. "local-admin" was never in the directory.
+        var leaver = new User { UserName = "leaver", EmailConfirmed = true, IsActive = true };
+        var present = new User { UserName = "present", EmailConfirmed = true, IsActive = true };
+        var localAdmin = new User { UserName = "local-admin", EmailConfirmed = true, IsActive = true };
+        db.Users.AddRange(leaver, present, localAdmin);
+        await db.SaveChangesAsync();
+        var manager = Manager();
+        manager.SetupGet(x => x.Users).Returns(db.Users);
+        manager.Setup(x => x.UpdateAsync(It.IsAny<User>())).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.UpdateSecurityStampAsync(It.IsAny<User>())).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.GetLoginsAsync(leaver)).ReturnsAsync([new UserLoginInfo("Ldap", "leaver", "LDAP")]);
+        manager.Setup(x => x.GetLoginsAsync(localAdmin)).ReturnsAsync([]);
+        var revoker = new RecordingSessionRevoker();
+        var service = new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, revoker);
+
+        await InvokeDeactivateMissingUsersAsync(service, ["present"]);
+
+        leaver.IsActive.Should().BeFalse();
+        revoker.Calls.Should().ContainSingle()
+            .Which.Should().Be((leaver.Id, LdapSyncService.AuditSource, "Account no longer present in the LDAP directory."));
+        manager.Verify(x => x.UpdateSecurityStampAsync(leaver), Times.Once);
+
+        // An empty directory result disables nobody, so nothing is revoked either.
+        revoker.Calls.Clear();
+        await InvokeDeactivateMissingUsersAsync(service, []);
+        revoker.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DeactivateMissingUsers_keeps_going_when_one_revocation_fails()
+    {
+        await using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var first = new User { UserName = "first-leaver", EmailConfirmed = true, IsActive = true };
+        var second = new User { UserName = "second-leaver", EmailConfirmed = true, IsActive = true };
+        db.Users.AddRange(first, second, new User { UserName = "present", EmailConfirmed = true, IsActive = true });
+        await db.SaveChangesAsync();
+        var manager = Manager();
+        manager.SetupGet(x => x.Users).Returns(db.Users);
+        manager.Setup(x => x.UpdateAsync(It.IsAny<User>())).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.UpdateSecurityStampAsync(It.IsAny<User>())).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.GetLoginsAsync(It.Is<User>(u => u.UserName!.EndsWith("leaver"))))
+            .ReturnsAsync([new UserLoginInfo("Ldap", "leaver", "LDAP")]);
+        var revoker = new RecordingSessionRevoker { FailFor = first.Id };
+        var service = new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, revoker);
+
+        await InvokeDeactivateMissingUsersAsync(service, ["present"]);
+
+        first.IsActive.Should().BeFalse();
+        second.IsActive.Should().BeFalse();
+        revoker.Calls.Select(call => call.UserId).Should().BeEquivalentTo([first.Id, second.Id]);
+    }
+
+    [Fact]
+    public async Task Provision_revokes_sessions_when_the_directory_disables_an_active_account()
+    {
+        await using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var existing = new User { UserName = "directory-user", Email = "user@example.test", IsActive = true };
+        var manager = Manager();
+        manager.Setup(x => x.FindByNameAsync("directory-user")).ReturnsAsync(existing);
+        manager.Setup(x => x.UpdateAsync(existing)).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.UpdateSecurityStampAsync(existing)).ReturnsAsync(IdentityResult.Success);
+        manager.Setup(x => x.GetLoginsAsync(existing)).ReturnsAsync([new UserLoginInfo("Ldap", "directory-user", "LDAP")]);
+        manager.Setup(x => x.GetRolesAsync(existing)).ReturnsAsync([]);
+        var revoker = new RecordingSessionRevoker();
+        var service = new LdapSyncService(Runtime(db), manager.Object, NullLogger<LdapSyncService>.Instance, revoker);
+
+        // userAccountControl ACCOUNTDISABLE: the profile arrives with IsActive = false.
+        await service.ProvisionUserAsync(new LdapUserProfile(
+            "directory-user", "user@example.test", "Directory", "User", [], false, "CN=directory-user"));
+
+        existing.IsActive.Should().BeFalse();
+        manager.Verify(x => x.UpdateSecurityStampAsync(existing), Times.Once);
+        revoker.Calls.Should().ContainSingle()
+            .Which.Should().Be((existing.Id, LdapSyncService.AuditSource, "Account disabled in the LDAP directory."));
+
+        // Already disabled (or a new, disabled account): no second revocation.
+        revoker.Calls.Clear();
+        await service.ProvisionUserAsync(new LdapUserProfile(
+            "directory-user", "user@example.test", "Directory", "User", [], false, "CN=directory-user"));
+        revoker.Calls.Should().BeEmpty();
+    }
+
+    private static async Task InvokeDeactivateMissingUsersAsync(LdapSyncService service, string[] synced)
+    {
+        var method = typeof(LdapSyncService).GetMethod("DeactivateMissingUsers", BindingFlags.NonPublic | BindingFlags.Instance);
+        method.Should().NotBeNull();
+        await (Task)method!.Invoke(service, [new HashSet<string>(synced), CancellationToken.None])!;
+    }
+
+    /// <summary>Stands in for the API-layer revoker (tokens, OpenIddict, audit).</summary>
+    private sealed class RecordingSessionRevoker : IUserSessionRevoker
+    {
+        public List<(Guid UserId, string Source, string Reason)> Calls { get; } = [];
+        public Guid? FailFor { get; init; }
+
+        public Task RevokeAllAsync(Guid userId, string source, string reason, CancellationToken ct)
+        {
+            Calls.Add((userId, source, reason));
+            return userId == FailFor
+                ? Task.FromException(new InvalidOperationException("token store unavailable"))
+                : Task.CompletedTask;
+        }
     }
 
     private static Mock<UserManager<User>> Manager() => new(

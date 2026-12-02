@@ -9,11 +9,13 @@ import {
   IamAccessAnalyzerResult,
   IamApiAudiencesResponse,
   IamAssignment,
+  IamEffectiveAccessResult,
   IamGroup,
   IamGroupMember,
   IamOverview,
   IamPermissionBoundary,
   IamPermissionSet,
+  IamPolicySimulationResult,
   IamResourcePolicy,
   IamScope,
   IamServiceDefinition,
@@ -661,8 +663,8 @@ export class IamApiService {
     );
   }
 
-  getIamEffectiveAccess(principalId: string): Observable<unknown> {
-    return this.http.get(
+  getIamEffectiveAccess(principalId: string): Observable<IamEffectiveAccessResult> {
+    return this.http.get<IamEffectiveAccessResult>(
       `${this.baseUrl}${identityWorkbenchPath(IDENTITY_WORKBENCH_RESOURCES.effectiveAccess, principalId)}`,
     );
   }
@@ -676,8 +678,8 @@ export class IamApiService {
   simulateIamPolicy(request: {
     userId: string;
     permissionCode: string;
-  }): Observable<unknown> {
-    return this.http.post(
+  }): Observable<IamPolicySimulationResult> {
+    return this.http.post<IamPolicySimulationResult>(
       `${this.baseUrl}${identityWorkbenchPath(IDENTITY_WORKBENCH_RESOURCES.policySimulator)}`,
       request,
     );

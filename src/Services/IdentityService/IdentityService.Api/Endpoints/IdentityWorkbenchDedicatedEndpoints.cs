@@ -6,6 +6,7 @@ using His.Hope.Contracts;
 using His.Hope.IdentityService.Api.Authorization;
 using His.Hope.IdentityService.Infrastructure.Persistence;
 using His.Hope.IdentityService.Infrastructure.Services;
+using His.Hope.IdentityService.Application.Authorization;
 using His.Hope.IdentityService.Application.Interfaces;
 using His.Hope.Infrastructure.Audit;
 using His.Hope.Infrastructure.Security;
@@ -100,7 +101,7 @@ public static class IdentityWorkbenchDedicatedEndpoints
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminSessionsRevoke)
             .WithTenantMutationScope();
 
-        group.MapGet("/analyzer/effective-access/{principalId:guid}", async (Guid principalId, IdentityDbContext db, HttpContext http, CancellationToken ct) =>
+        group.MapGet("/analyzer/effective-access/{principalId:guid}", async (Guid principalId, IdentityDbContext db, IConfiguration configuration, ILoggerFactory loggers, HttpContext http, CancellationToken ct) =>
         {
             var filter = IamTenantHttpContext.RequireFilter(http);
 
@@ -114,21 +115,82 @@ public static class IdentityWorkbenchDedicatedEndpoints
                 if (await IamTenantAccessGuard.EnsureUserAccessAsync(db, principalId, filter, ct) is { } userError) return userError;
             }
             else if (IamTenantAccessGuard.EnsureScopeAccess(workloadRole!.ScopeId, filter) is { } scopeError) return scopeError;
-            var assignments = await db.IamPermissionSetAssignments.AsNoTracking().Where(x => x.PrincipalId == principalId && x.Status == "active" && (x.ExpiresAt == null || x.ExpiresAt > DateTime.UtcNow)).Join(db.IamPermissionSets.Where(x => x.LifecycleStatus == AuthorizationConstants.LifecycleStatuses.Published), x => x.PermissionSetId, x => x.Id, (_, set) => set.PermissionsJson).ToListAsync(ct);
-            var permissions = assignments.SelectMany(x => JsonSerializer.Deserialize<string[]>(x) ?? []).Distinct(StringComparer.Ordinal).Order().ToArray();
-            return Results.Ok(new { schemaVersion = "iam-effective-access.v1", principalId, permissions, evaluatedAt = DateTime.UtcNow });
+
+            if (isHuman)
+            {
+                // Humans: exactly what an access token of this user carries, from the
+                // resolver the token builder uses, with the source of every permission.
+                var roles = await UserRoleNamesAsync(db, principalId, ct);
+                var resolution = await EffectivePermissionResolver.ResolveTokenPermissionsAsync(
+                    db, configuration, principalId, roles, loggers.CreateLogger(EffectiveAccessLogCategory), ct);
+                return Results.Ok(new
+                {
+                    schemaVersion = "iam-effective-access.v1",
+                    principalId,
+                    principalType = AuthorizationConstants.PrincipalTypes.Human,
+                    permissions = resolution.Permissions.Order(StringComparer.Ordinal).ToArray(),
+                    roles,
+                    grants = resolution.Granted.OrderBy(grant => grant.Code, StringComparer.Ordinal).ToArray(),
+                    removed = resolution.Removed.OrderBy(item => item.Code, StringComparer.Ordinal).ToArray(),
+                    boundaryIds = resolution.AppliedBoundaryIds,
+                    evaluatedAt = DateTime.UtcNow
+                });
+            }
+
+            var assignments = await db.IamPermissionSetAssignments.AsNoTracking().Where(x => x.PrincipalId == principalId && x.Status == "active" && (x.ExpiresAt == null || x.ExpiresAt > DateTime.UtcNow)).Join(db.IamPermissionSets.Where(x => x.LifecycleStatus == AuthorizationConstants.LifecycleStatuses.Published), x => x.PermissionSetId, x => x.Id, (assignment, set) => new { set.Id, set.Key, set.DisplayName, set.PermissionsJson, assignment.ExpiresAt }).ToListAsync(ct);
+            var workloadGrants = assignments
+                .SelectMany(set => (JsonSerializer.Deserialize<string[]>(set.PermissionsJson) ?? []).Select(code => (code, source: new EffectivePermissionSource(
+                    EffectivePermissionSourceKinds.PermissionSet, set.Id.ToString("D"),
+                    string.IsNullOrWhiteSpace(set.DisplayName) ? set.Key : set.DisplayName, ExpiresAt: set.ExpiresAt))))
+                .GroupBy(item => item.code, StringComparer.Ordinal)
+                .OrderBy(item => item.Key, StringComparer.Ordinal)
+                .Select(item => new EffectivePermissionGrant(item.Key, item.Select(value => value.source).Distinct().ToArray()))
+                .ToArray();
+            return Results.Ok(new
+            {
+                schemaVersion = "iam-effective-access.v1",
+                principalId,
+                principalType = AuthorizationConstants.PrincipalTypes.Workload,
+                permissions = workloadGrants.Select(grant => grant.Code).ToArray(),
+                roles = Array.Empty<string>(),
+                grants = workloadGrants,
+                removed = Array.Empty<RemovedEffectivePermission>(),
+                boundaryIds = Array.Empty<Guid>(),
+                evaluatedAt = DateTime.UtcNow
+            });
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminPolicySimulate)
             .WithTenantReadScope(HisHopePermissions.Admin.PolicySimulate);
 
-        group.MapPost("/analyzer/policy-simulator", async (PolicySimulationRequest request, IdentityDbContext db, HttpContext http, CancellationToken ct) =>
+        group.MapPost("/analyzer/policy-simulator", async (PolicySimulationRequest request, IdentityDbContext db, IConfiguration configuration, ILoggerFactory loggers, HttpContext http, CancellationToken ct) =>
         {
             if (request.UserId == Guid.Empty || string.IsNullOrWhiteSpace(request.PermissionCode)) return Results.Problem(statusCode: 400, extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.InvalidUserPermissionRequest });
 
             var filter = IamTenantHttpContext.RequireFilter(http);
             if (await IamTenantAccessGuard.EnsureUserAccessAsync(db, request.UserId, filter, ct) is { } userError) return userError;
-            var effective = await db.IamPermissionSetAssignments.AsNoTracking().Where(x => x.PrincipalId == request.UserId && x.Status == "active" && (x.ExpiresAt == null || x.ExpiresAt > DateTime.UtcNow)).Join(db.IamPermissionSets.Where(x => x.LifecycleStatus == AuthorizationConstants.LifecycleStatuses.Published), x => x.PermissionSetId, x => x.Id, (_, set) => set.PermissionsJson).ToListAsync(ct);
-            var allowed = effective.SelectMany(x => JsonSerializer.Deserialize<string[]>(x) ?? []).Contains(request.PermissionCode.Trim().ToLowerInvariant(), StringComparer.Ordinal);
-            return Results.Ok(new { schemaVersion = "iam-policy-simulation.v1", request.UserId, permissionCode = request.PermissionCode.Trim().ToLowerInvariant(), allowed, evaluatedAt = DateTime.UtcNow });
+            var permissionCode = request.PermissionCode.Trim().ToLowerInvariant();
+            // A disabled account cannot obtain a token, so nothing is allowed.
+            var userActive = await db.Users.AsNoTracking().AnyAsync(x => x.Id == request.UserId && x.IsActive, ct);
+            var roles = await UserRoleNamesAsync(db, request.UserId, ct);
+            var resolution = await EffectivePermissionResolver.ResolveTokenPermissionsAsync(
+                db, configuration, request.UserId, roles, loggers.CreateLogger(EffectiveAccessLogCategory), ct);
+            var grant = resolution.Granted.FirstOrDefault(item => string.Equals(item.Code, permissionCode, StringComparison.OrdinalIgnoreCase));
+            var removedGrants = resolution.Removed.Where(item => string.Equals(item.Code, permissionCode, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var allowed = userActive && grant is not null;
+            var decision = !userActive ? "user-inactive"
+                : grant is not null ? "granted"
+                : removedGrants.Length > 0 ? "removed"
+                : "not-granted";
+            return Results.Ok(new
+            {
+                schemaVersion = "iam-policy-simulation.v1",
+                request.UserId,
+                permissionCode,
+                allowed,
+                decision,
+                sources = grant?.Sources ?? removedGrants.FirstOrDefault()?.Sources ?? [],
+                removedBy = removedGrants.Select(item => item.RemovedBy).ToArray(),
+                evaluatedAt = DateTime.UtcNow
+            });
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminPolicySimulate)
             .WithTenantReadScope(HisHopePermissions.Admin.PolicySimulate);
 
@@ -158,6 +220,15 @@ public static class IdentityWorkbenchDedicatedEndpoints
             return Results.Ok(new { schemaVersion = "iam-audit-integrations.v1", evaluatedAt = DateTime.UtcNow, audit = new { appendOnly = configuration.GetValue("AUDIT_APPEND_ONLY", true), redactionEnabled = configuration.GetValue("AUDIT_REDACTION_ENABLED", true), lastEventAt = lastAudit }, ssf = new { enabled = configuration.GetValue("SSF_ENABLED", configuration.GetValue("SecuritySignals:Enabled", false)), pending = pendingSignals } });
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminSettingsRead);
     }
+
+    private const string EffectiveAccessLogCategory = "His.Hope.IdentityService.EffectiveAccess";
+
+    private static async Task<string[]> UserRoleNamesAsync(IdentityDbContext db, Guid userId, CancellationToken ct) =>
+        await db.UserRoles.AsNoTracking()
+            .Where(link => link.UserId == userId)
+            .Join(db.Roles, link => link.RoleId, role => role.Id, (_, role) => role.Name!)
+            .OrderBy(name => name)
+            .ToArrayAsync(ct);
 
     public sealed record RevocationRequest(Guid PrincipalId, string? PrincipalType, string Reason);
     public sealed record PolicySimulationRequest(Guid UserId, string PermissionCode);

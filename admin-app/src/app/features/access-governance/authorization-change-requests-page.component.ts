@@ -7,6 +7,7 @@ import {
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
+import { HttpErrorResponse } from "@angular/common/http";
 import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
@@ -26,8 +27,13 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { catchError, of, tap } from "rxjs";
 import { AuthorizationChangeRequest } from "../../core/contracts/admin.contracts";
 import { AccessGovernanceApiService } from "../../core/services/access-governance-api.service";
+import { isStepUpError } from "../../core/services/zero-trust-api.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
+import {
+  AuthorizationChangeApplyState,
+  authorizationChangeApplyState,
+} from "./authorization-change-apply";
 
 @Component({
   selector: "app-authorization-change-requests-page",
@@ -93,13 +99,37 @@ import { TenantContextService } from "../../core/services/tenant-context.service
               (pressed)="rejectByRow(row)"
             />
             </div>
+          } @else {
+            @switch (applyState(row)) {
+              @case ("apply") {
+                <hh-action-button
+                  kind="primary"
+                  icon="play_arrow"
+                  [disabled]="busy || !canWrite"
+                  [label]="'admin.authorizationChangeApply' | hhTranslate: 'Apply'"
+                  (pressed)="applyByRow(row)"
+                />
+              }
+              @case ("not-approver") {
+                <span class="hint">{{ 'admin.authorizationChangeApplyApproverOnly' | hhTranslate: 'Only the approving administrator can apply this change.' }}</span>
+              }
+              @case ("expired") {
+                <span class="hint">{{ 'admin.authorizationChangeApplyExpired' | hhTranslate: 'The approval expired before the change was applied. Raise the change again.' }}</span>
+              }
+              @case ("executed") {
+                <span class="hint">{{ 'admin.authorizationChangeApplied' | hhTranslate: 'Applied' }}</span>
+              }
+              @case ("unsupported") {
+                <span class="hint">{{ 'admin.authorizationChangeApplyUnsupported' | hhTranslate: 'This change type cannot be applied from here.' }}</span>
+              }
+            }
           }
         </ng-template>
       </hh-data-table>
     </hh-page-layout>
   `,
   styles: [
-    ":host{display:block}.error{color:var(--color-danger)}.action-cell{display:flex;gap:var(--space-sm)}",
+    ":host{display:block}.error{color:var(--color-danger)}.action-cell{display:flex;gap:var(--space-sm)}.hint{color:var(--text-secondary)}",
   ],
 })
 export class AuthorizationChangeRequestsPageComponent implements OnInit {
@@ -141,6 +171,7 @@ export class AuthorizationChangeRequestsPageComponent implements OnInit {
       },
       { key: "requestedAt", label: this.i18n.t("admin.requestedAt", "Requested"), format: "dateTime" },
       { key: "expiresAt", label: this.i18n.t("admin.expires", "Expires"), format: "dateTime" },
+      { key: "executedAt", label: this.i18n.t("admin.authorizationChangeAppliedAt", "Applied"), format: "dateTime" },
       { key: "actions", label: this.i18n.t("admin.actions", "Actions"), sortable: false, hideable: false },
     ];
   }
@@ -168,6 +199,60 @@ export class AuthorizationChangeRequestsPageComponent implements OnInit {
   }
   rejectByRow(row: Record<string, unknown>): void {
     this.mutate(String(row["id"] ?? ""), "reject");
+  }
+  /** Apply is offered only to the approver of an approved, unexpired, unapplied request. */
+  applyState(row: Record<string, unknown>): AuthorizationChangeApplyState {
+    const request = this.findRequest(row);
+    return request
+      ? authorizationChangeApplyState(request, this.permissions.snapshot()?.userId)
+      : "none";
+  }
+  applyByRow(row: Record<string, unknown>): void {
+    const request = this.findRequest(row);
+    if (!request || !this.canWrite || this.applyState(row) !== "apply") return;
+    this.busy = true;
+    this.api.applyAuthorizationChangeRequest(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.busy = false;
+          this.requests = this.requests.map((item) =>
+            item.id === request.id
+              ? { ...item, status: "executed", executedAt: new Date().toISOString() }
+              : item,
+          );
+          this.toast.success(this.i18n.t("admin.authorizationChangeAppliedToast", "Approved change applied."), { duration: 3000 });
+          this.load();
+          this.cdr.markForCheck();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.busy = false;
+          // Reload first: starting a load clears the action error.
+          this.load();
+          this.state.setActionError(this.describeApplyError(error));
+          this.cdr.markForCheck();
+        },
+      });
+  }
+  describeApplyError(error: HttpErrorResponse): string {
+    const code = (error?.error as { errorCode?: string } | null | undefined)?.errorCode;
+    if (isStepUpError(code))
+      return code === "passkey_step_up_required"
+        ? this.i18n.t("admin.authorizationChangeApplyPasskeyStepUp", "Applying this change needs a fresh passkey sign-in. Sign out, sign in again with your passkey, then apply within 15 minutes.")
+        : this.i18n.t("admin.authorizationChangeApplyStepUp", "Applying this change needs a fresh MFA sign-in. Sign out, sign in again with MFA, then apply within 15 minutes.");
+    switch (code) {
+      case "authorization_change_not_approved":
+        return this.i18n.t("admin.authorizationChangeApplyNotApproved", "The change is no longer applicable: it was already applied, its approval expired, or you are not its approver.");
+      case "authorization_change_stale":
+        return this.i18n.t("admin.authorizationChangeApplyStale", "The resource changed after the request was raised. Raise the change again.");
+      case "maker_checker_required":
+        return this.i18n.t("admin.authorizationChangeApplyMakerChecker", "You authored this policy draft, so another administrator must approve and apply it.");
+    }
+    return this.i18n.t("admin.authorizationChangeApplyFailed", "Unable to apply the approved change.");
+  }
+  private findRequest(row: Record<string, unknown>): AuthorizationChangeRequest | undefined {
+    const id = String(row["id"] ?? "");
+    return this.requests.find((item) => item.id === id);
   }
   private statusLabel(status: string): string {
     return this.i18n.t(`admin.authorizationChangeStatus.${status}`, status || "-");

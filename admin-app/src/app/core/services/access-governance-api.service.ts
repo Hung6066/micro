@@ -61,6 +61,37 @@ interface AdminPageResult<T> {
   items: T[];
 }
 
+/**
+ * Where an approved four-eyes change is executed, relative to the admin API
+ * base URL. The backend applies the snapshot it stored when the request was
+ * raised; the client never sends the payload again.
+ */
+export function authorizationChangeApplyPath(
+  request: Pick<AuthorizationChangeRequest, "id" | "resourceType" | "resourceId" | "action">,
+): string | null {
+  const resourceId = encodeURIComponent(request.resourceId);
+  const query = `?changeRequestId=${encodeURIComponent(request.id)}`;
+  const action = request.action.toLowerCase();
+  if (request.resourceType === "Role") {
+    switch (action) {
+      case "role.update":
+        return `/roles/${resourceId}/apply-update${query}`;
+      case "role.publish":
+        return `/roles/${resourceId}/publish${query}`;
+      case "role.rollback":
+        return `/roles/${resourceId}/rollback${query}`;
+    }
+  }
+  if (request.resourceType === "AuthorizationPolicy") {
+    switch (action) {
+      case "policy.publish":
+      case "policy.rollback":
+        return `${identityWorkbenchActionPath(IDENTITY_WORKBENCH_RESOURCES.policies, request.resourceId, action.slice("policy.".length))}${query}`;
+    }
+  }
+  return null;
+}
+
 @Injectable({ providedIn: "root" })
 export class AccessGovernanceApiService {
   private readonly http = inject(HttpClient);
@@ -179,6 +210,20 @@ export class AccessGovernanceApiService {
       `${this.baseUrl}${identityWorkbenchActionPath(IDENTITY_WORKBENCH_RESOURCES.authorizationChangeRequests, id, "reject")}`,
       {},
     );
+  }
+
+  /**
+   * Executes an approved change by re-running its action with the change
+   * request id. Only the approving administrator may do this, once, within
+   * the approval window; a fresh MFA sign-in is required.
+   */
+  applyAuthorizationChangeRequest(
+    request: Pick<AuthorizationChangeRequest, "id" | "resourceType" | "resourceId" | "action">,
+  ): Observable<unknown> {
+    const path = authorizationChangeApplyPath(request);
+    if (!path)
+      throw new Error(`Unsupported authorization change: ${request.resourceType}:${request.action}`);
+    return this.http.post<unknown>(`${this.baseUrl}${path}`, {});
   }
 
   getAccessRequests(): Observable<AccessRequest[]> {

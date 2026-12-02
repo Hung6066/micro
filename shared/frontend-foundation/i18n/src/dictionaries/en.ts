@@ -184,6 +184,37 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     maxSessionSeconds: "Maximum session seconds",
     permission: "Permission",
     policySimulator: "Policy simulator",
+    policySimulatorSubtitle:
+      "Check whether the user's access token carries a permission, and which role, permission set, group, break-glass grant or boundary decides it.",
+    policySimulatorGranted: "Allowed: the access token carries {{permission}}.",
+    policySimulatorRemoved:
+      "Denied: {{permission}} is granted but removed before the token is issued.",
+    policySimulatorInactive:
+      "Denied: the account is disabled and cannot obtain a token.",
+    policySimulatorNotGranted:
+      "Denied: no role, permission set, group or break-glass grant gives {{permission}}.",
+    policySimulatorAllowed: "Allowed",
+    policySimulatorDenied: "Denied",
+    effectiveAccessSubtitle:
+      "Exactly the permissions the user's access token carries: legacy roles, permission sets assigned directly or through a group, and approved break-glass grants, limited by permission boundaries.",
+    effectiveAccessSummary: "{{count}} permissions in the access token.",
+    effectiveAccessGranted: "Granted permissions",
+    effectiveAccessRemoved: "Granted but not in the token",
+    effectiveAccessSource: "Granted by",
+    effectiveAccessRemovedBy: "Why it is not in the token",
+    effectiveAccessNoPermissions: "The access token carries no permissions.",
+    effectiveAccessNothingRemoved: "No granted permission was removed.",
+    permissionSourceRole: "Role {{name}}",
+    permissionSourceSetViaGroup: "Permission set {{name}} via group {{group}}",
+    permissionSourceSetDirect: "Permission set {{name}} (assigned directly)",
+    permissionSourceBreakGlass: "Break-glass #{{id}}",
+    permissionRemovedByBoundary: "Removed by permission boundary #{{id}}",
+    permissionRemovedByMalformedBoundary:
+      "Permission boundary #{{id}} is malformed, so every permission is denied",
+    permissionRemovedByCatalog:
+      "Not in the permission catalog or an active service namespace",
+    permissionRemovedBySuperAdminBoundary:
+      "Super admin tokens carry control-plane permissions only",
     revocations: "Revocations",
     rulesJson: "Rules JSON",
     select: "Select",
@@ -590,7 +621,31 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       approved: "Approved",
       rejected: "Rejected",
       expired: "Expired",
+      executed: "Applied",
     },
+    authorizationChangeCreated:
+      "Approval request created. After approval, the approving administrator applies it from Authorization change requests.",
+    authorizationChangeApply: "Apply",
+    authorizationChangeApplied: "Applied",
+    authorizationChangeAppliedAt: "Applied",
+    authorizationChangeAppliedToast: "Approved change applied.",
+    authorizationChangeApplyApproverOnly:
+      "Only the approving administrator can apply this change.",
+    authorizationChangeApplyExpired:
+      "The approval expired before the change was applied. Raise the change again.",
+    authorizationChangeApplyUnsupported:
+      "This change type cannot be applied from here.",
+    authorizationChangeApplyStepUp:
+      "Applying this change needs a fresh MFA sign-in. Sign out, sign in again with MFA, then apply within 15 minutes.",
+    authorizationChangeApplyPasskeyStepUp:
+      "Applying this change needs a fresh passkey sign-in. Sign out, sign in again with your passkey, then apply within 15 minutes.",
+    authorizationChangeApplyNotApproved:
+      "The change is no longer applicable: it was already applied, its approval expired, or you are not its approver.",
+    authorizationChangeApplyStale:
+      "The resource changed after the request was raised. Raise the change again.",
+    authorizationChangeApplyMakerChecker:
+      "You authored this policy draft, so another administrator must approve and apply it.",
+    authorizationChangeApplyFailed: "Unable to apply the approved change.",
     pendingAccessRequests: "pending access requests",
     pendingAccessReviews: "pending access reviews",
     rollbackPolicy: "Rollback previous policy",
