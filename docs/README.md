@@ -176,8 +176,9 @@ rà soát riêng của Identity. Danh sách đầy đủ:
 | [Chuẩn database dùng chung](architecture/database-lifecycle-standard.vi.md) | standard | N |
 | [Mẫu attestation storage production](operations/production-storage-attestation-template.vi.md) | standard | N |
 | [ADR 002: CockroachDB đa vùng](adr/002-cockroachdb-global-multi-region.md) | architecture | H |
-| [ADR 009: row-level security qua view](adr/009-row-level-security-views.md) | architecture | H |
+| [ADR 009: row-level security qua view (đã thay bằng ADR 019)](adr/009-row-level-security-views.md) | architecture | T |
 | [ADR 018: tier đặt tenant (shared mặc định, dedicated tuỳ chọn)](adr/018-tenant-placement-tier.md) | architecture | H |
+| [ADR 019: Postgres RLS là lớp chặn thứ hai cho cách ly tenant (Proposed)](adr/019-postgres-rls-tenant-isolation.md) | architecture | N |
 | [Chiến lược backup CNPG: Azure chính, MinIO phụ](operations/cnpg-azure-minio-backup-strategy.vi.md) | architecture | N |
 | [Ma trận backup production](operations/full-production-backup-matrix.vi.md) | architecture | N |
 | [Lộ trình chuẩn hoá database, performance, scale](architecture/database-platform-roadmap.vi.md) | plan | N |

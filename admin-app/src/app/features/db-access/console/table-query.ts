@@ -102,8 +102,11 @@ export function buildTableQuery(query: TableQuery): string {
     ...(query.sort ? [`${quoteIdent(query.sort.column)} ${query.sort.direction === "desc" ? "DESC" : "ASC"} NULLS LAST`] : []),
     ...query.table.primary_key.filter((col) => col !== query.sort?.column).map((col) => quoteIdent(col)),
   ];
+  // The schema lists only the columns the grant may read (has_column_privilege), so naming them keeps tables
+  // with secret columns (no SELECT on those, section 19) viewable; SELECT * would fail on them.
+  const columns = query.table.columns.length ? query.table.columns.map((c) => quoteIdent(c.name)).join(", ") : "*";
   return [
-    `SELECT * FROM ${from}`,
+    `SELECT ${columns} FROM ${from}`,
     where.length ? `WHERE ${where.join(" AND ")}` : null,
     order.length ? `ORDER BY ${order.join(", ")}` : null,
     `LIMIT ${VIEWER_PAGE_SIZE + 1} OFFSET ${page * VIEWER_PAGE_SIZE}`,

@@ -35,7 +35,7 @@ describe("table viewer query", () => {
     });
     expect(sql).toBe(
       [
-        "SELECT * FROM public.orders",
+        "SELECT id, customer_id, status FROM public.orders",
         "WHERE status = 'paid''; DROP TABLE orders; --' AND customer_id IS NOT NULL AND status::text ILIKE '%10\\%%'",
         "ORDER BY customer_id DESC NULLS LAST, id",
         "LIMIT 101 OFFSET 200",

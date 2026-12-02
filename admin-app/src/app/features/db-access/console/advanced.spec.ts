@@ -36,10 +36,10 @@ describe("section 18 helpers", () => {
       finding("unused_index", "info"),
       finding("public_grant", "critical"),
       finding("fk_without_index", "warning", "app.b"),
-      finding("sensitive_without_rls", "warning"),
+      finding("secret_column_accessible", "warning"),
     ];
-    expect(sortFindings(findings, "all").map((f) => f.rule)).toEqual(["public_grant", "fk_without_index", "sensitive_without_rls", "unused_index"]);
-    expect(sortFindings(findings, "security").map((f) => f.rule)).toEqual(["public_grant", "sensitive_without_rls"]);
+    expect(sortFindings(findings, "all").map((f) => f.rule)).toEqual(["public_grant", "fk_without_index", "secret_column_accessible", "unused_index"]);
+    expect(sortFindings(findings, "security").map((f) => f.rule)).toEqual(["public_grant", "secret_column_accessible"]);
     expect(sortFindings(findings, "performance").map((f) => f.rule)).toEqual(["fk_without_index", "unused_index"]);
     expect(findingCategory(finding("security_definer_without_search_path", "critical"))).toBe("security");
   });
