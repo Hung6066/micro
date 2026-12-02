@@ -30,7 +30,7 @@ review_cycle: 12m
 
 | Công cụ | Phiên bản | Ghi chú |
 |---------|-----------|---------|
-| .NET SDK | 8.0.x | Backend runtime |
+| .NET SDK | 10.0.x (see global.json) | Backend runtime |
 | Node.js | 20.x LTS | Angular build |
 | Docker Desktop | 27+ | Infrastructure containerized |
 | PowerShell 7 | 7.4+ | Dev scripts (`Start-EMR.ps1`) |

@@ -471,7 +471,7 @@ public static class PasskeyEndpoints
         var raw = await redis.GetDatabase().StringGetAsync(NativeMfaKey(ticket));
         if (!raw.HasValue) return null;
 
-        var state = JsonSerializer.Deserialize<NativeMfaState>(raw!);
+        var state = JsonSerializer.Deserialize<NativeMfaState>((string)raw!);
         if (state is null) return null;
 
         if (GetRemainingNativeMfaLifetime(state.CreatedAt) <= TimeSpan.Zero)

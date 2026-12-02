@@ -219,7 +219,7 @@ public static class AccountRecoveryEndpoints
                 SessionInfo info;
                 if (data.HasValue)
                 {
-                    var session = JsonSerializer.Deserialize<SessionData>(data!);
+                    var session = JsonSerializer.Deserialize<SessionData>((string)data!);
                     if (session is not null)
                     {
                         info = new SessionInfo(

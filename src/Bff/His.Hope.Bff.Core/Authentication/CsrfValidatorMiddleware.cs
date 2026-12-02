@@ -59,7 +59,7 @@ public sealed class CsrfValidatorMiddleware
             return;
         }
 
-        var session = JsonSerializer.Deserialize<SessionData>(sessionJson!);
+        var session = JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
         if (session is null || !string.Equals(session.CsrfToken, csrfHeader, StringComparison.Ordinal))
         {
             _logger.LogWarning("CSRF token mismatch for session '{SessionId}'", sessionId);

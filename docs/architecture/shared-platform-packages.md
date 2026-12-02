@@ -77,7 +77,7 @@ These rules are checked by `scripts/validate-shared-platform-boundaries.ps1`:
 1. `His.Hope.Core` is a leaf package. Its project file must contain no `ProjectReference` or `PackageReference`.
 2. `His.Hope.Contracts` is a leaf package. Its project file must contain no `ProjectReference` or `PackageReference`.
 3. Core source must not import `His.Hope.Contracts`; Contracts source must not import `His.Hope.Core`. This prevents source-level coupling even if a project reference is hidden or later removed.
-4. Both packages target `net8.0`, matching the current shared backend target framework.
+4. Both packages target `net10.0`, matching the current shared backend target framework.
 5. Contract consumers may depend on `His.Hope.Contracts`, but transport adapters and infrastructure remain at the edge. New shared implementation dependencies belong in a separate package rather than being added to either leaf.
 
 The validator intentionally does not require every existing consumer to migrate from a local `ProjectReference` to a NuGet `PackageReference`; the checkout currently builds the shared packages from source. It enforces the package-owned side of the boundary without changing production projects.

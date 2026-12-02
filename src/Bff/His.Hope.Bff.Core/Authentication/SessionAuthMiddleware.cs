@@ -64,7 +64,7 @@ public sealed class SessionAuthMiddleware
         SessionData? session;
         try
         {
-            session = JsonSerializer.Deserialize<SessionData>(sessionJson!);
+            session = JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
             if (session is not null)
                 session = session with { Jwt = _tokenProtector.Unprotect(session.Jwt) };
         }

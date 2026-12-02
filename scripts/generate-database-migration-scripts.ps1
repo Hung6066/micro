@@ -33,7 +33,7 @@ foreach ($item in $contexts) {
     $projectPath = Join-Path $RepositoryRoot $item.Project
     $projectDirectory = Split-Path -Parent $projectPath
     $projectName = [IO.Path]::GetFileNameWithoutExtension($projectPath)
-    $depsPath = Join-Path $projectDirectory "bin/Release/net8.0/$projectName.deps.json"
+    $depsPath = Join-Path $projectDirectory "bin/Release/net10.0/$projectName.deps.json"
     $efArguments = @(
         'ef', 'migrations', 'script', '--idempotent',
         '--project', $projectPath,
@@ -47,7 +47,7 @@ foreach ($item in $contexts) {
     $latestMigrationWrite = if (Test-Path -LiteralPath $migrationDirectory -PathType Container) {
         (Get-ChildItem -LiteralPath $migrationDirectory -Filter '*.cs' -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
     } else { [DateTime]::MinValue }
-    $assemblyPath = Join-Path $projectDirectory "bin/Release/net8.0/$projectName.dll"
+    $assemblyPath = Join-Path $projectDirectory "bin/Release/net10.0/$projectName.dll"
     if ((Test-Path -LiteralPath $depsPath -PathType Leaf) -and
         (Test-Path -LiteralPath $assemblyPath -PathType Leaf) -and
         (Get-Item -LiteralPath $assemblyPath).LastWriteTimeUtc -ge $latestMigrationWrite) {

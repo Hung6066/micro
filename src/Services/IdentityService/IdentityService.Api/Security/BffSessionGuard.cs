@@ -29,7 +29,7 @@ internal static class BffSessionGuard
         SessionData? session;
         try
         {
-            session = System.Text.Json.JsonSerializer.Deserialize<SessionData>(sessionJson!);
+            session = System.Text.Json.JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
             if (session is not null)
             {
                 session = session with

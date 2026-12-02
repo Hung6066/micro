@@ -49,7 +49,7 @@ public sealed class RedisDurableJobStore
     {
         ct.ThrowIfCancellationRequested();
         var value = await Database.StringGetAsync(StateKey(jobId));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<DurableJobState>(value!, _jsonOptions);
+        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<DurableJobState>((string)value!, _jsonOptions);
     }
 
     public async Task<DurableJobMessage?> ReadNextAsync(string consumer, CancellationToken ct)

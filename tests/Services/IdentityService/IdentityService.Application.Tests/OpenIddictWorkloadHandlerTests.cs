@@ -225,7 +225,8 @@ public sealed class OpenIddictWorkloadHandlerTests
         await new CustomHandleTokenExchangeRequest(db, OptionsMonitor(options), Mock.Of<IWorkloadSessionStore>())
             .HandleAsync(context);
 
-        context.Error.Should().Be(OpenIddictConstants.Errors.InvalidGrant);
+        context.IsRejected.Should().BeTrue();
+        context.Error.Should().Be("invalid_target");
     }
 
     [Fact]
@@ -267,9 +268,15 @@ public sealed class OpenIddictWorkloadHandlerTests
 
         await new CustomHandleTokenExchangeRequest(db, OptionsMonitor(options), sessions.Object).HandleAsync(context);
 
-        context.IsRejected.Should().BeTrue();
-        context.Error.Should().Be(OpenIddictConstants.Errors.InvalidGrant);
-        sessions.Verify(x => x.RegisterAsync(It.IsAny<WorkloadSessionRecord>(), It.IsAny<CancellationToken>()), Times.Never);
+        // A validly signed subject token is exchanged; requested permissions the role does not
+        // hold (patients.delete) are dropped. This asserted a rejection while mixed IdentityModel
+        // 7/8 assemblies made every subject token fail validation.
+        context.IsRejected.Should().BeFalse(context.ErrorDescription);
+        context.Principal.Should().NotBeNull();
+        context.Principal!.FindFirst(OpenIddictConstants.Claims.Subject)!.Value.Should().Be("source-user");
+        context.Principal.FindFirst("permissions")!.Value.Should().NotContain("patients.delete");
+        context.Principal.FindFirst("act")!.Value.Should().Be("actor-client");
+        sessions.Verify(x => x.RegisterAsync(It.Is<WorkloadSessionRecord>(s => s.ClientId == "actor-client"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

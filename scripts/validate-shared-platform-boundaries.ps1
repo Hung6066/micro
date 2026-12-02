@@ -21,8 +21,8 @@ function Assert-LeafPackage([string] $name, [string] $path, [string] $forbiddenN
     $project = Read-Project $path
     $propertyGroups = @($project.Project.PropertyGroup)
     $targetFramework = @($propertyGroups | ForEach-Object { $_.TargetFramework } | Where-Object { $_ } | Select-Object -First 1)
-    if ($targetFramework -ne 'net8.0') {
-        throw "$name must target net8.0; found '$targetFramework'."
+    if ($targetFramework -ne 'net10.0') {
+        throw "$name must target net10.0; found '$targetFramework'."
     }
 
     $references = @(

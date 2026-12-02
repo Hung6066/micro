@@ -93,6 +93,9 @@ public sealed class CommerceOrderRabbitMqTests : IAsyncLifetime
             services.GetRequiredService<ILogger<CommerceOrderConsumer>>());
         consumerCancellation = new CancellationTokenSource();
         await consumer.StartAsync(consumerCancellation.Token);
+        // Since .NET 10 BackgroundService.StartAsync returns before ExecuteAsync has declared and
+        // bound the queue, so wait for the consumer before publishing.
+        await WaitForQueueConsumerAsync("manufacturing.commerce-orders.v1");
     }
 
     public async Task DisposeAsync()
@@ -170,6 +173,33 @@ public sealed class CommerceOrderRabbitMqTests : IAsyncLifetime
             "Commerce.OrderPlaced.v1",
             properties,
             Encoding.UTF8.GetBytes(content));
+    }
+
+    private async Task WaitForQueueConsumerAsync(string queue)
+    {
+        var factory = new ConnectionFactory
+        {
+            HostName = "localhost",
+            Port = rabbitPort,
+            UserName = "testuser",
+            Password = "testpass123!",
+        };
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            using var connection = factory.CreateConnection();
+            using var channel = connection.CreateModel();
+            try
+            {
+                if (channel.QueueDeclarePassive(queue).ConsumerCount > 0)
+                    return;
+            }
+            catch (RabbitMQ.Client.Exceptions.OperationInterruptedException)
+            {
+                // Queue not declared yet.
+            }
+            await Task.Delay(250);
+        }
+        throw new TimeoutException($"No consumer attached to {queue} before the fixture timeout.");
     }
 
     private async Task WaitForRabbitHandshakeAsync()

@@ -82,7 +82,7 @@ public sealed class RedisAdminJobStore
     {
         ct.ThrowIfCancellationRequested();
         var value = await _redis.GetDatabase().StringGetAsync(StateKey(jobId));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<AdminJobState>(value!, _jsonOptions);
+        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<AdminJobState>((string)value!, _jsonOptions);
     }
 
     public async Task SaveAsync(AdminJobState state, CancellationToken ct)

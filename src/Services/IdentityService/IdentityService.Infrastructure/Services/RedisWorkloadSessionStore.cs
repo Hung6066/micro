@@ -37,7 +37,7 @@ public sealed class RedisWorkloadSessionStore(IConnectionMultiplexer redis) : IW
             }
             try
             {
-                var session = JsonSerializer.Deserialize<WorkloadSessionRecord>(raw!);
+                var session = JsonSerializer.Deserialize<WorkloadSessionRecord>((string)raw!);
                 if (session is not null && session.ExpiresAt > DateTime.UtcNow)
                     sessions.Add(session);
                 else

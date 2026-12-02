@@ -583,7 +583,7 @@ kubectl get podchaos -n his-hope
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/src/Services/PatientService/PatientService.Api/bin/Debug/net8.0/PatientService.Api.dll",
+            "program": "${workspaceFolder}/src/Services/PatientService/PatientService.Api/bin/Debug/net10.0/PatientService.Api.dll",
             "cwd": "${workspaceFolder}/src/Services/PatientService/PatientService.Api",
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
@@ -785,7 +785,7 @@ app.Run();
 
 ```dockerfile
 # src/Services/NotificationService/NotificationService.Api/Dockerfile
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 WORKDIR /src
 COPY ["src/Services/NotificationService/NotificationService.Api/", "Services/NotificationService/NotificationService.Api/"]
 COPY ["src/Services/NotificationService/NotificationService.Application/", "Services/NotificationService/NotificationService.Application/"]
@@ -797,7 +797,7 @@ RUN dotnet publish "Services/NotificationService/NotificationService.Api/Notific
 
 FROM curlimages/curl:8.12.1 AS curl
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS runtime
 WORKDIR /app
 EXPOSE 8080
 COPY --from=build /app/publish .

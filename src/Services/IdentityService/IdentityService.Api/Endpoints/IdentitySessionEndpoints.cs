@@ -32,7 +32,7 @@ public static class IdentitySessionEndpoints
                     var sessionJson = await redis.GetDatabase().StringGetAsync($"session:{sessionId}");
                     if (sessionJson.HasValue)
                     {
-                        var session = JsonSerializer.Deserialize<SessionData>(sessionJson!);
+                        var session = JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
                         var csrfToken = httpContext.Request.Headers["X-CSRF-Token"].FirstOrDefault();
                         if (session is not null && !string.Equals(session.CsrfToken, csrfToken, StringComparison.Ordinal))
                             return Results.Forbid();
@@ -46,7 +46,7 @@ public static class IdentitySessionEndpoints
                         var sessionJson = await redis.GetDatabase().StringGetAsync($"session:{sessionId}");
                         if (sessionJson.HasValue)
                         {
-                            var session = JsonSerializer.Deserialize<SessionData>(sessionJson!);
+                            var session = JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
                             if (session is not null && !session.IsExpired && !string.IsNullOrWhiteSpace(session.RefreshToken))
                             {
                                 request = request with
@@ -87,7 +87,7 @@ public static class IdentitySessionEndpoints
                 var sessionJson = await db.StringGetAsync($"session:{sessionId}");
                 if (sessionJson.HasValue)
                 {
-                    var session = JsonSerializer.Deserialize<SessionData>(sessionJson!);
+                    var session = JsonSerializer.Deserialize<SessionData>((string)sessionJson!);
                     if (session is not null)
                     {
                         refreshToken = tokenProtector.UnprotectOptional(session.RefreshToken);

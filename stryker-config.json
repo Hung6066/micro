@@ -20,7 +20,7 @@
     "since": {
       "enabled": false
     },
-    "target-framework": "net8.0",
+    "target-framework": "net10.0",
     "test-projects": [
       "tests/Services/PatientService/PatientService.Domain.Tests/PatientService.Domain.Tests.csproj",
       "tests/Services/PatientService/PatientService.Application.Tests/PatientService.Application.Tests.csproj",

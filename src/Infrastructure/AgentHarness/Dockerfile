@@ -3,7 +3,7 @@
 # ============================================================
 # BUILD STAGE
 # ============================================================
-FROM mcr.microsoft.com/dotnet/sdk:8.0@sha256:e2f26f26169fd10d6f1b426e01c97397717b32e9d5ab4ee4a7d5497ed9403007 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db AS build
 WORKDIR /src
 
 # --- Restore dependencies (layer cached) ---
@@ -26,7 +26,7 @@ RUN --mount=type=cache,id=his-hope-agent-harness-nuget,target=/root/.nuget/packa
 # ============================================================
 # RUNTIME STAGE
 # ============================================================
-FROM mcr.microsoft.com/dotnet/aspnet:8.0@sha256:ea721098d6ea2894ff9bd8387821a1659d4765d6c014b8d648bb1da16f016f5a AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:8f53668f73aeeaa7a97b2306c11c982889bbb9e2f30f2054e791ebc42658aa1c AS runtime
 WORKDIR /app
 EXPOSE 5200
 

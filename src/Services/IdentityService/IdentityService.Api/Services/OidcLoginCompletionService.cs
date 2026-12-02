@@ -936,7 +936,7 @@ public sealed class OidcLoginCompletionService(
 
         try
         {
-            var session = JsonSerializer.Deserialize<SessionData>(rawSession!);
+            var session = JsonSerializer.Deserialize<SessionData>((string)rawSession!);
             return session is not null && !session.IsExpired ? session : null;
         }
         catch

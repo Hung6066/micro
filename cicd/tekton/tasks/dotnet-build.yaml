@@ -39,7 +39,7 @@ spec:
 
   steps:
     - name: dotnet-restore
-      image: mcr.microsoft.com/dotnet/sdk:8.0
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
       workingDir: /workspace/source
       script: |
         #!/usr/bin/env sh
@@ -64,7 +64,7 @@ spec:
           value: "1"
 
     - name: dotnet-build
-      image: mcr.microsoft.com/dotnet/sdk:8.0
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
       workingDir: /workspace/source
       script: |
         #!/usr/bin/env sh
@@ -81,7 +81,7 @@ spec:
           value: "1"
 
     - name: dotnet-test
-      image: mcr.microsoft.com/dotnet/sdk:8.0
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
       workingDir: /workspace/source
       script: |
         #!/usr/bin/env sh
@@ -142,7 +142,7 @@ spec:
           value: "1"
 
     - name: publish-test-results
-      image: mcr.microsoft.com/dotnet/sdk:8.0
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
       workingDir: /workspace/source
       script: |
         #!/usr/bin/env sh
@@ -201,7 +201,7 @@ spec:
           value: "1"
 
     - name: dotnet-publish
-      image: mcr.microsoft.com/dotnet/sdk:8.0
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
       workingDir: /workspace/source
       script: |
         #!/usr/bin/env sh

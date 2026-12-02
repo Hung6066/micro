@@ -50,7 +50,7 @@ public static class AdminIncidentEndpoints
                 foreach (var sessionId in await sessionTracker.GetUserSessionsAsync(tenantUser.Id.ToString()))
                 {
                     var raw = await database.StringGetAsync($"session:{sessionId}");
-                    var session = raw.HasValue ? JsonSerializer.Deserialize<SessionData>(raw!) : null;
+                    var session = raw.HasValue ? JsonSerializer.Deserialize<SessionData>((string)raw!) : null;
                     sessions.Add(new
                     {
                         userId = tenantUser.Id,
@@ -89,7 +89,7 @@ public static class AdminIncidentEndpoints
             foreach (var sessionId in current)
             {
                 var raw = await database.StringGetAsync($"session:{sessionId}");
-                var session = raw.HasValue ? JsonSerializer.Deserialize<SessionData>(raw!) : null;
+                var session = raw.HasValue ? JsonSerializer.Deserialize<SessionData>((string)raw!) : null;
                 sessions.Add(new
                 {
                     id = sessionId,

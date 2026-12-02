@@ -11,7 +11,7 @@ review_cycle: 6m
 
 # His.Hope — Hệ thống Quản lý Bệnh viện Điện tử
 
-> Enterprise Microservices Architecture — .NET 8 + Angular 17 + CockroachDB + Linkerd + Cilium + AI
+> Enterprise Microservices Architecture — .NET 10 + Angular 17 + CockroachDB + Linkerd + Cilium + AI
 
 | Phase | Status | Files |
 |-------|--------|-------|
@@ -1283,11 +1283,11 @@ images:
 
 | Component | Old Image | New Image | Rationale |
 |-----------|-----------|-----------|-----------|
-| **All .NET services** | `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled` | Zero shell, zero package manager, FIPS-compliant |
+| **All .NET services** | `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra` | Zero shell, zero package manager, FIPS-compliant |
 | **Health checks** | Built-in curl | `curlimages/curl` (multi-stage copy) | Chiseled images have no shell/curl |
 
 ```dockerfile
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 FROM curlimages/curl:latest AS curl
 FROM final
 COPY --from=curl /usr/bin/curl /usr/bin/curl
@@ -1926,7 +1926,7 @@ self_healing:
 ### 21.1 Prerequisites
 
 ```bash
-dotnet --version          # 8.0.x
+dotnet --version          # 10.0.x
 node --version            # 20.x
 docker --version          # 24.x
 kubectl version           # 1.28+

@@ -16,7 +16,7 @@
 
 **His.Hope** là hệ thống quản lý bệnh viện điện tử (EMR/EHR) mã nguồn mở, được thiết kế theo kiến trúc microservices cloud-native với khả năng mở rộng lên quy mô toàn cầu. Hệ thống tuân thủ **HIPAA**, hỗ trợ xử lý **1B+ hồ sơ bệnh nhân**, **10M requests/giây**, và đạt độ sẵn sàng **99.999%** (five-nines).
 
-Hệ thống được xây dựng theo lộ trình 5 giai đoạn — từ Foundation đến Autonomous Google-scale — với **316 files** bao phủ toàn bộ stack: backend .NET 8, frontend Angular 17, CockroachDB toàn cầu, Linkerd service mesh với mTLS tự động, Cilium eBPF networking zero-trust, HashiCorp Vault bảo mật, và pipeline Tekton + ArgoCD GitOps.
+Hệ thống được xây dựng theo lộ trình 5 giai đoạn — từ Foundation đến Autonomous Google-scale — với **316 files** bao phủ toàn bộ stack: backend .NET 10, frontend Angular 17, CockroachDB toàn cầu, Linkerd service mesh với mTLS tự động, Cilium eBPF networking zero-trust, HashiCorp Vault bảo mật, và pipeline Tekton + ArgoCD GitOps.
 
 ---
 

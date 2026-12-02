@@ -114,7 +114,7 @@ try {
         '-v', "${repo}:/src", '-v', "${nuget}:/root/.nuget/packages", '-w', '/src',
         '-e', "IDENTITY_TEST_POSTGRES_CONNECTION=Host=$postgres;Port=5432;Database=hishopetest;Username=testuser;Password=testpass123",
         '-e', "IDENTITY_TEST_REDIS_CONNECTION=${redis}:6379",
-        'mcr.microsoft.com/dotnet/sdk:8.0', 'bash', '-lc', $testCommand)
+        'mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db', 'bash', '-lc', $testCommand)
 
     $finished = $false
     for ($attempt = 0; $attempt -lt 1800; $attempt++) {

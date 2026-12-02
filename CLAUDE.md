@@ -79,7 +79,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Agent Harness & Loop Engineer
 
-The His.Hope agent system is powered by a runtime harness (.NET 8 MCP server at `src/Infrastructure/AgentHarness/`).
+The His.Hope agent system is powered by a runtime harness (.NET 10 MCP server at `src/Infrastructure/AgentHarness/`).
 
 ### Key Components
 - **Agent Harness MCP Server** — Stateful pipeline execution engine with CockroachDB persistence

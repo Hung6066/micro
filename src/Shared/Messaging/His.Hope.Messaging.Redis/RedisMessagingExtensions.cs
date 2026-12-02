@@ -59,7 +59,7 @@ internal sealed class RedisIdempotencyStore(IConnectionMultiplexer redis) : IIde
     {
         cancellationToken.ThrowIfCancellationRequested();
         var value = await _database.StringGetAsync(Key(key));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<IdempotencyRecord>(value!);
+        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<IdempotencyRecord>((string)value!);
     }
 
     public async ValueTask<bool> TryBeginAsync(string key, string requestFingerprint, CancellationToken cancellationToken = default)
@@ -113,7 +113,7 @@ internal sealed class RedisDurableJobStore(IConnectionMultiplexer redis) : IDura
         var stateKey = StateKey(jobId);
         var currentValue = await _database.StringGetAsync(stateKey);
         if (currentValue.IsNullOrEmpty) return null;
-        var current = JsonSerializer.Deserialize<DurableJob>(currentValue!);
+        var current = JsonSerializer.Deserialize<DurableJob>((string)currentValue!);
         if (current is null) return null;
         var claimed = current with { Status = DurableJobStatus.Running, WorkerId = workerId, AttemptCount = current.AttemptCount + 1 };
         var transaction = _database.CreateTransaction();
@@ -131,7 +131,7 @@ internal sealed class RedisDurableJobStore(IConnectionMultiplexer redis) : IDura
         var currentValue = await _database.StringGetAsync(stateKey);
         if (currentValue.IsNullOrEmpty)
             throw new InvalidOperationException("Job not found.");
-        var current = JsonSerializer.Deserialize<DurableJob>(currentValue!)
+        var current = JsonSerializer.Deserialize<DurableJob>((string)currentValue!)
             ?? throw new InvalidOperationException("Job state is invalid.");
         var completed = current with { Status = DurableJobStatus.Completed, CompletedAt = DateTimeOffset.UtcNow };
         await SaveIfCurrentAsync(stateKey, currentValue, completed, cancellationToken);
@@ -144,7 +144,7 @@ internal sealed class RedisDurableJobStore(IConnectionMultiplexer redis) : IDura
         var currentValue = await _database.StringGetAsync(stateKey);
         if (currentValue.IsNullOrEmpty)
             throw new InvalidOperationException("Job not found.");
-        var current = JsonSerializer.Deserialize<DurableJob>(currentValue!)
+        var current = JsonSerializer.Deserialize<DurableJob>((string)currentValue!)
             ?? throw new InvalidOperationException("Job state is invalid.");
         var status = current.AttemptCount >= maxAttempts ? DurableJobStatus.DeadLettered : DurableJobStatus.Queued;
         var updated = current with { Status = status, LastError = error, AvailableAt = nextAttemptAt };
@@ -161,7 +161,7 @@ internal sealed class RedisDurableJobStore(IConnectionMultiplexer redis) : IDura
     {
         cancellationToken.ThrowIfCancellationRequested();
         var value = await _database.StringGetAsync(StateKey(jobId));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<DurableJob>(value!);
+        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<DurableJob>((string)value!);
     }
 
     private async Task SaveIfCurrentAsync(
