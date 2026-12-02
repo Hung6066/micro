@@ -1,3 +1,4 @@
+using His.Hope.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -93,6 +94,7 @@ public static class OpenshipBindingConfiguration
         }
 
         builder.SslMode = SslMode.VerifyFull;
+        builder.DisableGssEncryptionUnlessSet(databaseUrl);
         builder.RootCertificate = WritePemFile("openship-postgres-ca.pem", normalizedCaPem);
         if (!string.IsNullOrWhiteSpace(clientCertificatePem) || !string.IsNullOrWhiteSpace(clientKeyPem))
         {

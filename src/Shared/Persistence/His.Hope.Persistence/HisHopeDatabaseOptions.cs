@@ -62,6 +62,7 @@ public static class HisHopeDatabaseOptions
             ConnectionLifetime = database.GetValue("ConnectionLifetimeSeconds", 60),
             ConnectionIdleLifetime = database.GetValue("ConnectionIdleLifetimeSeconds", 30)
         };
+        builder.DisableGssEncryptionUnlessSet(connectionString);
 
         var environmentName = configuration["HIS_HOPE_ENVIRONMENT"]
             ?? configuration["ASPNETCORE_ENVIRONMENT"];

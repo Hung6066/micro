@@ -27,6 +27,28 @@ public sealed class OpenshipDatabaseMtlsTests
     }
 
     [Fact]
+    public void ManagedDatabaseUrlDisablesGssEncryption()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DATABASE_URL"] = "postgresql://user:password@postgres-ha.openship.internal/micro_identity?sslmode=verify-full",
+            ["OPENSHIP_DATABASE_CA_PEM"] = "test-ca"
+        });
+        configuration.ApplyOpenshipBindings("IdentityDb");
+        var value = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("IdentityDb"));
+        Assert.Equal(GssEncryptionMode.Disable, value.GssEncryptionMode);
+    }
+
+    [Fact]
+    public void ExplicitGssEncryptionModeIsKept()
+    {
+        var builder = new NpgsqlConnectionStringBuilder("Host=db;Gss Encryption Mode=Require");
+        His.Hope.Persistence.NpgsqlGssEncryption.DisableGssEncryptionUnlessSet(builder, "Host=db;Gss Encryption Mode=Require");
+        Assert.Equal(GssEncryptionMode.Require, builder.GssEncryptionMode);
+    }
+
+    [Fact]
     public void RejectsPartialClientIdentity()
     {
         var configuration = new ConfigurationManager();
