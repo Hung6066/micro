@@ -7,10 +7,13 @@ using His.Hope.Infrastructure.Configuration;
 using His.Hope.Infrastructure.Outbox;
 using His.Hope.Persistence;
 using His.Hope.Persistence.Tenancy;
+using His.Hope.Persistence.Tenancy.Rls;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace His.Hope.CommerceService.Infrastructure.Persistence;
 
@@ -78,10 +81,13 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
         {
             entity.ToTable("commerce_order_lines");
             entity.HasKey(x => x.Id);
+            // ADR 019 section 2: denormalized from the order so RLS needs no parent subquery.
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(500).IsRequired();
             entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
             entity.HasIndex(x => new { x.OrderId, x.Sku });
+            entity.HasIndex(x => new { x.TenantKey, x.OrderId });
         });
 
         modelBuilder.Entity<CommerceCartEntity>(entity =>
@@ -145,13 +151,18 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
         {
             entity.ToTable("commerce_rfq_lines");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Notes).HasMaxLength(1000);
             entity.HasIndex(x => new { x.RfqId, x.ProductId });
+            entity.HasIndex(x => new { x.TenantKey, x.RfqId });
         });
 
         modelBuilder.Entity<CommerceOutboxMessageEntity>(entity =>
         {
             entity.ToTable("commerce_outbox_messages");
+            entity.IsTenantGlobal(
+                "Transactional outbox drained by one dispatcher per database connection across tenants; " +
+                "rows hold integration events whose tenant travels in the payload and the hishop-tenant-key envelope header.");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Type).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Content).IsRequired();
@@ -221,6 +232,7 @@ public sealed class CommerceManufacturingProductEntity
 public sealed class CommerceOrderLineEntity
 {
     public Guid Id { get; set; }
+    public string TenantKey { get; set; } = "";
     public Guid OrderId { get; set; }
     public Guid ProductId { get; set; }
     public string Sku { get; set; } = "";
@@ -286,6 +298,7 @@ public sealed class CommerceRfqEntity
 public sealed class CommerceRfqLineEntity
 {
     public Guid Id { get; set; }
+    public string TenantKey { get; set; } = "";
     public Guid RfqId { get; set; }
     public Guid ProductId { get; set; }
     public int Quantity { get; set; }
@@ -312,77 +325,86 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         CommerceOrderPlacedV1 @event,
         CancellationToken cancellationToken = default)
     {
+        var tenantKey = CommerceTenantGuard.Require(order.TenantKey, nameof(order));
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        if (!await db.Orders.AnyAsync(x => x.Id == order.Id, cancellationToken))
+        // A user transaction must run inside the execution strategy (UseHisHopeNpgsql enables
+        // retry-on-failure, which otherwise rejects BeginTransaction); a retry starts clean.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            db.Orders.Add(new CommerceOrderEntity
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            if (!await db.Orders.AnyAsync(x => x.Id == order.Id && x.TenantKey == tenantKey, cancellationToken))
             {
-                Id = order.Id,
-                TenantKey = order.TenantKey,
-                BuyerUserId = order.BuyerUserId,
-                Status = order.Status,
-                TotalAmount = order.TotalAmount,
-                CreatedAt = order.CreatedAt,
-                FulfillmentStatus = CommerceFulfillmentStatuses.AwaitingAllocation,
-                Lines = order.Lines.Select(line => new CommerceOrderLineEntity
+                db.Orders.Add(new CommerceOrderEntity
                 {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    ProductId = line.ProductId,
-                    Sku = line.Sku,
-                    Name = line.Name,
-                    Quantity = line.Quantity,
-                    UnitPrice = line.UnitPrice,
-                    Uom = line.Uom ?? "",
-                }).ToList(),
-            });
-        }
+                    Id = order.Id,
+                    TenantKey = tenantKey,
+                    BuyerUserId = order.BuyerUserId,
+                    Status = order.Status,
+                    TotalAmount = order.TotalAmount,
+                    CreatedAt = order.CreatedAt,
+                    FulfillmentStatus = CommerceFulfillmentStatuses.AwaitingAllocation,
+                    Lines = order.Lines.Select(line => new CommerceOrderLineEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantKey = tenantKey,
+                        OrderId = order.Id,
+                        ProductId = line.ProductId,
+                        Sku = line.Sku,
+                        Name = line.Name,
+                        Quantity = line.Quantity,
+                        UnitPrice = line.UnitPrice,
+                        Uom = line.Uom ?? "",
+                    }).ToList(),
+                });
+            }
 
-        if (!await db.OutboxMessages.AnyAsync(x => x.Id == @event.EventId, cancellationToken))
-        {
-            db.OutboxMessages.Add(new CommerceOutboxMessageEntity
+            if (!await db.OutboxMessages.AnyAsync(x => x.Id == @event.EventId, cancellationToken))
             {
-                Id = @event.EventId,
-                Type = CommerceMessagingContract.OrderPlacedRoutingKey,
-                Content = JsonSerializer.Serialize(@event),
-                OccurredAt = @event.OccurredAt,
-                Status = OutboxStatus.Pending,
-            });
-        }
+                db.OutboxMessages.Add(new CommerceOutboxMessageEntity
+                {
+                    Id = @event.EventId,
+                    Type = CommerceMessagingContract.OrderPlacedRoutingKey,
+                    Content = JsonSerializer.Serialize(@event),
+                    OccurredAt = @event.OccurredAt,
+                    Status = OutboxStatus.Pending,
+                });
+            }
 
-        // Payment authorization is a separate bounded context. Publish the
-        // request atomically with order acceptance; Billing owns the payment
-        // state and must deduplicate by the order idempotency key.
-        var paymentRequest = new PaymentAuthorizationRequestedV1(
-            Guid.NewGuid(),
-            SagaMessagingContract.CurrentSchemaVersion,
-            @event.OccurredAt,
-            @event.OrderId,
-            @event.TenantKey,
-            @event.TotalAmount,
-            "USD",
-            $"commerce-order:{@event.OrderId:D}",
-            @event.CorrelationId,
-            @event.CausationId);
-        if (!await db.OutboxMessages.AnyAsync(
-                x => x.Type == SagaMessagingContract.PaymentAuthorizationRequested &&
-                     x.Content.Contains(@event.OrderId.ToString("D")),
-                cancellationToken))
-        {
-            db.OutboxMessages.Add(new CommerceOutboxMessageEntity
+            // Payment authorization is a separate bounded context. Publish the
+            // request atomically with order acceptance; Billing owns the payment
+            // state and must deduplicate by the order idempotency key.
+            var paymentRequest = new PaymentAuthorizationRequestedV1(
+                Guid.NewGuid(),
+                SagaMessagingContract.CurrentSchemaVersion,
+                @event.OccurredAt,
+                @event.OrderId,
+                @event.TenantKey,
+                @event.TotalAmount,
+                "USD",
+                $"commerce-order:{@event.OrderId:D}",
+                @event.CorrelationId,
+                @event.CausationId);
+            if (!await db.OutboxMessages.AnyAsync(
+                    x => x.Type == SagaMessagingContract.PaymentAuthorizationRequested &&
+                         x.Content.Contains(@event.OrderId.ToString("D")),
+                    cancellationToken))
             {
-                Id = paymentRequest.EventId,
-                Type = SagaMessagingContract.PaymentAuthorizationRequested,
-                Content = JsonSerializer.Serialize(paymentRequest),
-                OccurredAt = paymentRequest.OccurredAt,
-                Status = OutboxStatus.Pending,
-            });
-        }
+                db.OutboxMessages.Add(new CommerceOutboxMessageEntity
+                {
+                    Id = paymentRequest.EventId,
+                    Type = SagaMessagingContract.PaymentAuthorizationRequested,
+                    Content = JsonSerializer.Serialize(paymentRequest),
+                    OccurredAt = paymentRequest.OccurredAt,
+                    Status = OutboxStatus.Pending,
+                });
+            }
 
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersAsync(
@@ -390,6 +412,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         string? buyerUserId = null,
         CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var query = db.Orders.AsNoTracking()
             .Include(order => order.Lines)
@@ -408,6 +431,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         string tenantKey,
         CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var order = await db.Orders.AsNoTracking()
             .Include(item => item.Lines)
@@ -422,6 +446,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         string expectedCurrentStatus,
         CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         var normalized = CommerceOrderStatusPolicy.Normalize(status);
         var expected = CommerceOrderStatusPolicy.Normalize(expectedCurrentStatus);
         if (normalized is not ("pending" or "confirmed" or "shipped" or "cancelled"))
@@ -481,6 +506,7 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
 {
     public async Task<IReadOnlyList<CommerceProductSnapshot>> GetProductsAsync(string tenantKey, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var products = await db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey && x.IsActive).OrderBy(x => x.Name).ToListAsync(cancellationToken);
         return products.Select(ToSnapshot).ToArray();
@@ -488,6 +514,7 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
 
     public async Task<IReadOnlyList<CommerceProductSnapshot>> GetAllProductsAsync(string tenantKey, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var products = await db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey).OrderBy(x => x.Name).ToListAsync(cancellationToken);
         return products.Select(ToSnapshot).ToArray();
@@ -498,13 +525,15 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         foreach (var product in products)
         {
-            var entity = await db.Products.SingleOrDefaultAsync(x => x.Id == product.Id, cancellationToken);
+            // ADR 019 P0: look the row up by Id AND tenant. A product id of another tenant is
+            // never loaded and re-keyed; it can only collide on insert (primary key).
+            var tenantKey = CommerceTenantGuard.Require(product.TenantKey, nameof(products));
+            var entity = await db.Products.SingleOrDefaultAsync(x => x.Id == product.Id && x.TenantKey == tenantKey, cancellationToken);
             if (entity is null)
             {
-                entity = new CommerceProductEntity { Id = product.Id };
+                entity = new CommerceProductEntity { Id = product.Id, TenantKey = tenantKey };
                 db.Products.Add(entity);
             }
-            entity.TenantKey = product.TenantKey.Trim();
             entity.Sku = product.Sku.Trim();
             entity.Name = product.Name.Trim();
             entity.Description = product.Description.Trim();
@@ -539,6 +568,7 @@ public sealed class PostgresCommerceCartPersistence(IDbContextFactory<CommerceDb
         string userId,
         CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var cart = await db.Carts.AsNoTracking()
             .Include(item => item.Lines)
@@ -555,6 +585,7 @@ public sealed class PostgresCommerceCartPersistence(IDbContextFactory<CommerceDb
         CommerceCartSnapshot cart,
         CancellationToken cancellationToken = default)
     {
+        CommerceTenantGuard.Require(cart.TenantKey, nameof(cart));
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var existing = await db.Carts
             .Include(item => item.Lines)
@@ -597,6 +628,7 @@ public sealed class PostgresCommerceProfilePersistence(IDbContextFactory<Commerc
         string fallbackEmail,
         CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var profile = await db.Profiles.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TenantKey == tenantKey && item.UserId == userId, cancellationToken);
@@ -609,6 +641,7 @@ public sealed class PostgresCommerceProfilePersistence(IDbContextFactory<Commerc
         CommerceProfileSnapshot profile,
         CancellationToken cancellationToken = default)
     {
+        CommerceTenantGuard.Require(profile.TenantKey, nameof(profile));
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var entity = await db.Profiles
             .SingleOrDefaultAsync(item => item.TenantKey == profile.TenantKey && item.UserId == profile.UserId, cancellationToken);
@@ -648,6 +681,7 @@ public sealed class PostgresCommerceNotificationPersistence(IDbContextFactory<Co
 {
     public async Task<IReadOnlyList<CommerceNotificationSnapshot>> GetNotificationsAsync(string tenantKey, string userId, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var items = await db.Notifications.AsNoTracking()
             .Where(x => x.TenantKey == tenantKey && x.UserId == userId)
@@ -658,14 +692,14 @@ public sealed class PostgresCommerceNotificationPersistence(IDbContextFactory<Co
 
     public async Task SaveNotificationAsync(CommerceNotificationSnapshot notification, CancellationToken cancellationToken = default)
     {
+        var tenantKey = CommerceTenantGuard.Require(notification.TenantKey, nameof(notification));
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await db.Notifications.SingleOrDefaultAsync(x => x.Id == notification.Id, cancellationToken);
+        var entity = await db.Notifications.SingleOrDefaultAsync(x => x.Id == notification.Id && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null)
         {
-            entity = new CommerceNotificationEntity { Id = notification.Id };
+            entity = new CommerceNotificationEntity { Id = notification.Id, TenantKey = tenantKey };
             db.Notifications.Add(entity);
         }
-        entity.TenantKey = notification.TenantKey;
         entity.UserId = notification.UserId;
         entity.Title = notification.Title.Trim();
         entity.Message = notification.Message.Trim();
@@ -676,6 +710,7 @@ public sealed class PostgresCommerceNotificationPersistence(IDbContextFactory<Co
 
     public async Task MarkAsReadAsync(Guid id, string tenantKey, string userId, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var entity = await db.Notifications.SingleOrDefaultAsync(x => x.Id == id && x.TenantKey == tenantKey && x.UserId == userId, cancellationToken);
         if (entity is null) return;
@@ -690,21 +725,22 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
 {
     public async Task SaveRfqAsync(CommerceRfqSnapshot rfq, CancellationToken cancellationToken = default)
     {
+        var tenantKey = CommerceTenantGuard.Require(rfq.TenantKey, nameof(rfq));
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var existing = await db.Rfqs.Include(x => x.Lines).SingleOrDefaultAsync(x => x.Id == rfq.Id, cancellationToken);
-        if (existing is not null) return;
+        if (await db.Rfqs.AnyAsync(x => x.Id == rfq.Id && x.TenantKey == tenantKey, cancellationToken)) return;
         db.Rfqs.Add(new CommerceRfqEntity
         {
-            Id = rfq.Id, TenantKey = rfq.TenantKey, BuyerUserId = rfq.BuyerUserId, Status = CommerceRfqStatusPolicy.Normalize(rfq.Status),
+            Id = rfq.Id, TenantKey = tenantKey, BuyerUserId = rfq.BuyerUserId, Status = CommerceRfqStatusPolicy.Normalize(rfq.Status),
             Message = rfq.Message.Trim(), QuotedTotal = rfq.QuotedTotal, OperatorNotes = rfq.OperatorNotes?.Trim(),
             CreatedAt = rfq.CreatedAt, RespondedAt = rfq.RespondedAt,
-            Lines = rfq.Lines.Where(x => x.Quantity > 0).Select(x => new CommerceRfqLineEntity { Id = Guid.NewGuid(), RfqId = rfq.Id, ProductId = x.ProductId, Quantity = Math.Min(x.Quantity, 999999), Notes = x.Notes?.Trim() }).ToList()
+            Lines = rfq.Lines.Where(x => x.Quantity > 0).Select(x => new CommerceRfqLineEntity { Id = Guid.NewGuid(), TenantKey = tenantKey, RfqId = rfq.Id, ProductId = x.ProductId, Quantity = Math.Min(x.Quantity, 999999), Notes = x.Notes?.Trim() }).ToList()
         });
         await db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsAsync(string tenantKey, string? buyerUserId = null, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var query = db.Rfqs.AsNoTracking().Include(x => x.Lines).Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(buyerUserId)) query = query.Where(x => x.BuyerUserId == buyerUserId);
@@ -714,6 +750,7 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
 
     public async Task<CommerceRfqSnapshot?> GetRfqAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var item = await db.Rfqs.AsNoTracking().Include(x => x.Lines).SingleOrDefaultAsync(x => x.Id == id && x.TenantKey == tenantKey, cancellationToken);
         return item is null ? null : ToSnapshot(item);
@@ -721,6 +758,7 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
 
     public async Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         var normalized = CommerceRfqStatusPolicy.Normalize(status);
         if (normalized is not ("quoted" or "declined" or "closed") || quotedTotal < 0) return null;
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -763,6 +801,10 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         }
 
         services.AddHttpContextAccessor();
+        services.AddSingleton<CommerceTenantIntegrityInterceptor>();
+        // ADR 019 P1: TenantRls:Enabled adds the app.tenant_key connection interceptor; when it
+        // is false (default) UseHisHopeTenantRls is a no-op and nothing changes at runtime.
+        services.AddHisHopeTenantRls(configuration);
         services.AddHisHopeTenantAwareDbContextFactory<CommerceDbContext>(
             "commerce",
             (sp, builder, connectionString, connectionName) =>
@@ -771,7 +813,9 @@ public static class CommerceInfrastructureServiceCollectionExtensions
                     sp.GetRequiredService<IConfiguration>(),
                     connectionString,
                     connectionName,
-                    b => b.MigrationsAssembly(typeof(CommerceDbContext).Assembly.GetName().Name)));
+                    b => b.MigrationsAssembly(typeof(CommerceDbContext).Assembly.GetName().Name))
+                    .AddInterceptors(sp.GetRequiredService<CommerceTenantIntegrityInterceptor>())
+                    .UseHisHopeTenantRls(sp));
         services.AddSingleton<ICommerceDbContextFactory>(sp =>
             new CommerceDbContextFactoryBridge(sp.GetRequiredService<IHisHopeDbContextFactory<CommerceDbContext>>()));
         services.AddSingleton<ICommerceOrderPersistence, PostgresCommerceOrderPersistence>();
@@ -796,11 +840,18 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         if (factory is null)
             return;
 
+        var tenantRls = scope.ServiceProvider.GetRequiredService<IOptions<TenantRlsOptions>>().Value;
+        tenantRls.Validate();
+        var logger = services.GetService<ILoggerFactory>()?.CreateLogger("His.Hope.CommerceService.DatabaseMigrations");
         foreach (var connectionName in factory.GetRegisteredConnectionNames())
         {
             await using var db = await factory.CreateDbContextForConnectionAsync(connectionName);
             await db.Database.MigrateAsync();
             MigrationSchemaVerifier.Verify(db, "CommerceService");
+            // ADR 019 P1 RLS switch: migrations only create the policies; this makes ENABLE/FORCE
+            // on every tenant-scoped table match TenantRls:Enforce (default: TenantRls:Enabled),
+            // and turns RLS off again when the flag is false.
+            await TenantRlsStateApplier.ApplyAsync(db, tenantRls.EnforceEffective, tenantRls.CrossTenantRole, logger);
         }
     }
 }

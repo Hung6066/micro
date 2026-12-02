@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Contracts.Saga;
 using His.Hope.Contracts.Messaging;
 using His.Hope.Infrastructure.Messaging;
@@ -64,10 +65,13 @@ public sealed partial class PaymentCapturedShipmentConsumer(
                     ?? throw new InvalidOperationException("payment_captured_event_empty");
                 if (payment.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(payment.TenantKey) || string.IsNullOrWhiteSpace(payment.PaymentId))
                     throw new InvalidOperationException("payment_captured_event_identity_missing");
+                // ADR 019 section 6: tenant from the envelope (payload must agree); a message
+                // without it is an InvalidOperationException and is dead-lettered below.
+                var tenantKey = CommerceEnvelopeTenant.Resolve(args.BasicProperties.Headers, payment.TenantKey);
 
                 var request = new ShipmentRequestedV1(
                     Guid.NewGuid(), SagaMessagingContract.CurrentSchemaVersion, DateTimeOffset.UtcNow,
-                    payment.OrderId, payment.TenantKey, string.Empty,
+                    payment.OrderId, tenantKey, string.Empty,
                     $"commerce-shipment:{payment.OrderId:D}", payment.CorrelationId, payment.CausationId);
                 using var scope = scopeFactory.CreateScope();
                 delivery = await InboxDeliveryGuard.TryBeginAsync(
@@ -78,8 +82,11 @@ public sealed partial class PaymentCapturedShipmentConsumer(
                     return;
                 }
                 var workflow = scope.ServiceProvider.GetRequiredService<CommerceShipmentWorkflow>();
-                var shipment = await workflow.CreateAsync(request, stoppingToken);
-                await workflow.DispatchAsync(request with { ShipmentId = shipment.ProviderShipmentId ?? string.Empty }, stoppingToken);
+                using (HisHopeTenantScope.Begin(tenantKey))
+                {
+                    var shipment = await workflow.CreateAsync(request, stoppingToken);
+                    await workflow.DispatchAsync(request with { ShipmentId = shipment.ProviderShipmentId ?? string.Empty }, stoppingToken);
+                }
                 await delivery.CompleteAsync(stoppingToken);
                 channel.BasicAck(args.DeliveryTag, multiple: false);
                 LogAccepted(logger, payment.OrderId);

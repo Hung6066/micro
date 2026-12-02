@@ -32,6 +32,7 @@ public sealed class CommerceShipmentWorkflow(IDbContextFactory<CommerceDbContext
 {
     public async Task<CommerceShipmentEntity> CreateAsync(ShipmentRequestedV1 request, CancellationToken ct)
     {
+        CommerceTenantGuard.Require(request.TenantKey, nameof(request));
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var shipment = await db.Shipments.SingleOrDefaultAsync(x => x.TenantKey == request.TenantKey && x.OrderId == request.OrderId, ct);
         if (shipment is not null) return shipment;
@@ -72,6 +73,7 @@ public sealed class CommerceShipmentWorkflow(IDbContextFactory<CommerceDbContext
 
     public async Task<bool> MarkDeliveredAsync(string tenantKey, string providerShipmentId, CancellationToken ct)
     {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var shipment = await db.Shipments.SingleOrDefaultAsync(
             x => x.TenantKey == tenantKey && x.ProviderShipmentId == providerShipmentId, ct);

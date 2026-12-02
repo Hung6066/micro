@@ -1,3 +1,4 @@
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Authorization;
 using His.Hope.CommerceService.Application;
 using His.Hope.CommerceService.Application.Orders;
@@ -45,6 +46,9 @@ var catalogStore = app.Services.GetRequiredService<CommerceStore>();
 var seedProducts = catalogStore.GetSeedProducts();
 foreach (var tenantGroup in seedProducts.GroupBy(product => product.TenantKey, StringComparer.OrdinalIgnoreCase))
 {
+    // Startup has no request tenant: each seed runs in the scope of the tenant it reads and
+    // writes (app.tenant_key under RLS, save-changes integrity check).
+    using var seedScope = HisHopeTenantScope.Begin(tenantGroup.Key);
     // GetAllProductsAsync: a tenant whose products are all inactive must not be re-seeded.
     var persisted = await catalogPersistence.GetAllProductsAsync(tenantGroup.Key);
     if (persisted.Count == 0)

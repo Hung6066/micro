@@ -71,6 +71,8 @@ public sealed class PaymentAuthorizedCaptureConsumer(
                 if (authorized.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(authorized.TenantKey) ||
                     string.IsNullOrWhiteSpace(authorized.PaymentId))
                     throw new InvalidOperationException("payment_authorized_event_identity_missing");
+                // ADR 019 section 6: the capture request is issued for the envelope tenant only.
+                var tenantKey = CommerceEnvelopeTenant.Resolve(args.BasicProperties.Headers, authorized.TenantKey);
 
                 using var scope = scopeFactory.CreateScope();
                 delivery = await InboxDeliveryGuard.TryBeginAsync(
@@ -83,7 +85,7 @@ public sealed class PaymentAuthorizedCaptureConsumer(
 
                 var capture = new PaymentCaptureRequestedV1(
                     Guid.NewGuid(), SagaMessagingContract.CurrentSchemaVersion, DateTimeOffset.UtcNow,
-                    authorized.OrderId, authorized.TenantKey, authorized.PaymentId, authorized.Amount,
+                    authorized.OrderId, tenantKey, authorized.PaymentId, authorized.Amount,
                     authorized.Currency, $"commerce-capture:{authorized.OrderId:D}",
                     authorized.CorrelationId, authorized.CausationId ?? authorized.EventId.ToString("D"));
                 var properties = channel.CreateBasicProperties();

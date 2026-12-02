@@ -81,13 +81,15 @@ public sealed class ManufacturingEventsConsumer(
                         ?? throw new InvalidOperationException("product_changed_event_empty");
                     if (fact.EventId == Guid.Empty || string.IsNullOrWhiteSpace(fact.TenantKey) || string.IsNullOrWhiteSpace(fact.Sku))
                         throw new InvalidOperationException("product_changed_event_identity_missing");
+                    // ADR 019 section 6: the envelope tenant decides; the payload must agree.
+                    var tenantKey = CommerceEnvelopeTenant.Resolve(args.BasicProperties.Headers, fact.TenantKey);
                     delivery = await InboxDeliveryGuard.TryBeginAsync(
                         scope.ServiceProvider.GetRequiredService<IInboxStore>(), fact.EventId, Queue, stoppingToken);
                     if (delivery is not null)
                     {
-                        using (HisHopeTenantScope.Begin(fact.TenantKey))
+                        using (HisHopeTenantScope.Begin(tenantKey))
                             await sync.ApplyProductChangedAsync(new CommerceManufacturingProductSnapshot(
-                                fact.TenantKey, fact.Sku, fact.ProductId, fact.Name, fact.BaseUomCode, fact.Active, fact.OccurredAt), stoppingToken);
+                                tenantKey, fact.Sku, fact.ProductId, fact.Name, fact.BaseUomCode, fact.Active, fact.OccurredAt), stoppingToken);
                     }
                 }
                 else if (routingKey == CommerceMessagingContract.OrderAllocationResultRoutingKey)
@@ -96,6 +98,7 @@ public sealed class ManufacturingEventsConsumer(
                         ?? throw new InvalidOperationException("allocation_result_event_empty");
                     if (result.EventId == Guid.Empty || result.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(result.TenantKey))
                         throw new InvalidOperationException("allocation_result_event_identity_missing");
+                    var tenantKey = CommerceEnvelopeTenant.Resolve(args.BasicProperties.Headers, result.TenantKey);
                     delivery = await InboxDeliveryGuard.TryBeginAsync(
                         scope.ServiceProvider.GetRequiredService<IInboxStore>(), result.EventId, Queue, stoppingToken);
                     if (delivery is not null)
@@ -103,8 +106,8 @@ public sealed class ManufacturingEventsConsumer(
                         var status = result.Status == CommerceOrderAllocationStatuses.Allocated
                             ? CommerceFulfillmentStatuses.Allocated
                             : CommerceFulfillmentStatuses.AllocationFailed;
-                        using (HisHopeTenantScope.Begin(result.TenantKey))
-                            await sync.ApplyAllocationResultAsync(result.TenantKey, result.OrderId, status, result.Reason, result.OccurredAt, stoppingToken);
+                        using (HisHopeTenantScope.Begin(tenantKey))
+                            await sync.ApplyAllocationResultAsync(tenantKey, result.OrderId, status, result.Reason, result.OccurredAt, stoppingToken);
                     }
                 }
 

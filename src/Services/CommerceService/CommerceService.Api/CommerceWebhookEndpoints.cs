@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using His.Hope.AspNetCore.Tenancy;
 using His.Hope.CommerceService.Application;
 using His.Hope.CommerceService.Infrastructure.Persistence;
 using His.Hope.Secrets;
@@ -34,7 +35,11 @@ internal static class CommerceWebhookEndpoints
             var payload = JsonSerializer.Deserialize<ShipmentDeliveryWebhook>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (payload is null || string.IsNullOrWhiteSpace(payload.TenantKey) || string.IsNullOrWhiteSpace(payload.ProviderShipmentId))
                 return Results.BadRequest();
-            var delivered = await workflow.MarkDeliveredAsync(payload.TenantKey, payload.ProviderShipmentId, ct);
+            // Anonymous, signed webhook: there is no request tenant, so the signed payload's tenant
+            // scopes the work (app.tenant_key under RLS, save-changes integrity check).
+            bool delivered;
+            using (HisHopeTenantScope.Begin(payload.TenantKey))
+                delivered = await workflow.MarkDeliveredAsync(payload.TenantKey.Trim(), payload.ProviderShipmentId, ct);
             return delivered ? Results.NoContent() : Results.NotFound();
         }).AllowAnonymous();
     }

@@ -17,7 +17,7 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.10")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -210,6 +210,11 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -221,6 +226,8 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId", "Sku");
+
+                    b.HasIndex("TenantKey", "OrderId");
 
                     b.ToTable("commerce_order_lines", (string)null);
                 });
@@ -263,6 +270,8 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status", "OccurredAt");
 
                     b.ToTable("commerce_outbox_messages", (string)null);
+
+                    b.HasAnnotation("HisHope:TenantGlobal", "Transactional outbox drained by one dispatcher per database connection across tenants; rows hold integration events whose tenant travels in the payload and the hishop-tenant-key envelope header.");
                 });
 
             modelBuilder.Entity("His.Hope.CommerceService.Infrastructure.Persistence.CommerceProductEntity", b =>
@@ -283,7 +292,7 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<string[]>("GalleryImageUrls")
+                    b.PrimitiveCollection<string[]>("GalleryImageUrls")
                         .IsRequired()
                         .HasColumnType("text[]");
 
@@ -462,9 +471,16 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RfqId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("RfqId", "ProductId");
+
+                    b.HasIndex("TenantKey", "RfqId");
 
                     b.ToTable("commerce_rfq_lines", (string)null);
                 });
