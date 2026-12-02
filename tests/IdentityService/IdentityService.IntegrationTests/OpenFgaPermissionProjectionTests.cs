@@ -25,7 +25,7 @@ public sealed class OpenFgaPermissionProjectionTests
     public async Task Real_OpenFga_model_enforces_authentication_grants_revocation_and_no_wildcards()
     {
         await using var container = new ContainerBuilder(
-                "openfga/openfga:v1.22.1@sha256:b852071314f1fda1194d341a6ebac0a4f619b3cd87a6626d2ccc7048af4ec671")
+                "openfga/openfga:v1.23.0@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02")
             .WithCommand("run")
             .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "memory")
             .WithEnvironment("OPENFGA_AUTHN_METHOD", "preshared")
