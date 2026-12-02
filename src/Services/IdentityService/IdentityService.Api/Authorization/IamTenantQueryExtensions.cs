@@ -6,6 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace His.Hope.IdentityService.Api.Authorization;
 
+/// <summary>
+/// Tenant filters for IAM reads. A <c>null</c> tenant set means the caller is
+/// unrestricted (group HQ / single-tenant mode) and sees everything; a
+/// non-null set restricts rows to those tenants, so an empty set returns
+/// no rows (fail closed, ADR 019 section 8).
+/// </summary>
 public static class IamTenantQueryExtensions
 {
     public static IQueryable<User> WhereTenantMembership(
@@ -13,8 +19,10 @@ public static class IamTenantQueryExtensions
         IApplicationDbContext db,
         HashSet<string>? allowedTenantKeys)
     {
-        if (allowedTenantKeys is null || allowedTenantKeys.Count == 0)
+        if (allowedTenantKeys is null)
             return query;
+        if (allowedTenantKeys.Count == 0)
+            return query.Where(_ => false);
 
         var normalizedKeys = allowedTenantKeys
             .Select(key => key.ToLowerInvariant())
@@ -102,8 +110,10 @@ public static class IamTenantQueryExtensions
         IApplicationDbContext db,
         HashSet<string>? allowedTenantKeys)
     {
-        if (allowedTenantKeys is null || allowedTenantKeys.Count == 0)
+        if (allowedTenantKeys is null)
             return query;
+        if (allowedTenantKeys.Count == 0)
+            return query.Where(_ => false);
 
         var normalizedKeys = allowedTenantKeys
             .Select(key => key.ToLowerInvariant())

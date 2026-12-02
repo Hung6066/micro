@@ -111,6 +111,7 @@ public static class UserEndpoints
             IAuditService audit = null!,
             HttpContext http = null!,
             His.Hope.IdentityService.Application.Interfaces.IApplicationDbContext governanceDb = null!,
+            IdentityDbContext db = null!,
             CancellationToken ct = default) =>
         {
             // SECURITY: admin.users.write alone must not create an account holding
@@ -120,6 +121,15 @@ public static class UserEndpoints
                     governanceDb, http.User, Guid.Empty, [request.Role], ct) is { } createGovernanceError)
                 return Results.Problem(statusCode: 403, detail: createGovernanceError,
                     extensions: new Dictionary<string, object?> { [ApiProblemExtensions.ErrorCode] = ApiErrorCodes.UserRequestRejected });
+
+            // A tenant-scoped administrator creates users inside their tenant: the new
+            // account gets that tenant's membership, otherwise the creator could not
+            // see or manage it afterwards (ADR 019 section 8). Resolved before the
+            // account exists so a missing target tenant creates nothing.
+            var (memberTenantKey, tenantError) = await ResolveCreatedUserTenantAsync(
+                db, IamTenantHttpContext.RequireFilter(http), ct);
+            if (tenantError is not null)
+                return tenantError;
 
             try
             {
@@ -131,6 +141,11 @@ public static class UserEndpoints
 
                 var user = await mediator.Send(command, ct);
                 await AdminAudit.LogAsync(audit, http, "CREATE", "User", user.Id.ToString(), ct);
+                if (memberTenantKey is not null &&
+                    await AddTenantMembershipClaimAsync(db, user.Id, memberTenantKey, ct))
+                {
+                    await LogTenantMembershipChangeAsync(governanceDb, audit, http, user.Id, memberTenantKey, add: true, ct);
+                }
                 return Results.Created($"/api/v1/auth/users/{user.Id}", user);
             }
             catch (InvalidOperationException ex)
@@ -557,37 +572,116 @@ public static class UserEndpoints
         if (!await db.Users.AnyAsync(user => user.Id == id, ct))
             return Results.NotFound();
 
-        var existing = await db.UserClaims
-            .Where(claim => claim.UserId == id &&
-                            claim.ClaimType == IamTenantScopeResolver.TenantMembershipClaimType &&
-                            claim.ClaimValue != null &&
-                            claim.ClaimValue.ToLower() == tenant.Key.ToLower())
-            .ToListAsync(ct);
+        bool changed;
+        if (add)
+        {
+            changed = await AddTenantMembershipClaimAsync(db, id, tenant.Key, ct);
+        }
+        else
+        {
+            var existing = await FindTenantMembershipClaimsAsync(db, id, tenant.Key, ct);
+            changed = existing.Count > 0;
+            if (changed)
+            {
+                db.UserClaims.RemoveRange(existing);
+                await db.SaveChangesAsync(ct);
+            }
+        }
 
-        var changed = add ? existing.Count == 0 : existing.Count > 0;
         if (changed)
         {
-            if (add)
-                db.UserClaims.Add(new Microsoft.AspNetCore.Identity.IdentityUserClaim<Guid>
-                {
-                    UserId = id,
-                    ClaimType = IamTenantScopeResolver.TenantMembershipClaimType,
-                    ClaimValue = tenant.Key
-                });
-            else
-                db.UserClaims.RemoveRange(existing);
-            await db.SaveChangesAsync(ct);
-
             // Claims are captured at sign-in: end every session so the change applies now.
             await tokenBlacklist.RevokeAllUserTokensAsync(id.ToString(), ct);
             await subjectRevoker.RevokeAllAsync(id, ct);
-            await AdminAudit.LogAuthorizationChangeAsync(
-                appDb, http, add ? "TENANT_MEMBERSHIP_GRANT" : "TENANT_MEMBERSHIP_REVOKE", "User", id.ToString(),
-                "Tenant membership changed through admin control plane.",
-                null, JsonSerializer.Serialize(new { tenant = tenant.Key, member = add }), ct);
-            await AdminAudit.LogAsync(audit, http, add ? "ADD_TENANT_MEMBERSHIP" : "REMOVE_TENANT_MEMBERSHIP", "User", id.ToString(), ct);
+            await LogTenantMembershipChangeAsync(appDb, audit, http, id, tenant.Key, add, ct);
         }
 
         return Results.Ok(new { id, tenant = tenant.Key, member = add, changed });
+    }
+
+    /// <summary>Problem errorCode returned when a tenant-scoped administrator creates a user without one target tenant.</summary>
+    public const string TenantRequiredErrorCode = "tenant_required";
+
+    /// <summary>
+    /// Tenant membership a newly created user receives. Unrestricted callers (single-tenant
+    /// mode, group HQ) get <c>null</c> and keep the old behaviour of creating a user without
+    /// membership. A tenant-restricted caller must target exactly one active tenant, either
+    /// their only membership or the tenant of <c>?scopeId=</c>; otherwise 400 tenant_required.
+    /// </summary>
+    private static async Task<(string? TenantKey, IResult? Error)> ResolveCreatedUserTenantAsync(
+        IdentityDbContext db,
+        IamTenantScopeFilter tenantFilter,
+        CancellationToken ct)
+    {
+        if (tenantFilter.AllowedTenantKeys is not { } allowed || tenantFilter.IsGroupHqOperator)
+            return (null, null);
+
+        if (allowed.Count != 1)
+            return (null, Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Target tenant required",
+                detail: "Select the tenant for the new user with ?scopeId= (you manage more than one tenant, or none).",
+                extensions: new Dictionary<string, object?> { ["errorCode"] = TenantRequiredErrorCode }));
+
+        var requested = allowed.Single().ToLower();
+        var tenantKey = await db.IamScopes.AsNoTracking()
+            .Where(scope => scope.Kind == "tenant" && scope.IsActive && scope.Key.ToLower() == requested)
+            .Select(scope => scope.Key)
+            .FirstOrDefaultAsync(ct);
+        if (tenantKey is null)
+            return (null, Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Unknown or inactive tenant",
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "tenant_unknown" }));
+
+        return (tenantKey, null);
+    }
+
+    private static Task<List<Microsoft.AspNetCore.Identity.IdentityUserClaim<Guid>>> FindTenantMembershipClaimsAsync(
+        IdentityDbContext db,
+        Guid userId,
+        string tenantKey,
+        CancellationToken ct) =>
+        db.UserClaims
+            .Where(claim => claim.UserId == userId &&
+                            claim.ClaimType == IamTenantScopeResolver.TenantMembershipClaimType &&
+                            claim.ClaimValue != null &&
+                            claim.ClaimValue.ToLower() == tenantKey.ToLower())
+            .ToListAsync(ct);
+
+    /// <summary>Adds the tenant_membership claim unless the user already has it. Returns true when added.</summary>
+    private static async Task<bool> AddTenantMembershipClaimAsync(
+        IdentityDbContext db,
+        Guid userId,
+        string tenantKey,
+        CancellationToken ct)
+    {
+        if ((await FindTenantMembershipClaimsAsync(db, userId, tenantKey, ct)).Count > 0)
+            return false;
+
+        db.UserClaims.Add(new Microsoft.AspNetCore.Identity.IdentityUserClaim<Guid>
+        {
+            UserId = userId,
+            ClaimType = IamTenantScopeResolver.TenantMembershipClaimType,
+            ClaimValue = tenantKey
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static async Task LogTenantMembershipChangeAsync(
+        IApplicationDbContext appDb,
+        IAuditService audit,
+        HttpContext http,
+        Guid userId,
+        string tenantKey,
+        bool add,
+        CancellationToken ct)
+    {
+        await AdminAudit.LogAuthorizationChangeAsync(
+            appDb, http, add ? "TENANT_MEMBERSHIP_GRANT" : "TENANT_MEMBERSHIP_REVOKE", "User", userId.ToString(),
+            "Tenant membership changed through admin control plane.",
+            null, JsonSerializer.Serialize(new { tenant = tenantKey, member = add }), ct);
+        await AdminAudit.LogAsync(audit, http, add ? "ADD_TENANT_MEMBERSHIP" : "REMOVE_TENANT_MEMBERSHIP", "User", userId.ToString(), ct);
     }
 }

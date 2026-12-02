@@ -348,6 +348,43 @@ public sealed class QueryHandlerTests
     }
 
     [Fact]
+    public async Task Tenant_filtered_queries_return_nothing_for_an_empty_tenant_set_and_everything_for_null()
+    {
+        await using var db = TestApplicationDbContext.Create();
+        var member = IdentityTestData.User("tenant-user", "tenant@example.test");
+        var other = IdentityTestData.User("other-user", "other@example.test");
+        var customRole = IdentityTestData.Role("TenantRole", "Tenant role");
+        db.Users.AddRange(member, other);
+        db.Roles.Add(customRole);
+        db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = member.Id, RoleId = customRole.Id });
+        db.UserClaims.Add(new IdentityUserClaim<Guid>
+        {
+            UserId = member.Id, ClaimType = "tenant_membership", ClaimValue = "tenant-a"
+        });
+        db.AuditLogs.Add(new AuditLog { UserId = member.Id.ToString(), UserName = "tenant-user", Action = "read", ResourceType = "User" });
+        await db.SaveChangesAsync();
+
+        // Restricted caller with no tenants (or only blank keys): fail closed.
+        foreach (var empty in new IReadOnlyList<string>[] { [], [" "] })
+        {
+            (await new GetUsersQueryHandler(db).Handle(new GetUsersQuery(TenantMembershipKeys: empty), CancellationToken.None))
+                .TotalCount.Should().Be(0);
+            (await new GetRolesQueryHandler(db).Handle(new GetRolesQuery(TenantMembershipKeys: empty), CancellationToken.None))
+                .TotalCount.Should().Be(0);
+            (await new GetAuditLogsQueryHandler(db).Handle(new GetAuditLogsQuery(TenantMembershipKeys: empty), CancellationToken.None))
+                .TotalCount.Should().Be(0);
+        }
+
+        // Unrestricted caller (null set) still sees everything.
+        (await new GetUsersQueryHandler(db).Handle(new GetUsersQuery(), CancellationToken.None))
+            .TotalCount.Should().Be(2);
+        (await new GetRolesQueryHandler(db).Handle(new GetRolesQuery(), CancellationToken.None))
+            .TotalCount.Should().Be(1);
+        (await new GetAuditLogsQueryHandler(db).Handle(new GetAuditLogsQuery(), CancellationToken.None))
+            .TotalCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task GetRoles_supports_description_and_created_at_sorting_and_paging()
     {
         await using var db = TestApplicationDbContext.Create();

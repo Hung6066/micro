@@ -32,7 +32,7 @@ public sealed class IamTenantQueryExtensionsTests
         var matched = await db.Users.WhereTenantMembership(db, new HashSet<string>(["tenant-a"])).Select(x => x.Id).ToListAsync();
         matched.Should().ContainSingle().Which.Should().Be(memberId);
 
-        (await db.Users.WhereTenantMembership(db, []).CountAsync()).Should().Be(2);
+        (await db.Users.WhereTenantMembership(db, []).CountAsync()).Should().Be(0, "a restricted caller with no tenants sees no users");
         (await db.Users.WhereTenantMembership(db, null).CountAsync()).Should().Be(2);
     }
 
@@ -98,7 +98,7 @@ public sealed class IamTenantQueryExtensionsTests
     }
 
     [Fact]
-    public async Task Audit_actor_filter_uses_tenant_membership_and_preserves_unrestricted_query()
+    public async Task Audit_actor_filter_uses_tenant_membership_fails_closed_for_empty_scope_and_preserves_unrestricted_query()
     {
         await using var db = CreateDb();
         var memberId = Guid.NewGuid();
@@ -117,7 +117,7 @@ public sealed class IamTenantQueryExtensionsTests
 
         var filtered = await db.AuditLogs.WhereTenantActor(db, ["TENANT-A"]).ToListAsync();
         filtered.Should().ContainSingle().Which.UserId.Should().Be(memberId.ToString());
-        (await db.AuditLogs.WhereTenantActor(db, []).CountAsync()).Should().Be(2);
+        (await db.AuditLogs.WhereTenantActor(db, []).CountAsync()).Should().Be(0, "a restricted caller with no tenants sees no audit rows");
         (await db.AuditLogs.WhereTenantActor(db, null).CountAsync()).Should().Be(2);
     }
 

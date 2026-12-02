@@ -54,7 +54,7 @@ public class GetAuditLogsQueryHandler
         if (request.DateTo.HasValue)
             query = query.Where(al => al.Timestamp <= request.DateTo.Value);
 
-        if (request.TenantMembershipKeys is { Count: > 0 } tenantKeys)
+        if (request.TenantMembershipKeys is { } tenantKeys)
         {
             var normalizedKeys = tenantKeys
                 .Where(key => !string.IsNullOrWhiteSpace(key))

@@ -36,7 +36,7 @@ public class GetRolesQueryHandler : IRequestHandler<GetRolesQuery, PagedResult<R
             query = query.Where(r => (r.Name ?? "").Contains(search) || (r.Description ?? "").Contains(search));
         }
 
-        if (request.TenantMembershipKeys is { Count: > 0 } tenantKeys)
+        if (request.TenantMembershipKeys is { } tenantKeys)
         {
             var normalizedKeys = tenantKeys
                 .Where(key => !string.IsNullOrWhiteSpace(key))

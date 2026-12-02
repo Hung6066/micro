@@ -116,7 +116,10 @@ public static class IamControlPlaneEndpoints
                 pendingAccessRequests = await CountGovernanceSubjectsAsync(db.AccessRequests.Where(item => item.Status == "pending"), scopeIds, db, item => item.SubjectUserId, ct),
                 pendingAccessReviews = await CountGovernanceSubjectsAsync(db.AccessReviews.Where(item => item.Status == "pending"), scopeIds, db, item => item.SubjectUserId, ct),
                 pendingBreakGlass = await CountGovernanceSubjectsAsync(db.BreakGlassRequests.Where(item => item.Status == "pending"), scopeIds, db, item => item.SubjectUserId, ct),
-                auditEventsLast24Hours = await db.AuditLogs.CountAsync(item => item.Timestamp >= dayAgo, ct)
+                auditEventsLast24Hours = await db.AuditLogs
+                    .Where(item => item.Timestamp >= dayAgo)
+                    .WhereTenantActor(db, filter.AllowedTenantKeys)
+                    .CountAsync(ct)
             });
         }).RequireAuthorization(AuthorizationPolicyNames.Permissions.AdminRolesRead)
             .WithTenantReadScope(HisHopePermissions.Admin.RolesRead);

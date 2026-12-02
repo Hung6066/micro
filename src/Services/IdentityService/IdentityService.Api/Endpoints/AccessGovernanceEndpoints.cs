@@ -398,7 +398,7 @@ public static class AccessGovernanceEndpoints
             var filter = IamTenantHttpContext.RequireFilter(http);
 
             var query = db.AccessRequests.AsNoTracking();
-            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            if (filter.AllowedTenantKeys is { } allowedTenantKeys)
             {
                 query = query.Where(item => db.UserClaims.Any(claim =>
                     claim.UserId == item.SubjectUserId &&
@@ -473,7 +473,7 @@ public static class AccessGovernanceEndpoints
             var filter = IamTenantHttpContext.RequireFilter(http);
 
             var query = db.AccessReviews.AsNoTracking();
-            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            if (filter.AllowedTenantKeys is { } allowedTenantKeys)
             {
                 query = query.Where(item => db.UserClaims.Any(claim =>
                     claim.UserId == item.SubjectUserId &&
@@ -726,7 +726,7 @@ public static class AccessGovernanceEndpoints
             var query = db.AccessRequests.AsNoTracking()
                 .Where(item => item.Status == "approved" && item.AccessRevokedAt == null &&
                                item.AccessExpiresAt == null && item.GrantedRoleIdsJson == null);
-            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            if (filter.AllowedTenantKeys is { } allowedTenantKeys)
             {
                 query = query.Where(item => db.UserClaims.Any(claim =>
                     claim.UserId == item.SubjectUserId &&
@@ -859,7 +859,7 @@ public static class AccessGovernanceEndpoints
             var filter = IamTenantHttpContext.RequireFilter(http);
 
             var query = db.BreakGlassRequests.AsNoTracking();
-            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            if (filter.AllowedTenantKeys is { } allowedTenantKeys)
             {
                 query = query.Where(item => db.UserClaims.Any(claim =>
                     claim.UserId == item.SubjectUserId &&

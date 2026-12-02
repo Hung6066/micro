@@ -246,7 +246,7 @@ public static class IdentityAdminEndpoints
             var activeUsers = await usersQuery.Where(userEntity => userEntity.IsActive).CountAsync(ct);
 
             var rolesQuery = db.Roles.AsNoTracking().AsQueryable();
-            if (filter.AllowedTenantKeys is { Count: > 0 } allowedTenantKeys)
+            if (filter.AllowedTenantKeys is { } allowedTenantKeys)
             {
                 rolesQuery = rolesQuery.Where(role => db.UserRoles.Any(userRole =>
                     userRole.RoleId == role.Id &&
@@ -266,7 +266,7 @@ public static class IdentityAdminEndpoints
             var consentsQuery = db.ClientConsents.AsNoTracking().Where(consent => consent.IsActive);
             if (allowedClientIds is not null)
                 consentsQuery = consentsQuery.Where(consent => allowedClientIds.Contains(consent.ClientId));
-            if (filter.AllowedTenantKeys is { Count: > 0 } tenantKeys)
+            if (filter.AllowedTenantKeys is { } tenantKeys)
             {
                 consentsQuery = consentsQuery.Where(consent => db.UserClaims.Any(claim =>
                     claim.UserId == consent.UserId &&
