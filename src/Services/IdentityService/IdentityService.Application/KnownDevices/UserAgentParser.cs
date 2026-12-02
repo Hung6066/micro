@@ -38,7 +38,7 @@ public static class UserAgentParser
 
     private static string ParseBrowser(string ua)
     {
-        if (Has(ua, "HisHope")) return "His.Hope";
+        if (Has(ua, "HisHope")) return "Nacoms";
         if (Has(ua, "Edg/") || Has(ua, "EdgA/") || Has(ua, "EdgiOS/")) return "Edge";
         if (Has(ua, "OPR/") || Has(ua, "Opera")) return "Opera";
         if (Has(ua, "SamsungBrowser/")) return "Samsung Internet";

@@ -1,4 +1,4 @@
-<hh-app-shell [title]="'app.admin.title' | hhTranslate: 'His.Hope Admin'" [open]="(sidenavOpened$ | async) || false" [mobile]="(isMobile$ | async) || false" [toggleLabel]="'mobile.adminNavigation' | hhTranslate" (navigationToggle)="toggleSidenav()">
+<hh-app-shell [title]="'app.admin.title' | hhTranslate: 'Nacoms Admin'" [open]="(sidenavOpened$ | async) || false" [mobile]="(isMobile$ | async) || false" [toggleLabel]="'mobile.adminNavigation' | hhTranslate" (navigationToggle)="toggleSidenav()">
   <div class="hh-shell-toolbar-slot" hhShellToolbar>
     @if (tenantOptions$ | async; as tenantOptions) { @if (tenantOptions.length > 0) { <app-tenant-switcher class="tenant-selector" [tenants]="tenantOptions" [activeKey]="activeTenantKey" (tenantChange)="onTenantChange($event)" /> } }
     <hh-language-switcher />

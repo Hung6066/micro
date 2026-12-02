@@ -23,7 +23,7 @@ import { environment } from "../../../environments/environment";
       <mat-card class="login-card">
         <mat-card-content>
           <div class="login-header">
-            <div class="logo">{{ "app.name" | hhTranslate: "His.Hope" }}</div>
+            <div class="logo">{{ "app.name" | hhTranslate: "Nacoms" }}</div>
             <h2>{{ shellTitle }}</h2>
             <p class="subtitle">
               {{ "customerPortal.signInSubtitle" | hhTranslate: "Sign in with your customer administrator account." }}
@@ -35,7 +35,7 @@ import { environment } from "../../../environments/environment";
               (pressed)="startLogin()"
               kind="primary"
               icon="login"
-              [label]="'customerPortal.signInHisHope' | hhTranslate: 'Sign in with His.Hope'"
+              [label]="'customerPortal.signInHisHope' | hhTranslate: 'Sign in with Nacoms'"
             />
           </div>
         </mat-card-content>

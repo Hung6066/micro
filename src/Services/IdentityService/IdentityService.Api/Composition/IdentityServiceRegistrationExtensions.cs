@@ -119,7 +119,7 @@ public static class IdentityServiceRegistrationExtensions
         builder.Services.AddSingleton(sp => new Fido2NetLib.Fido2(new Fido2NetLib.Fido2Configuration
         {
             ServerDomain = builder.Configuration["Passkeys:RpId"] ?? new Uri(builder.Configuration["OpenIddict:Issuer"] ?? "https://localhost").Host,
-            ServerName = builder.Configuration["Passkeys:RpName"] ?? "His.Hope",
+            ServerName = builder.Configuration["Passkeys:RpName"] ?? "Nacoms",
             Origins = new HashSet<string>(builder.Configuration.GetSection("Passkeys:Origins").Get<string[]>() ?? new[] { builder.Configuration["OpenIddict:Issuer"] ?? "https://localhost" })
         }));
         builder.Services.AddHttpContextAccessor();

@@ -10,7 +10,7 @@ import { MobileAuthService } from "./core/auth.service";
     <main class="mobile-auth">
       <section class="mobile-auth__card" aria-labelledby="mobile-login-title">
         <hh-brand />
-        <p class="mobile-auth__eyebrow">His.Hope Mobile</p>
+        <p class="mobile-auth__eyebrow">Nacoms Mobile</p>
         <h1 id="mobile-login-title">
           {{ "mobile.clinicalAccess" | hhTranslate }}
         </h1>

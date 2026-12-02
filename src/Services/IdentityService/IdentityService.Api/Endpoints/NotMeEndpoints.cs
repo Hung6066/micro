@@ -125,7 +125,7 @@ public static class NotMeEndpoints
                     var resetToken = await identityService.GeneratePasswordResetTokenAsync(user.Email, ct);
                     await IdentityEmailOutbox.EnqueueAsync(redisDb, new IdentityEmailMessage(
                         user.Email,
-                        "Đặt lại mật khẩu — His.Hope",
+                        "Đặt lại mật khẩu — Nacoms",
                         $"""
                         Bạn đã báo một lần đăng nhập không phải của bạn. Mọi phiên đăng nhập đã được kết thúc.
                         Hãy đặt lại mật khẩu trước khi đăng nhập lại.
@@ -180,7 +180,7 @@ public static class NotMeEndpoints
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>Bảo vệ tài khoản - His.Hope</title>
+            <title>Bảo vệ tài khoản - Nacoms</title>
             <style>
             body{margin:0;min-height:100vh;background:#eef3ef;color:#18251f;font:15px Arial,sans-serif;padding:32px 16px}
             .card{max-width:560px;margin:0 auto;background:#fff;border:1px solid #dbe6df;border-radius:24px;padding:30px}

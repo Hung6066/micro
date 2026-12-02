@@ -37,7 +37,7 @@ public static class AccountRecoveryEndpoints
                 var userId = (await userManager.FindByEmailAsync(request.Email))?.Id ?? Guid.Empty;
                 await His.Hope.IdentityService.Api.KnownDevices.IdentityEmailOutbox.EnqueueAsync(redis.GetDatabase(),
                     new His.Hope.IdentityService.Api.KnownDevices.IdentityEmailMessage(
-                        request.Email, "Password Reset — His.Hope", $"Your password reset token: {token}",
+                        request.Email, "Password Reset — Nacoms", $"Your password reset token: {token}",
                         "password_reset", userId, DateTimeOffset.UtcNow));
                 logger.LogInformation("Password reset email queued.");
             }
@@ -158,7 +158,7 @@ public static class AccountRecoveryEndpoints
                 {
                     await His.Hope.IdentityService.Api.KnownDevices.IdentityEmailOutbox.EnqueueAsync(redis.GetDatabase(),
                         new His.Hope.IdentityService.Api.KnownDevices.IdentityEmailMessage(
-                            email, "Verify Your Email — His.Hope", $"Your email verification token: {token}",
+                            email, "Verify Your Email — Nacoms", $"Your email verification token: {token}",
                             "email_verification", userId.Value, DateTimeOffset.UtcNow));
                     logger.LogInformation("Verification email queued.");
                 }

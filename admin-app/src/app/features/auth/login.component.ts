@@ -32,7 +32,7 @@ import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
       <mat-card class="login-card">
         <mat-card-content>
           <div class="login-header">
-            <div class="logo">His.Hope</div>
+            <div class="logo">Nacoms</div>
             <h2>{{ "admin.adminLogin" | hhTranslate }}</h2>
             <p class="subtitle">{{ "admin.signInManageOidc" | hhTranslate }}</p>
           </div>

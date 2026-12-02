@@ -18,7 +18,7 @@ if (buildFlavor === "production" && androidScheme !== "https") {
 
 const config: CapacitorConfig = {
   appId: "com.hishope.operator.mobile",
-  appName: "His.Hope Operator Mobile",
+  appName: "Nacoms Operator Mobile",
   webDir: "dist/operator-mobile/browser",
   bundledWebRuntime: false,
   // Default to https; set CAPACITOR_ANDROID_SCHEME=http only for local emulator

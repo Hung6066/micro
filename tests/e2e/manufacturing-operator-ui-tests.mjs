@@ -35,7 +35,7 @@ test.describe('manufacturing operator localization, theme and route contract @op
     });
 
     await page.goto(`${operatorUrl}/auth/login`);
-    await page.getByRole('button', { name: /Sign in with His.Hope/i }).click();
+    await page.getByRole('button', { name: /Sign in with (Nacoms|His.Hope)/i }).click();
     await page.waitForURL(/\/Account\/Login/);
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(password);

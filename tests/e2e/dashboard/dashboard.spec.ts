@@ -272,7 +272,7 @@ test.describe('Aspire Dashboard', () => {
     await expect(toolbar).toBeVisible();
 
     // App title
-    await expect(toolbar.getByText('His.Hope Dashboard')).toBeVisible();
+    await expect(toolbar.getByText('Nacoms Dashboard')).toBeVisible();
 
     // User menu button
     const userMenu = toolbar.locator('button[aria-label="User menu"]');
@@ -490,7 +490,7 @@ test.describe('Aspire Dashboard', () => {
     await expect(toolbar).toBeVisible();
 
     // App title should be visible (may be truncated on small screens)
-    const title = toolbar.getByText('His.Hope Dashboard');
+    const title = toolbar.getByText('Nacoms Dashboard');
     await expect(title).toBeVisible();
 
     // Navigation toggle button should be visible

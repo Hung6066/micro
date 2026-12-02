@@ -7,4 +7,4 @@ bootstrapApplication(AppComponent, appConfig)
   .then((appRef) =>
     appRef.injector.get(HisHopePerformanceTelemetryService).observeWebVitals(),
   )
-  .catch((error) => console.error("[His.Hope Mobile]", error));
+  .catch((error) => console.error("[Nacoms Mobile]", error));

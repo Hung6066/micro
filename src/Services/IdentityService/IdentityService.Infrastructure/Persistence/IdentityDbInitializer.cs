@@ -483,7 +483,7 @@ public static class IdentityDbInitializer
             {
                 ClientId = spaClientId,
                 ClientType = OpenIddict.Abstractions.OpenIddictConstants.ClientTypes.Public,
-                DisplayName = "His.Hope SPA (BFF)",
+                DisplayName = "Nacoms SPA (BFF)",
                 Permissions =
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -523,7 +523,7 @@ public static class IdentityDbInitializer
             {
                 ClientId = dashboardClientId,
                 ClientType = OpenIddict.Abstractions.OpenIddictConstants.ClientTypes.Public,
-                DisplayName = "His.Hope System Dashboard",
+                DisplayName = "Nacoms System Dashboard",
                 Permissions =
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -568,7 +568,7 @@ public static class IdentityDbInitializer
             {
                 ClientId = adminClientId,
                 ClientType = OpenIddict.Abstractions.OpenIddictConstants.ClientTypes.Public,
-                DisplayName = "His.Hope Admin App",
+                DisplayName = "Nacoms Admin App",
                 Permissions =
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -609,7 +609,7 @@ public static class IdentityDbInitializer
             {
                 ClientId = mobileClientId,
                 ClientType = OpenIddict.Abstractions.OpenIddictConstants.ClientTypes.Public,
-                DisplayName = "His.Hope Mobile Admin",
+                DisplayName = "Nacoms Mobile Admin",
                 Permissions =
                 {
                     OpenIddict.Abstractions.OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -725,7 +725,7 @@ public static class IdentityDbInitializer
                 await scopeManager.CreateAsync(new OpenIddict.Abstractions.OpenIddictScopeDescriptor
                 {
                     Name = scopeName,
-                    DisplayName = $"His.Hope - {scopeName.Replace("hishop:", "").ToUpperInvariant()}",
+                    DisplayName = $"Nacoms - {scopeName.Replace("hishop:", "").ToUpperInvariant()}",
                     Resources = { "his-hope-services" }
                 }, ct);
             }
@@ -1671,7 +1671,7 @@ public static class IdentityDbInitializer
             db.IamScopes.Add(item); await db.SaveChangesAsync(ct); return item;
         }
 
-        var organization = await Scope("his-hope", "His.Hope Healthcare", "organization", null);
+        var organization = await Scope("his-hope", "Nacoms Group", "organization", null);
         var tenant = await Scope("demo-hospital", "Demo Hospital", "tenant", organization.Id);
         var account = await Scope("clinical-account", "Clinical account", "account", tenant.Id);
         var environment = await Scope("local", "Local development", "environment", account.Id);

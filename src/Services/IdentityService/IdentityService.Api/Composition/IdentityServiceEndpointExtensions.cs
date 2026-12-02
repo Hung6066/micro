@@ -406,8 +406,8 @@ public static class IdentityServiceEndpointExtensions
             var errorMessage = error switch
             {
                 "invalid_credentials" => "Invalid email or password.",
-                "invalid_directory_credentials" => "Invalid hospital directory username or password.",
-                "directory_unavailable" => "Hospital directory sign-in is not configured in this environment.",
+                "invalid_directory_credentials" => "Invalid directory username or password.",
+                "directory_unavailable" => "Directory sign-in is not configured in this environment.",
                 "password_reset_required" => "For your security, reset your password before signing in. Use the password reset e-mail we sent you or the forgot-password option.",
                 _ => error ?? ""
             };
@@ -615,12 +615,12 @@ public static class IdentityServiceEndpointExtensions
         {
             var scopeDescriptions = new Dictionary<string, (string Title, string Description, string Icon)>(StringComparer.OrdinalIgnoreCase)
             {
-                ["openid"] = ("Your identity", "Sign you in securely with His.Hope.", "person"),
+                ["openid"] = ("Your identity", "Sign you in securely with Nacoms.", "person"),
                 ["profile"] = ("Profile information", "Your name and basic profile details.", "badge"),
                 ["email"] = ("Email address", "Your email address for account context.", "mail"),
                 ["roles"] = ("Role information", "Your assigned roles for access control.", "admin_panel_settings"),
                 ["offline_access"] = ("Stay signed in", "Allow the application to refresh your session when you return.", "refresh"),
-                ["hishop:permissions"] = ("His.Hope permissions", "Permissions needed to show the right clinical workspace features.", "verified_user"),
+                ["hishop:permissions"] = ("Nacoms permissions", "Permissions needed to show the right workspace features.", "verified_user"),
                 ["fhir.patient.read"] = ("FHIR patient data", "Read patient resources through the interoperability gateway.", "medical_information"),
                 ["fhir.encounter.read"] = ("FHIR encounter data", "Read encounter resources through the interoperability gateway.", "event_note"),
                 ["platform.continuity.write"] = ("Continuity operations", "Run backup and restore-drill operations for the platform.", "database_backup")
@@ -642,7 +642,7 @@ public static class IdentityServiceEndpointExtensions
         <!DOCTYPE html>
         <html lang=""en""><head>
         <meta charset=""utf-8"/><meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
-        <title>Authorize {safeClient} — His.Hope</title>
+        <title>Authorize {safeClient} — Nacoms</title>
         <link rel=""preconnect"" href=""https://fonts.googleapis.com""/><link rel=""preconnect"" href=""https://fonts.gstatic.com"" crossorigin/>
         <link href=""https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"" rel=""stylesheet""/>
         <style>
@@ -659,7 +659,7 @@ public static class IdentityServiceEndpointExtensions
         .notice{{display:flex;gap:10px;padding:13px 14px;background:#fff9ec;border:1px solid #f0dfb3;border-radius:12px;color:#765b21;font-size:13px;line-height:1.45;margin-bottom:25px}}.notice b{{font-size:16px}}
         .actions{{display:flex;gap:12px;justify-content:flex-end}}button{{min-height:46px;border-radius:11px;padding:0 20px;font:600 14px 'DM Sans',sans-serif;cursor:pointer}}.deny{{background:#fff;color:var(--ink);border:1px solid #b8c9be}}.allow{{background:var(--green);border:1px solid var(--green);color:#fff;box-shadow:0 8px 20px rgba(23,107,77,.2)}}button:focus-visible{{outline:3px solid #8bc9a2;outline-offset:2px}}
         @media(max-width:600px){{body{{padding:0;display:block}}.shell{{min-height:100vh;border:0;border-radius:0;box-shadow:none}}.top{{padding:20px}}.content{{padding:28px 20px}}h1{{font-size:26px}}.actions{{flex-direction:column-reverse}}button{{width:100%}}}}
-        </style></head><body><main class=""shell"" aria-labelledby=""consent-title""><header class=""top""><div class=""brand""><span class=""mark"" aria-hidden=""true"">+</span>His.Hope</div><div class=""security""><span class=""dot"" aria-hidden=""true""></span>Secure authorization</div></header><section class=""content""><div class=""eyebrow"">Identity Service</div><h1 id=""consent-title"">Allow access to your account?</h1><p class=""intro"">Review what this application can access before continuing. You can revoke access later from your His.Hope account settings.</p><div class=""client""><div class=""client-mark"" aria-hidden=""true"">{System.Net.WebUtility.HtmlEncode(displayName[..Math.Min(displayName.Length, 1)].ToUpperInvariant())}</div><div><strong>{safeClient}</strong><small>{safeClientId} · Redirects to {safeRedirect}</small></div></div><h2 class=""section-title"">This application is requesting</h2><ul aria-label=""Requested permissions"">{permissionItems}</ul><div class=""notice"" role=""note""><b aria-hidden=""true"">!</b><span>Only approve applications you recognize. His.Hope records this decision for security and audit purposes.</span></div><form method=""post"" action=""/Account/Consent"" class=""actions""><input type=""hidden"" name=""request"" value=""{safeRequest}""/><input type=""hidden"" name=""state"" value=""{safeState}""/><button class=""deny"" type=""submit"" name=""decision"" value=""deny"">Deny</button><button class=""allow"" type=""submit"" name=""decision"" value=""allow"">Allow and continue</button></form></section></main></body></html>";
+        </style></head><body><main class=""shell"" aria-labelledby=""consent-title""><header class=""top""><div class=""brand""><span class=""mark"" aria-hidden=""true"">+</span>Nacoms</div><div class=""security""><span class=""dot"" aria-hidden=""true""></span>Secure authorization</div></header><section class=""content""><div class=""eyebrow"">Identity Service</div><h1 id=""consent-title"">Allow access to your account?</h1><p class=""intro"">Review what this application can access before continuing. You can revoke access later from your Nacoms account settings.</p><div class=""client""><div class=""client-mark"" aria-hidden=""true"">{System.Net.WebUtility.HtmlEncode(displayName[..Math.Min(displayName.Length, 1)].ToUpperInvariant())}</div><div><strong>{safeClient}</strong><small>{safeClientId} · Redirects to {safeRedirect}</small></div></div><h2 class=""section-title"">This application is requesting</h2><ul aria-label=""Requested permissions"">{permissionItems}</ul><div class=""notice"" role=""note""><b aria-hidden=""true"">!</b><span>Only approve applications you recognize. Nacoms records this decision for security and audit purposes.</span></div><form method=""post"" action=""/Account/Consent"" class=""actions""><input type=""hidden"" name=""request"" value=""{safeRequest}""/><input type=""hidden"" name=""state"" value=""{safeState}""/><button class=""deny"" type=""submit"" name=""decision"" value=""deny"">Deny</button><button class=""allow"" type=""submit"" name=""decision"" value=""allow"">Allow and continue</button></form></section></main></body></html>";
         """;
 
             return page.Replace("\"\"", "\"");
@@ -674,7 +674,7 @@ public static class IdentityServiceEndpointExtensions
                 ["email"] = ("Email address", "View the email address associated with your account."),
                 ["roles"] = ("Assigned roles", "View roles needed to tailor access."),
                 ["offline_access"] = ("Stay signed in", "Refresh your session without asking you to sign in again."),
-                ["hishop:permissions"] = ("His.Hope permissions", "View permissions granted to you in His.Hope."),
+                ["hishop:permissions"] = ("Nacoms permissions", "View permissions granted to you in Nacoms."),
                 ["fhir.patient.read"] = ("FHIR patient data", "Read patient resources through the interoperability gateway."),
                 ["fhir.encounter.read"] = ("FHIR encounter data", "Read encounter resources through the interoperability gateway."),
                 ["platform.continuity.write"] = ("Continuity operations", "Run backup and restore-drill operations for the platform.")
@@ -686,10 +686,10 @@ public static class IdentityServiceEndpointExtensions
             }));
             var template = """
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Authorize __CLIENT__ - His.Hope</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Authorize __CLIENT__ - Nacoms</title>
 <style>
 *{box-sizing:border-box}:root{--ink:#17352b;--muted:#6c7e75;--line:#dbe7df;--green:#176b4d;--soft:#edf7f0}body{margin:0;min-height:100vh;background:#f3f7f4;color:var(--ink);font-family:Arial,sans-serif;display:grid;place-items:center;padding:28px 16px}.shell{width:min(100%,760px);background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 70px rgba(22,55,42,.14);overflow:hidden}.top{padding:26px 32px 22px;background:#174b38;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-weight:800;font-size:18px}.mark{display:inline-grid;place-items:center;width:36px;height:36px;margin-right:10px;border-radius:10px;background:#fff;color:#176b4d;font-size:22px}.security{font-size:12px;color:#c7e3d1}.content{padding:34px 38px 36px}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#277553;font-weight:700;margin-bottom:10px}h1{font-size:30px;line-height:1.15;margin:0 0 9px}.intro{color:var(--muted);margin:0 0 25px;line-height:1.55}.client{display:flex;align-items:center;gap:13px;padding:15px 16px;background:#f7faf8;border:1px solid var(--line);border-radius:14px;margin-bottom:22px}.client-mark{width:42px;height:42px;border-radius:12px;background:#d9eee1;color:#176b4d;display:grid;place-items:center;font-weight:800;font-size:18px}.client strong,.client small,li strong,li small{display:block}.client small,li small{color:var(--muted);margin-top:3px;font-size:13px}.section-title{font-weight:700;font-size:14px;margin:0 0 11px}ul{list-style:none;padding:0;margin:0 0 24px;border-top:1px solid var(--line)}li{display:flex;align-items:center;gap:13px;padding:14px 0;border-bottom:1px solid var(--line)}.scope-icon{width:34px;height:34px;border-radius:10px;background:var(--soft);color:var(--green);display:grid;place-items:center}.notice{padding:13px 14px;background:#fff9ec;border:1px solid #f0dfb3;border-radius:12px;color:#765b21;font-size:13px;line-height:1.45;margin-bottom:25px}.actions{display:flex;gap:12px;justify-content:flex-end}button{min-height:46px;border-radius:11px;padding:0 20px;font:600 14px Arial,sans-serif;cursor:pointer}.deny{background:#fff;color:var(--ink);border:1px solid #b8c9be}.allow{background:var(--green);border:1px solid var(--green);color:#fff}@media(max-width:600px){body{padding:0;display:block}.shell{min-height:100vh;border:0;border-radius:0;box-shadow:none}.top{padding:20px}.content{padding:28px 20px}.actions{flex-direction:column-reverse}button{width:100%}}
-</style></head><body><main class="shell" aria-labelledby="consent-title"><header class="top"><div class="brand"><span class="mark" aria-hidden="true">+</span>His.Hope</div><div class="security">Secure authorization</div></header><section class="content"><div class="eyebrow">Identity Service</div><h1 id="consent-title">Allow access to your account?</h1><p class="intro">Review what this application can access before continuing. You can revoke access later from your His.Hope account settings.</p><div class="client"><div class="client-mark" aria-hidden="true">__INITIAL__</div><div><strong>__CLIENT__</strong><small>__CLIENT_ID__ - Redirects to __REDIRECT__</small></div></div><h2 class="section-title">This application is requesting</h2><ul aria-label="Requested permissions">__PERMISSIONS__</ul><div class="notice" role="note">Only approve applications you recognize. His.Hope records this decision for security and audit purposes.</div><form method="post" action="/Account/Consent" class="actions"><input type="hidden" name="request" value="__REQUEST__"><input type="hidden" name="state" value="__STATE__"><button class="deny" type="submit" name="decision" value="deny">Deny</button><button class="allow" type="submit" name="decision" value="allow">Allow and continue</button></form></section></main></body></html>
+</style></head><body><main class="shell" aria-labelledby="consent-title"><header class="top"><div class="brand"><span class="mark" aria-hidden="true">+</span>Nacoms</div><div class="security">Secure authorization</div></header><section class="content"><div class="eyebrow">Identity Service</div><h1 id="consent-title">Allow access to your account?</h1><p class="intro">Review what this application can access before continuing. You can revoke access later from your Nacoms account settings.</p><div class="client"><div class="client-mark" aria-hidden="true">__INITIAL__</div><div><strong>__CLIENT__</strong><small>__CLIENT_ID__ - Redirects to __REDIRECT__</small></div></div><h2 class="section-title">This application is requesting</h2><ul aria-label="Requested permissions">__PERMISSIONS__</ul><div class="notice" role="note">Only approve applications you recognize. Nacoms records this decision for security and audit purposes.</div><form method="post" action="/Account/Consent" class="actions"><input type="hidden" name="request" value="__REQUEST__"><input type="hidden" name="state" value="__STATE__"><button class="deny" type="submit" name="decision" value="deny">Deny</button><button class="allow" type="submit" name="decision" value="allow">Allow and continue</button></form></section></main></body></html>
 """;
             return template.Replace("__CLIENT__", System.Net.WebUtility.HtmlEncode(displayName), StringComparison.Ordinal)
                 .Replace("__INITIAL__", System.Net.WebUtility.HtmlEncode(displayName[..Math.Min(displayName.Length, 1)].ToUpperInvariant()), StringComparison.Ordinal)
@@ -732,11 +732,11 @@ public static class IdentityServiceEndpointExtensions
                 : "Use another method";
 
             var topLevelMobileButton = mobilePrimary
-                ? $"""<button id="native-passkey-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{nativeButtonHidden}>Approve in His.Hope mobile app</button>"""
+                ? $"""<button id="native-passkey-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{nativeButtonHidden}>Approve in Nacoms mobile app</button>"""
                 : string.Empty;
             var alternateMobileButton = mobilePrimary
                 ? string.Empty
-                : $"""<button id="native-passkey-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{nativeButtonHidden}>Approve in His.Hope mobile app</button>""";
+                : $"""<button id="native-passkey-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{nativeButtonHidden}>Approve in Nacoms mobile app</button>""";
 
             var template = $$"""
 <!doctype html>
@@ -744,7 +744,7 @@ public static class IdentityServiceEndpointExtensions
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Verify identity - His.Hope</title>
+<title>Verify identity - Nacoms</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:#eef3ef;color:#18251f;font:15px Arial,sans-serif;padding:32px 16px}
@@ -792,7 +792,7 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
 </head>
 <body>
   <main class="page">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">+</span>His.Hope</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">+</span>Nacoms</div>
       <section class="card"
       data-mfa-methods-endpoint="/api/v1/auth/mfa/methods"
       data-native-hardware-unverified="true"
@@ -800,7 +800,7 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
       data-available-methods="{{methodsAttr}}">
       <div class="eyebrow">Identity Service</div>
       <h1>Verify your identity</h1>
-      <p class="intro">Use a trusted factor to finish this hospital sign-in without restarting the OIDC session.</p>
+      <p class="intro">Use a trusted factor to finish this sign-in without restarting the OIDC session.</p>
       {{errorBlock}}
       <p id="mfa-status" class="feedback" role="status" aria-live="polite"></p>
       <p id="mfa-error" class="feedback" role="alert" aria-live="assertive" hidden></p>
@@ -809,7 +809,7 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
         <button id="passkey-mfa" class="btn" type="button" aria-describedby="mfa-status"{{passkeyButtonHidden}}>Continue with device passkey</button>
         <button id="device-approval-mfa" class="btn btn-secondary" type="button" aria-describedby="mfa-status"{{deviceApprovalHidden}}>Approve on another signed-in device</button>
         <div id="device-approval-panel" class="number-panel" hidden aria-live="polite">
-          <p>Open His.Hope on a device you already trust and choose this number:</p>
+          <p>Open Nacoms on a device you already trust and choose this number:</p>
           <p id="device-approval-number" class="number-match"></p>
         </div>
         <button id="alternate-methods" class="btn btn-link" type="button" aria-controls="alternate-method-panel" aria-expanded="false"{{alternateToggleHidden}}>{{alternateToggleLabel}}</button>
@@ -853,7 +853,7 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
                 ? "<a class='provider-action' href='/api/v1/federation/saml/login?returnUrl=%2FAccount%2FPasskeys'>Continue with SAML SSO</a><span class='provider-status ready'>Configured</span>"
                 : "<span class='provider-action disabled'>SAML SSO unavailable</span><span class='provider-status'>Configure IdP metadata</span>";
 
-            return @"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Security methods - His.Hope</title><style>body{margin:0;background:#eef3ef;color:#18251f;font:15px Arial,sans-serif}.page{max-width:920px;margin:40px auto;padding:32px;background:#fff;border:1px solid #dbe6df;border-radius:22px;box-shadow:0 18px 45px #153b2a18}h1{margin:0 0 8px;font-size:30px}p{color:#66756c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}.card{display:grid;gap:10px;padding:20px;border:1px solid #dbe6df;border-radius:16px;background:#f8fbf8}.card h2{margin:0;font-size:18px}.provider-action{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;background:#216344;color:#fff;text-decoration:none;font-weight:700}.provider-action.disabled{background:#e6ece8;color:#738078;cursor:not-allowed}.provider-status{font-size:12px;color:#738078}.provider-status.ready{color:#216344;font-weight:700}#register{min-height:46px;padding:0 18px;border:0;border-radius:10px;background:#216344;color:#fff;font-weight:700;cursor:pointer}#status{min-height:20px}</style></head><body><main class='page'><h1>Security methods</h1><p>Register a passkey for this account or use an enabled hospital identity provider.</p><div class='grid'><section class='card'><h2>Passkey</h2><p>Use Face ID, fingerprint or your device security key for OIDC sign-in.</p><button id='register' type='button'>Create passkey</button><p id='status' role='status'></p></section><section class='card'><h2>LDAP/AD</h2><p>Hospital directory authentication.</p>" + ldapCard + @"</section><section class='card'><h2>SAML SSO</h2><p>Enterprise identity provider authentication.</p>" + samlCard + @"</section></div></main><script src='/api/v1/auth/identity-login.js?v=20261101-mfa-recovery' defer></script></body></html>";
+            return @"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Security methods - Nacoms</title><style>body{margin:0;background:#eef3ef;color:#18251f;font:15px Arial,sans-serif}.page{max-width:920px;margin:40px auto;padding:32px;background:#fff;border:1px solid #dbe6df;border-radius:22px;box-shadow:0 18px 45px #153b2a18}h1{margin:0 0 8px;font-size:30px}p{color:#66756c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}.card{display:grid;gap:10px;padding:20px;border:1px solid #dbe6df;border-radius:16px;background:#f8fbf8}.card h2{margin:0;font-size:18px}.provider-action{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;background:#216344;color:#fff;text-decoration:none;font-weight:700}.provider-action.disabled{background:#e6ece8;color:#738078;cursor:not-allowed}.provider-status{font-size:12px;color:#738078}.provider-status.ready{color:#216344;font-weight:700}#register{min-height:46px;padding:0 18px;border:0;border-radius:10px;background:#216344;color:#fff;font-weight:700;cursor:pointer}#status{min-height:20px}</style></head><body><main class='page'><h1>Security methods</h1><p>Register a passkey for this account or use an enabled hospital identity provider.</p><div class='grid'><section class='card'><h2>Passkey</h2><p>Use Face ID, fingerprint or your device security key for OIDC sign-in.</p><button id='register' type='button'>Create passkey</button><p id='status' role='status'></p></section><section class='card'><h2>LDAP/AD</h2><p>Hospital directory authentication.</p>" + ldapCard + @"</section><section class='card'><h2>SAML SSO</h2><p>Enterprise identity provider authentication.</p>" + samlCard + @"</section></div></main><script src='/api/v1/auth/identity-login.js?v=20261101-mfa-recovery' defer></script></body></html>";
         }
 
         static string BuildLoginPage(bool hasError, string errorMessage, string encodedReturnUrl, string encodedSpaOrigin, List<string> externalProviders, bool samlAvailable)
@@ -890,7 +890,7 @@ h1{margin:0 0 10px;font-size:30px;line-height:1.12}
 <head>
 <meta charset=""utf-8""/>
 <meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
-<title>Sign in — His.Hope HIS</title>
+<title>Sign in — Nacoms Group</title>
 <style>
 *,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
 html,body{{min-height:100%}}
@@ -1033,25 +1033,25 @@ body{{
 </head>
 <body>
 <div class=""login-page"">
-  <main class=""shell"" aria-label=""His.Hope sign in"">
-    <section class=""brand-panel"" aria-label=""His.Hope identity"">
+  <main class=""shell"" aria-label=""Nacoms sign in"">
+    <section class=""brand-panel"" aria-label=""Nacoms identity"">
       <div class=""brand-mark"">
         <span><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2ZM11 17H8v-3H5v-3h3V8h3v3h3v3h-3v3Zm7-1.5h-3v-2h3v2Zm0-4h-3v-2h3v2Z""/></svg></span>
-        His.Hope
+        Nacoms
       </div>
       <div class=""brand-copy"">
-        <h1>Clinical access, protected.</h1>
-        <p>Sign in to continue to the His.Hope hospital information workspace with audited, role-aware access.</p>
+        <h1>Secure access, protected.</h1>
+        <p>Sign in to continue to the Nacoms Group workspace with audited, role-aware access.</p>
       </div>
       <div class=""assurance"">
         <div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm-1 15-4-4 1.41-1.41L11 13.17l5.59-5.59L18 9l-7 7Z""/></svg>HIPAA-oriented security controls</div>
-        <div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 0 0-9 9h3a6 6 0 1 1 1.76 4.24L6 18h6v-6l-2.12 2.12A3 3 0 1 0 9 12H6a6 6 0 1 1 6 6c-1.66 0-3.14-.67-4.22-1.76L5.66 18.36A9 9 0 1 0 12 3Z""/></svg>Session sync across His.Hope apps</div>
+        <div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 0 0-9 9h3a6 6 0 1 1 1.76 4.24L6 18h6v-6l-2.12 2.12A3 3 0 1 0 9 12H6a6 6 0 1 1 6 6c-1.66 0-3.14-.67-4.22-1.76L5.66 18.36A9 9 0 1 0 12 3Z""/></svg>Session sync across Nacoms apps</div>
       </div>
     </section>
     <section class=""card-body"">
       <div class=""eyebrow"">Identity Service</div>
       <h2>Welcome back</h2>
-      <p class=""intro"">Use your hospital account to continue.</p>
+      <p class=""intro"">Use your Nacoms account to continue.</p>
       {errorBlock}
       <form method=""post"" action=""/Account/Login"" autocomplete=""off"">
         <input type=""hidden"" name=""returnUrl"" value=""{encodedReturnUrl}""/>
@@ -1080,7 +1080,7 @@ body{{
     </section>
   </main>
   <div class=""footer"">
-    <strong>His.Hope</strong> v1.0 &bull; Identity and access management
+    <strong>Nacoms</strong> v1.0 &bull; Identity and access management
   </div>
 </div>
 </body>
@@ -1096,7 +1096,7 @@ body{{
 <head>
 <meta charset=""utf-8""/>
 <meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
-<title>Already signed in — His.Hope HIS</title>
+<title>Already signed in — Nacoms Group</title>
 <style>
 *,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
 html,body{{min-height:100%}}
@@ -1153,9 +1153,9 @@ svg{{display:block}}
 <div class=""login-page"">
   <div class=""card"">
     <div class=""brand-panel"">
-      <div class=""brand-mark""><span><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53 2.19 6.24 2.19c.48.38.76.97.76 1.58V19z""/></svg></span>His.Hope</div>
-      <div class=""brand-copy""><div class=""eyebrow"" style=""color:#bfe7cf"">Identity Service</div><h1>Clinical access,<br>protected.</h1><p>Continue to the His.Hope hospital information workspace with audited, role-aware access.</p></div>
-      <div class=""assurance""><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2 4 5v6c0 5.2 3.4 10 8 11 4.6-1 8-5.8 8-11V5l-8-3zm-1 14-3-3 1.4-1.4L11 13.2l3.6-3.6L16 11l-5 5z""/></svg>HIPAA-oriented security controls</div><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 1 0 8.5 12H18a6 6 0 1 1-1.8-6.2L14 11h7V4l-2.1 2.1A8.9 8.9 0 0 0 12 3z""/></svg>Session sync across His.Hope apps</div></div>
+      <div class=""brand-mark""><span><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53 2.19 6.24 2.19c.48.38.76.97.76 1.58V19z""/></svg></span>Nacoms</div>
+      <div class=""brand-copy""><div class=""eyebrow"" style=""color:#bfe7cf"">Identity Service</div><h1>Secure access,<br>protected.</h1><p>Continue to the Nacoms Group workspace with audited, role-aware access.</p></div>
+      <div class=""assurance""><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 2 4 5v6c0 5.2 3.4 10 8 11 4.6-1 8-5.8 8-11V5l-8-3zm-1 14-3-3 1.4-1.4L11 13.2l3.6-3.6L16 11l-5 5z""/></svg>HIPAA-oriented security controls</div><div><svg viewBox=""0 0 24 24"" fill=""currentColor""><path d=""M12 3a9 9 0 1 0 8.5 12H18a6 6 0 1 1-1.8-6.2L14 11h7V4l-2.1 2.1A8.9 8.9 0 0 0 12 3z""/></svg>Session sync across Nacoms apps</div></div>
     </div>
     <div class=""card-body"">
       <div class=""eyebrow"">Identity Service</div><h2>Welcome back</h2><p class=""intro"">Your session is active and ready to continue.</p>
@@ -1165,7 +1165,7 @@ svg{{display:block}}
     </div>
   </div>
   <div class=""footer"">
-    <strong>His.Hope</strong> v1.0 &bull; Identity and access management
+    <strong>Nacoms</strong> v1.0 &bull; Identity and access management
   </div>
 </div>
 </body>
@@ -1181,7 +1181,7 @@ svg{{display:block}}
 <head>
 <meta charset=""utf-8""/>
 <meta name=""viewport"" content=""width=device-width, initial-scale=1""/>
-<title>Sign out — His.Hope HIS</title>
+<title>Sign out — Nacoms Group</title>
 <style>
 *,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
 html,body{{height:100%}}
@@ -1235,7 +1235,7 @@ body{{
     <div class=""card-header"">
       <svg viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.5""><path d=""M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z""/></svg>
       <h1>Sign out</h1>
-      <p>His.Hope Hospital Information System</p>
+      <p>Nacoms Group</p>
     </div>
     <div class=""card-body"">
       <p style=""margin-bottom:24px;font-size:15px;text-align:center;color:rgba(0,0,0,.87);line-height:1.6"">You are signed in as<br><strong>{encodedUserName}</strong>.</p>
@@ -1249,7 +1249,7 @@ body{{
     </div>
   </div>
   <div class=""footer"">
-    <strong>His.Hope</strong> v1.0 &bull; HIPAA-Compliant Security
+    <strong>Nacoms</strong> v1.0 &bull; Secure sign-in
   </div>
 </div>
 </body>

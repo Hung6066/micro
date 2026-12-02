@@ -26,7 +26,7 @@ import { HisHopeTranslatePipe } from '@his-hope/frontend-foundation/i18n';
       <mat-card class="login-card">
         <mat-card-content>
           <div class="login-header">
-            <div class="logo">His.Hope</div>
+            <div class="logo">Nacoms</div>
             <h2>{{ 'dashboard.auth.dashboard' | hhTranslate: 'Dashboard' }}</h2>
             <p class="subtitle">
               {{
@@ -53,7 +53,7 @@ import { HisHopeTranslatePipe } from '@his-hope/frontend-foundation/i18n';
               @if (!checkingAuth) {
                 {{
                   'dashboard.auth.signInButton'
-                    | hhTranslate: 'Sign in with His.Hope'
+                    | hhTranslate: 'Sign in with Nacoms'
                 }}
               }
             </button>

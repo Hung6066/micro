@@ -100,7 +100,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     createClient: "Create OIDC client",
     editClient: "Edit OIDC client",
     clientDialogSubtitle:
-      "Register an application and define how it can authenticate with His.Hope.",
+      "Register an application and define how it can authenticate with Nacoms.",
     basicInformation: "Basic information",
     clientProfileDescription:
       "Identify the application and its authentication profile.",
@@ -366,7 +366,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     roleRollbackFailed: "Role template rollback failed.",
     securityProviders: "Security providers",
     securityProvidersSubtitle:
-      "Create a passkey and configure LDAP/AD or SAML for the His.Hope identity service.",
+      "Create a passkey and configure LDAP/AD or SAML for the Nacoms identity service.",
     saveSettings: "Save settings",
     securityProvidersNotice:
       "Bind passwords, signing certificates and private keys stay in Vault/environment secrets. These settings may require an identity-service restart.",
@@ -578,9 +578,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     retryRejected: "Retry was rejected by the server.",
     close: "Close",
     selected: "selected",
-    signInHisHope: "Sign in with His.Hope",
+    signInHisHope: "Sign in with Nacoms",
     signInManageOidc: "Sign in to manage OIDC resources",
-    title: "His.Hope Admin",
+    title: "Nacoms Admin",
     toggleTheme: "Toggle theme",
     updateRolesFailed: "Failed to update selected roles.",
     updateUsersFailed: "Failed to update selected users.",
@@ -1178,7 +1178,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     manageUsers: "Manage users",
     openCommandPalette: "Open command palette",
     refresh: "Refresh",
-    signInHisHope: "Sign in with His.Hope",
+    signInHisHope: "Sign in with Nacoms",
     signInSubtitle: "Sign in with your customer administrator account.",
     toggleTheme: "Toggle theme",
     userMenu: "User menu",
@@ -1929,9 +1929,9 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     },
   },
   app: {
-    admin: { title: "His.Hope Admin" },
-    clinical: { title: "His.Hope Clinical" },
-    customerPortal: { title: "His.Hope Customer Portal" },
+    admin: { title: "Nacoms Admin" },
+    clinical: { title: "Nacoms Group" },
+    customerPortal: { title: "Nacoms Customer Portal" },
     domain: {
       available: "Available",
       changes: "Changes",
@@ -1949,7 +1949,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       openTraces: "Open Traces",
       resources: "Resources",
       slo: "SLO",
-      title: "His.Hope Dashboard",
+      title: "Nacoms Dashboard",
       toggleNav: "Toggle navigation",
       openNav: "Open navigation",
       closeNav: "Close navigation",
@@ -1958,7 +1958,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       userMenu: "User menu",
       workspace: "Operations workspace",
     },
-    name: "His.Hope",
+    name: "Nacoms",
     navigation: {
       changed: "Navigated from {{from}} to {{to}}",
       mainNav: "Main navigation",
@@ -2093,7 +2093,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       "Registration will open later. For now, use your assigned account to sign in.",
     registerTitle: "Create Account",
     signInContinue: "Sign in to continue",
-    signInWithHisHope: "Sign in with His.Hope",
+    signInWithHisHope: "Sign in with Nacoms",
   },
   common: {
     actions: "Actions",
@@ -2218,7 +2218,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     auth: {
       completingSignIn: "Completing sign in...",
       dashboard: "Dashboard",
-      signInButton: "Sign in with His.Hope",
+      signInButton: "Sign in with Nacoms",
       signInSubtitle: "Sign in to your account",
     },
     column: {
@@ -3048,7 +3048,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     authenticatorProtection: "Protect this account with an authenticator app.",
     authenticatorUri: "Authenticator URI",
     bulkFailed: "Bulk action failed.",
-    clinicalAccess: "Clinical access, protected.",
+    clinicalAccess: "Secure access, protected.",
     codeInvalid: "The authenticator code is invalid or expired.",
     commonTasks: "Common tasks",
     configureMfa: "Configure MFA",
@@ -3094,7 +3094,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
     unlockWithPin: "Unlock with PIN",
     upgradeOpenStore: "Open app store",
     upgradeRequiredMessage:
-      "Please install the latest His.Hope Mobile version to continue securely.",
+      "Please install the latest Nacoms Mobile version to continue securely.",
     upgradeRequiredTitle: "Update required",
     fallbackDescription:
       "Use the authenticator code configured on your computer if native passkey registration is unavailable.",
@@ -3154,7 +3154,7 @@ export const hisHopeEn: HisHopeTranslationDictionary = {
       "Permission-aware actions and session synchronization are active for this workspace.",
     preparingQr: "Preparing secure setup code...",
     protectedAdministration: "Protected administration",
-    qrAlt: "QR code for His.Hope MFA setup",
+    qrAlt: "QR code for Nacoms MFA setup",
     qrFailed: "The QR code could not be generated. Use the manual key below.",
     quickAccess: "Quick access",
     recentApprovals: "Recent user approvals",

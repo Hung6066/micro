@@ -112,7 +112,7 @@ public static class AccountSecurityPageEndpoints
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{{T("Bảo mật tài khoản", "Account security")}} - His.Hope</title>
+<title>{{T("Bảo mật tài khoản", "Account security")}} - Nacoms</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:#eef3ef;color:#18251f;font:15px Arial,sans-serif;padding:32px 16px}
@@ -172,7 +172,7 @@ input[type=text],input[type=password]{min-height:40px;padding:0 12px;border:1px 
 </head>
 <body>
   <main class="page">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">+</span>His.Hope</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">+</span>Nacoms</div>
     <section id="security-root" class="card" data-lang="{{lang}}" data-csrf-token="{{E(model.CsrfToken)}}" data-privileged="{{(model.Privileged ? "true" : "false")}}" data-passkey-policy="{{E(model.PasskeyPolicy)}}">
       <div class="eyebrow">{{T("Bảo mật tài khoản", "Account security")}}</div>
       <h1>{{T("Bảo mật tài khoản", "Account security")}}</h1>

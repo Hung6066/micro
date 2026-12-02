@@ -89,7 +89,7 @@ interface ProviderSettings {
         [subtitle]="
           'admin.securityProvidersSubtitle'
             | hhTranslate
-              : 'Create a passkey and configure LDAP/AD or SAML for the His.Hope identity service.'
+              : 'Create a passkey and configure LDAP/AD or SAML for the Nacoms identity service.'
         "
       >
         <hh-action-button

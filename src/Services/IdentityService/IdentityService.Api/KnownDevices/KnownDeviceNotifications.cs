@@ -207,11 +207,11 @@ public static class NewDeviceSignInNotifier
         if (user.EmailConfirmed && !string.IsNullOrWhiteSpace(user.Email))
         {
             var subject = english
-                ? "New sign-in to your His.Hope account"
-                : "Đăng nhập mới vào tài khoản His.Hope của bạn";
+                ? "New sign-in to your Nacoms account"
+                : "Đăng nhập mới vào tài khoản Nacoms của bạn";
             var body = english
                 ? $"""
-                   Your His.Hope account was just signed in from a device we have not seen before.
+                   Your Nacoms account was just signed in from a device we have not seen before.
 
                    Device: {device.Name}
                    Browser: {device.Browser}
@@ -227,7 +227,7 @@ public static class NewDeviceSignInNotifier
                    See your devices: {devicesLink}
                    """
                 : $"""
-                   Tài khoản His.Hope của bạn vừa được đăng nhập từ một thiết bị chưa từng dùng trước đây.
+                   Tài khoản Nacoms của bạn vừa được đăng nhập từ một thiết bị chưa từng dùng trước đây.
 
                    Thiết bị: {device.Name}
                    Trình duyệt: {device.Browser}
@@ -295,7 +295,7 @@ public static class NewDeviceSignInNotifier
         {
             UserId = userKey,
             Title = "Có phải bạn đang đăng nhập?",
-            Body = $"{deviceName} · {location ?? "vị trí không xác định"}. Mở His.Hope trên thiết bị tin cậy và chọn đúng số đang hiển thị.",
+            Body = $"{deviceName} · {location ?? "vị trí không xác định"}. Mở Nacoms trên thiết bị tin cậy và chọn đúng số đang hiển thị.",
             DataJson = JsonSerializer.Serialize(new Dictionary<string, string>
             {
                 ["type"] = SignInPromptPushType,

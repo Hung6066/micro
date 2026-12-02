@@ -5,7 +5,7 @@ const operatorUrl = process.env.OPERATOR_APP_URL ?? `http://127.0.0.1:${process.
 
 async function loginOperator(page, email, password) {
   await page.goto(`${operatorUrl}/auth/login`);
-  await page.getByRole('button', { name: /Sign in with His.Hope/i }).click();
+  await page.getByRole('button', { name: /Sign in with (Nacoms|His.Hope)/i }).click();
   await page.waitForURL(/\/Account\/Login/, { timeout: 20_000 });
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(password);

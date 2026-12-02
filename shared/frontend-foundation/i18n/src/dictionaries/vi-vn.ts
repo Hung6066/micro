@@ -100,7 +100,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     createClient: "Tạo ứng dụng OIDC",
     editClient: "Sửa ứng dụng OIDC",
     clientDialogSubtitle:
-      "Đăng ký ứng dụng và định nghĩa cách ứng dụng xác thực với His.Hope.",
+      "Đăng ký ứng dụng và định nghĩa cách ứng dụng xác thực với Nacoms.",
     basicInformation: "Thông tin cơ bản",
     clientProfileDescription:
       "Xác định ứng dụng và hồ sơ xác thực của ứng dụng.",
@@ -368,7 +368,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     roleRollbackFailed: "Khôi phục mẫu vai trò thất bại.",
     securityProviders: "Nhà cung cấp bảo mật",
     securityProvidersSubtitle:
-      "Tạo passkey và cấu hình LDAP/AD hoặc SAML cho Identity Service His.Hope.",
+      "Tạo passkey và cấu hình LDAP/AD hoặc SAML cho Identity Service Nacoms.",
     saveSettings: "Lưu cấu hình",
     securityProvidersNotice:
       "Mật khẩu bind, chứng thư ký và khóa riêng được giữ trong Vault/secret môi trường. Thay đổi có thể cần khởi động lại Identity Service.",
@@ -580,9 +580,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     retryRejected: "Máy chủ từ chối thử lại.",
     close: "Đóng",
     selected: "đã chọn",
-    signInHisHope: "Đăng nhập bằng His.Hope",
+    signInHisHope: "Đăng nhập bằng Nacoms",
     signInManageOidc: "Đăng nhập để quản lý tài nguyên OIDC",
-    title: "His.Hope Quản trị",
+    title: "Nacoms Quản trị",
     toggleTheme: "Đổi giao diện",
     updateRolesFailed: "Không thể cập nhật vai trò đã chọn.",
     updateUsersFailed: "Không thể cập nhật người dùng đã chọn.",
@@ -1180,7 +1180,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     manageUsers: "Quản lý người dùng",
     openCommandPalette: "Mở bảng lệnh",
     refresh: "Làm mới",
-    signInHisHope: "Đăng nhập với His.Hope",
+    signInHisHope: "Đăng nhập với Nacoms",
     signInSubtitle: "Đăng nhập bằng tài khoản quản trị viên khách hàng.",
     toggleTheme: "Đổi giao diện",
     userMenu: "Menu người dùng",
@@ -1927,9 +1927,9 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     },
   },
   app: {
-    admin: { title: "His.Hope Quản trị" },
-    clinical: { title: "His.Hope Lâm sàng" },
-    customerPortal: { title: "His.Hope Cổng khách hàng" },
+    admin: { title: "Nacoms Quản trị" },
+    clinical: { title: "Nacoms Group" },
+    customerPortal: { title: "Nacoms Cổng khách hàng" },
     domain: {
       available: "Khả dụng",
       changes: "Thay đổi",
@@ -1947,7 +1947,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       openTraces: "Mở traces",
       resources: "Tài nguyên",
       slo: "SLO",
-      title: "His.Hope Dashboard",
+      title: "Nacoms Dashboard",
       toggleNav: "Đổi điều hướng",
       openNav: "Mở menu",
       closeNav: "Đóng menu",
@@ -1956,7 +1956,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       userMenu: "Menu người dùng",
       workspace: "Không gian vận hành",
     },
-    name: "His.Hope",
+    name: "Nacoms",
     navigation: {
       changed: "Đã chuyển từ {{from}} đến {{to}}",
       mainNav: "Điều hướng chính",
@@ -2091,7 +2091,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       "Chức năng đăng ký sẽ mở sau. Hiện tại, hãy dùng tài khoản được cấp để đăng nhập.",
     registerTitle: "Đăng ký tài khoản",
     signInContinue: "Đăng nhập để tiếp tục",
-    signInWithHisHope: "Đăng nhập bằng His.Hope",
+    signInWithHisHope: "Đăng nhập bằng Nacoms",
   },
   common: {
     actions: "Thao tác",
@@ -2220,7 +2220,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     auth: {
       completingSignIn: "Đang hoàn tất đăng nhập...",
       dashboard: "Tổng quan",
-      signInButton: "Đăng nhập bằng His.Hope",
+      signInButton: "Đăng nhập bằng Nacoms",
       signInSubtitle: "Đăng nhập vào tài khoản của bạn",
     },
     column: {
@@ -3096,7 +3096,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
     unlockWithPin: "Mở khóa bằng PIN",
     upgradeOpenStore: "Mở cửa hàng ứng dụng",
     upgradeRequiredMessage:
-      "Hãy cài phiên bản His.Hope Mobile mới nhất để tiếp tục an toàn.",
+      "Hãy cài phiên bản Nacoms Mobile mới nhất để tiếp tục an toàn.",
     upgradeRequiredTitle: "Cần cập nhật",
     fallbackDescription:
       "Dùng mã xác thực đã cấu hình trên máy tính nếu không thể đăng ký passkey native.",
@@ -3155,7 +3155,7 @@ export const hisHopeViVN: HisHopeTranslationDictionary = {
       "Tác vụ theo quyền và đồng bộ phiên đang hoạt động cho không gian này.",
     preparingQr: "Đang chuẩn bị mã thiết lập an toàn...",
     protectedAdministration: "Quản trị được bảo vệ",
-    qrAlt: "Mã QR thiết lập MFA His.Hope",
+    qrAlt: "Mã QR thiết lập MFA Nacoms",
     qrFailed: "Không thể tạo mã QR. Hãy dùng khóa thủ công bên dưới.",
     quickAccess: "Truy cập nhanh",
     recentApprovals: "Các chấp thuận gần đây",

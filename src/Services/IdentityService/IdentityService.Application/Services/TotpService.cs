@@ -50,7 +50,7 @@ public class TotpService
         return matched;
     }
 
-    public string GenerateQrCodeUri(string secret, string email, string issuer = "HisHope")
+    public string GenerateQrCodeUri(string secret, string email, string issuer = "Nacoms")
     {
         var encodedSecret = Uri.EscapeDataString(secret);
         var encodedIssuer = Uri.EscapeDataString(issuer);

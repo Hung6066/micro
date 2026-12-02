@@ -68,8 +68,8 @@ export class NativeCapabilityService {
     if (platform === "android") {
       await LocalNotifications.createChannel({
         id: "his_hope_default",
-        name: "His.Hope notifications",
-        description: "Notifications from His.Hope",
+        name: "Nacoms notifications",
+        description: "Notifications from Nacoms",
         importance: 5,
         visibility: 1,
         sound: "default",
@@ -85,7 +85,7 @@ export class NativeCapabilityService {
       void LocalNotifications.schedule({
         notifications: [{
           id: Math.floor(Date.now() % 2147483647),
-          title: notification.title ?? "His.Hope",
+          title: notification.title ?? "Nacoms",
           body: notification.body ?? "",
           ...(platform === "android" ? { channelId: "his_hope_default" } : {}),
           extra: notification.data,
@@ -191,7 +191,7 @@ export class NativeCapabilityService {
       // unavailable/unenrolled, instead of hard-blocking access to the app.
       await NativeBiometric.verifyIdentity({
         reason,
-        title: "His.Hope secure access",
+        title: "Nacoms secure access",
         useFallback: true,
       });
       return true;
