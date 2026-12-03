@@ -246,9 +246,20 @@ async function deployOne(project, serviceName, serviceId, opts) {
   console.log(`deploy ${serviceName}: ${id} accepted at ${opts.head.slice(0, 12)}`);
   const started = Date.now();
   let last;
+  let pollErrors = 0;
   while (Date.now() - started < 90 * 60_000) {
     await sleep(20_000);
-    const { status, json } = await api("GET", `/deployments/${encodeURIComponent(id)}`);
+    // A status read that times out or fails in transit says nothing about the deploy,
+    // which keeps running in OpenShip: retry, and give up only after ~10 minutes of it.
+    let response;
+    try {
+      response = await api("GET", `/deployments/${encodeURIComponent(id)}`);
+      pollErrors = 0;
+    } catch (error) {
+      if (++pollErrors >= 30) throw new Error(`Deploy ${id} of ${serviceName}: status unreadable (${error?.message ?? error}).`);
+      continue;
+    }
+    const { status, json } = response;
     if (status !== 200) continue;
     const dep = json?.data ?? json;
     if (dep?.status !== last) { console.log(`deploy ${serviceName}: ${dep?.status}`); last = dep?.status; }
