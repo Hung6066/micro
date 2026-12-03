@@ -34,7 +34,11 @@ public sealed class ManufacturingEventsConsumer(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!configuration.GetValue("Consumers:ManufacturingEventsEnabled", false)) return;
+        await RabbitConsumerTopology.RunUntilStoppedAsync(nameof(ManufacturingEventsConsumer), ConsumeAsync, logger, stoppingToken);
+    }
 
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
         var factory = new ConnectionFactory
         {
             HostName = configuration.GetValue("EventBus:HostName", "rabbitmq"),
@@ -47,17 +51,8 @@ public sealed class ManufacturingEventsConsumer(
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(CommerceMessagingContract.ManufacturingExchange, ExchangeType.Topic, true, false);
         channel.ExchangeDeclare(HisHopeProtocolConstants.Messaging.DeadLetterExchange, ExchangeType.Topic, true, false);
-        var queueExists = true;
-        try { channel.QueueDeclarePassive(Queue); }
-        catch (OperationInterruptedException) { queueExists = false; }
-        if (queueExists)
-            channel.QueueDeclare(Queue, true, false, false);
-        else
-            channel.QueueDeclare(Queue, true, false, false, new Dictionary<string, object>
-            {
-                ["x-dead-letter-exchange"] = HisHopeProtocolConstants.Messaging.DeadLetterExchange,
-                ["x-dead-letter-routing-key"] = $"dlq.{Queue}",
-            });
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(
+            connection, channel, Queue, HisHopeProtocolConstants.Messaging.DeadLetterExchange, $"dlq.{Queue}");
         channel.QueueBind(Queue, CommerceMessagingContract.ManufacturingExchange, CommerceMessagingContract.ProductChangedRoutingKey);
         channel.QueueBind(Queue, CommerceMessagingContract.ManufacturingExchange, CommerceMessagingContract.OrderAllocationResultRoutingKey);
         channel.BasicQos(0, 10, false);
@@ -126,7 +121,6 @@ public sealed class ManufacturingEventsConsumer(
         };
         channel.BasicConsume(Queue, false, consumer);
         logger.LogInformation("Manufacturing events consumer listening on {Queue}", Queue);
-        try { await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken); }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
     }
 }

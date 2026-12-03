@@ -41,17 +41,8 @@ public sealed class CommercePaymentCommandConsumer(
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(SagaMessagingContract.PaymentExchange, ExchangeType.Topic, true, false);
         channel.ExchangeDeclare(HisHopeProtocolConstants.Messaging.DeadLetterExchange, ExchangeType.Topic, true, false);
-        var queueExists = true;
-        try { channel.QueueDeclarePassive(Queue); }
-        catch (OperationInterruptedException) { queueExists = false; }
-        if (queueExists)
-            channel.QueueDeclare(Queue, true, false, false);
-        else
-            channel.QueueDeclare(Queue, true, false, false, new Dictionary<string, object>
-            {
-                ["x-dead-letter-exchange"] = HisHopeProtocolConstants.Messaging.DeadLetterExchange,
-                ["x-dead-letter-routing-key"] = "dlq.billing.commerce-payment-commands.v1"
-            });
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(
+            connection, channel, Queue, HisHopeProtocolConstants.Messaging.DeadLetterExchange, "dlq.billing.commerce-payment-commands.v1");
         channel.QueueBind(Queue, SagaMessagingContract.PaymentExchange, SagaMessagingContract.PaymentCaptureRequested);
         channel.QueueBind(Queue, SagaMessagingContract.PaymentExchange, SagaMessagingContract.PaymentRefundRequested);
         channel.BasicQos(0, 10, false);
