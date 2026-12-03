@@ -36,6 +36,7 @@ RUN find /etc/apt/sources.list /etc/apt/sources.list.d -type f -exec sed -i 's|h
 ENV ASPNETCORE_URLS=http://+:5050
 EXPOSE 5050
 COPY --from=build /app/publish .
+USER app
 # Recreate this small text manifest in the final layer. The self-hosted Docker
 # builder can zero-fill the generated runtimeconfig file while streaming a
 # compose build context, which makes the otherwise valid image fail before the

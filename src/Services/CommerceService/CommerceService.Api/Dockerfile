@@ -35,4 +35,5 @@ RUN find /etc/apt/sources.list /etc/apt/sources.list.d -type f -exec sed -i 's|h
 ENV ASPNETCORE_URLS=http://+:5015
 EXPOSE 5015
 COPY --from=build /app/publish .
+USER app
 ENTRYPOINT ["dotnet", "CommerceService.Api.dll"]
