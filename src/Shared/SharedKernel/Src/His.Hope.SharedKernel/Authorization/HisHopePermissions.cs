@@ -181,6 +181,15 @@ public static class HisHopePermissions
         public const string BusinessSign = "manufacturing.business.sign";
         public const string MaintenanceComplete = "manufacturing.maintenance.complete";
         public const string CostManage = "manufacturing.cost.manage";
+        public const string MasterDataManage = "manufacturing.masterdata.manage";
+        public const string UomManage = "manufacturing.uom.manage";
+        public const string InventoryManage = "manufacturing.inventory.manage";
+        public const string ProcurementManage = "manufacturing.procurement.manage";
+        public const string ProcurementApprove = "manufacturing.procurement.approve";
+        public const string MaintenanceManage = "manufacturing.maintenance.manage";
+        public const string PlanningManage = "manufacturing.planning.manage";
+        public const string RecipeManage = "manufacturing.recipe.manage";
+        public const string ProductionPlan = "manufacturing.production.plan";
     }
 
     // ──────────────────────────────────────────────
@@ -295,6 +304,7 @@ public static class HisHopePermissions
         Manufacturing.SopApprove, Manufacturing.BusinessSign,
         Manufacturing.MaintenanceComplete,
         Manufacturing.CostManage,
+        Manufacturing.MasterDataManage, Manufacturing.UomManage, Manufacturing.InventoryManage, Manufacturing.ProcurementManage, Manufacturing.ProcurementApprove, Manufacturing.MaintenanceManage, Manufacturing.PlanningManage, Manufacturing.RecipeManage, Manufacturing.ProductionPlan,
 
         // OpenShip consoles and infrastructure (break-glass only)
         OpenShip.ConsoleWrite,
@@ -419,6 +429,15 @@ public static class HisHopePermissions
         new(Manufacturing.BusinessSign, "Ký nghiệp vụ", "Manufacturing", "Ký điện tử các hành động nghiệp vụ được ủy quyền"),
         new(Manufacturing.MaintenanceComplete, "Hoàn tất bảo trì", "Manufacturing", "Hoàn tất work order và bằng chứng bảo trì"),
         new(Manufacturing.CostManage, "Quản lý giá vốn", "Manufacturing", "Tính và điều chỉnh giá vốn theo batch"),
+        new(Manufacturing.MasterDataManage, "Quản lý dữ liệu gốc sản xuất", "Manufacturing", "Sản phẩm, vật tư, nhà máy, kho và vị trí lưu trữ"),
+        new(Manufacturing.UomManage, "Quản lý đơn vị tính dùng chung", "Manufacturing", "Đơn vị tính và quy đổi dùng chung cho mọi tenant, chỉ quản trị nền tảng"),
+        new(Manufacturing.InventoryManage, "Quản lý tồn kho", "Manufacturing", "Tạo lô, giữ hàng, nhả giữ hàng và phân bổ bán hàng"),
+        new(Manufacturing.ProcurementManage, "Quản lý mua hàng", "Manufacturing", "Nhà cung cấp, RFQ, báo giá, đơn mua và nhận hàng"),
+        new(Manufacturing.ProcurementApprove, "Phê duyệt mua hàng", "Manufacturing", "Duyệt trạng thái đơn mua, nhà cung cấp và vật tư theo nhà cung cấp"),
+        new(Manufacturing.MaintenanceManage, "Quản lý bảo trì", "Manufacturing", "Máy, kế hoạch bảo trì, lệnh công việc, dừng máy và hiệu chuẩn"),
+        new(Manufacturing.PlanningManage, "Quản lý kế hoạch", "Manufacturing", "Dự báo, doanh số thực tế và dữ liệu kế hoạch"),
+        new(Manufacturing.RecipeManage, "Soạn công thức", "Manufacturing", "Tạo và nộp công thức sản xuất để phê duyệt"),
+        new(Manufacturing.ProductionPlan, "Lập lệnh sản xuất", "Manufacturing", "Tạo, phát hành và hủy lệnh sản xuất"),
 
         // OpenShip consoles
         new(OpenShip.ConsoleWrite, "Ghi trên console OpenShip", "OpenShip", "Quyền ghi tạm thời trên console tailnet OpenShip, chỉ cấp qua break-glass"),

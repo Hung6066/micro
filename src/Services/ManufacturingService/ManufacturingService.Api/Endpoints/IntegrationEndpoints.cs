@@ -18,8 +18,12 @@ internal static class IntegrationEndpoints
     public static RouteGroupBuilder MapIntegrationEndpoints(this RouteGroupBuilder api)
     {
                 
-                api.MapGet("/events/receipts", (string? eventType, int? limit, IManufacturingIntegrationStore store) =>
-                    Results.Ok(store.GetEventReceipts(eventType, limit ?? 25)));
+                api.MapGet("/events/receipts", (HttpContext context, string? eventType, int? limit, IManufacturingIntegrationStore store) =>
+                {
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    return Results.Ok(store.GetEventReceipts(tenantKey, eventType, limit ?? 25));
+                });
 
         return api;
     }

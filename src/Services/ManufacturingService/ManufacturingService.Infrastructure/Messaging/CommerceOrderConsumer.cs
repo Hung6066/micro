@@ -10,7 +10,6 @@ using His.Hope.ManufacturingService.Infrastructure.Saga;
 using His.Hope.SharedKernel.Protocol;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
-using RabbitMQ.Client.Exceptions;
 
 public sealed class CommerceOrderConsumer(
     IServiceScopeFactory scopeFactory,
@@ -34,6 +33,11 @@ public sealed class CommerceOrderConsumer(
             return;
         }
 
+        await RabbitConsumerTopology.RunUntilStoppedAsync(nameof(CommerceOrderConsumer), ConsumeAsync, logger, stoppingToken);
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
         var factory = new ConnectionFactory
         {
             HostName = configuration["EventBus:HostName"] ?? "rabbitmq",
@@ -44,49 +48,12 @@ public sealed class CommerceOrderConsumer(
         }.ApplyPlatformTls(configuration);
 
         using var connection = factory.CreateConnection();
-        using var probeChannel = connection.CreateModel();
-        var queueExists = true;
-        try
-        {
-            probeChannel.QueueDeclarePassive(Queue);
-        }
-        catch (OperationInterruptedException)
-        {
-            queueExists = false;
-        }
-
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(Exchange, ExchangeType.Topic, durable: true, autoDelete: false);
         channel.ExchangeDeclare(DeadLetterExchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        if (queueExists)
-        {
-            // Queue arguments are immutable in RabbitMQ. Re-declare the current
-            // DLX contract so rolling deployments preserve the existing queue.
-            channel.QueueDeclare(
-                Queue,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                arguments: new Dictionary<string, object>
-                {
-                    ["x-dead-letter-exchange"] = DeadLetterExchange,
-                    ["x-dead-letter-routing-key"] = $"dlq.{RoutingKey}",
-                });
-            logger.LogInformation("Existing queue {Queue} preserved during rolling deployment", Queue);
-        }
-        else
-        {
-            channel.QueueDeclare(
-                Queue,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                arguments: new Dictionary<string, object>
-                {
-                    ["x-dead-letter-exchange"] = DeadLetterExchange,
-                    ["x-dead-letter-routing-key"] = $"dlq.{RoutingKey}",
-                });
-        }
+        // Queue arguments are immutable in RabbitMQ: an existing queue keeps its DLQ routing key.
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(
+            connection, channel, Queue, DeadLetterExchange, $"dlq.{RoutingKey}");
         channel.QueueBind(Queue, Exchange, RoutingKey);
         channel.BasicQos(0, 10, false);
 
@@ -169,13 +136,7 @@ public sealed class CommerceOrderConsumer(
 
         channel.BasicConsume(Queue, autoAck: false, consumer);
         logger.LogInformation("Commerce order consumer listening on {Queue}", Queue);
-        try
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
     }
 
     /// <summary>

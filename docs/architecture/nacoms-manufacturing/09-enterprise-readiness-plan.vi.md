@@ -1,0 +1,92 @@
+# 09. Kế hoạch đưa hệ thống operator lên chuẩn sản xuất quốc tế
+
+Ngày đánh giá: 2026-12-03. Phạm vi: portal operator (`internal-operator-app`, https://operator.nacoms.com.vn),
+ManufacturingService, CommerceService, ContentService và IdentityService phía sau.
+
+Chuẩn đối chiếu:
+- **ISA-95 / MES (IEC 62264):** đủ các chức năng điều hành sản xuất (kế hoạch, mua hàng, kho, sản xuất,
+  chất lượng, bảo trì, truy xuất).
+- **ISO 22000 / FSSC 22000 / BRCGS Food:** an toàn thực phẩm. Cần kiểm soát người được duyệt, truy xuất
+  một bước trước/sau, thu hồi và mock recall, kiểm soát tài liệu và hồ sơ.
+- **ISO 9001:** hành động khắc phục (CAPA), kiểm soát thay đổi, đánh giá nhà cung cấp.
+- **Hồ sơ điện tử kiểu 21 CFR Part 11 / EU GMP Annex 11:** mỗi bản ghi gắn với đúng người đăng nhập.
+  Chữ ký điện tử cần xác thực lại và lý do. Nhật ký thay đổi lưu giá trị trước/sau, không sửa được.
+- **GS1 / EPCIS 2.0:** trao đổi sự kiện truy xuất.
+
+## Hiện trạng
+
+**Đã đạt:**
+- Đủ 13 phân hệ MES, tất cả gọi API thật (kiểm tra trên production ngày 2026-12-03):
+  - dự báo, mua hàng, lô, truy xuất FEFO/phả hệ/EPCIS;
+  - sản xuất, công thức, tiêu chuẩn, kiểm tra chất lượng, sai lệch, CAPA;
+  - bảo trì, phân bổ bán hàng.
+- Dữ liệu lưu trên Postgres, có outbox/inbox và saga đơn hàng với commerce.
+- Mỗi dịch vụ chạy 2 replica, có PDB, readiness probe, giới hạn bộ nhớ.
+- Ảnh container ghim theo digest, secret lưu trong Vault, có OpenTelemetry trace.
+
+**Chưa đạt:** liệt kê theo đợt bên dưới. Mỗi mục ghi bằng chứng và tiêu chí hoàn thành.
+
+## Đợt 1: lỗi chặn (bảo mật và tính toàn vẹn hồ sơ)
+
+| # | Việc | Bằng chứng | Hoàn thành khi |
+|---|---|---|---|
+| 1.1 | **Người thực hiện lấy từ phiên đăng nhập.** Server ghi đè mọi trường người thực hiện (`Actor`, `ApprovedBy`, `RequestedBy`, `RecordedBy`, `ReceivedBy`, `EvaluatedBy`, `Inspector`, `Technician`, `Operator`…) bằng tên người đăng nhập; giá trị client gửi bị bỏ qua. | UI gửi cứng `"operator"`; `ManufacturingEndpointHelpers.cs` chuyển thẳng `request.Actor`. | Test: client gửi actor giả thì bản ghi vẫn mang tên người đăng nhập; người tạo sai lệch không tự duyệt được. |
+| 1.2 | **Phân quyền cho mọi API ghi dữ liệu.** Một bảng trung tâm `ManufacturingWritePermissions` ánh xạ từng route ghi sang một quyền. Route ghi nào thiếu quyền thì test fail. Thêm 9 quyền mới (bảng bên dưới). Một migration của IdentityService thêm quyền vào catalog và gán cho các vai trò. | Chỉ 7 trên 85 route ghi có quyền. | Test duyệt toàn bộ endpoint: mọi POST/PUT/PATCH/DELETE đều có quyền, trừ danh sách miễn trừ ghi rõ lý do. |
+| 1.3 | **Consumer manufacturing không làm sập API.** `CommerceOrderConsumer` và `ManufacturingAnalyticsConsumer` dùng `RabbitConsumerTopology.RunUntilStoppedAsync`: lỗi thì thử lại có giãn cách, mất kết nối thì tự nối lại. | `CreateConnection()` nằm ngoài try/catch; host dừng khi RabbitMQ lỗi (giống sự cố commerce ngày 2026-12-03). | Không còn ngoại lệ thoát khỏi `ExecuteAsync`. |
+| 1.4 | **Chặn đọc chéo tenant ở `/events/receipts`.** Thêm cột `tenant_key`, ghi tenant khi nhận sự kiện, lọc theo tenant, backfill từ nội dung sự kiện. | `ManufacturingIntegrationStore` không lọc tenant. | Test: tenant A không thấy biên nhận của tenant B. |
+| 1.5 | **Bảng đơn vị tính dùng chung chỉ quản trị nền tảng được sửa.** Ghi UOM và quy đổi UOM cần quyền `manufacturing.uom.manage`, chỉ cấp cho Admin. | `MasterDataEndpoints.cs` cho mọi người đăng nhập ghi UOM toàn cục. | Nằm trong test của 1.2. |
+| 1.6 | **Bật Postgres RLS (cần kiểm tra trước khi bật).** Kiểm tra policy RLS trên bản sao production, bật `TenantRls__Enabled` cho manufacturing, chạy lại bộ test tenant isolation. Bật theo từng dịch vụ, có cách quay lại (tắt biến). | `TenantRls:Enabled=false` mặc định và không được đặt ở đâu. | Bật trên production, các luồng operator chạy bình thường, log không có lỗi RLS. **Cần người dùng duyệt thời điểm bật.** |
+
+**Quyền mới và vai trò được gán:**
+
+| Quyền | Dùng cho | Gán cho vai trò |
+|---|---|---|
+| `manufacturing.masterdata.manage` | sản phẩm, vật tư, nhà máy, kho, vị trí | Admin, PlantManager |
+| `manufacturing.uom.manage` | UOM, quy đổi UOM (bảng dùng chung) | Admin |
+| `manufacturing.inventory.manage` | tạo lô, giữ hàng, nhả giữ hàng, phân bổ | Admin, PlantManager, ProductionPlanner |
+| `manufacturing.procurement.manage` | nhà cung cấp, RFQ, báo giá, PO, nhận hàng, chứng chỉ | Admin, PlantManager |
+| `manufacturing.procurement.approve` | trạng thái PO, duyệt nhà cung cấp, duyệt vật tư theo nhà cung cấp | Admin, PlantManager |
+| `manufacturing.maintenance.manage` | máy, kế hoạch bảo trì, lệnh công việc, dừng máy, hiệu chuẩn | Admin, PlantManager, MaintenanceTechnician |
+| `manufacturing.planning.manage` | dự báo, doanh số thực tế, snapshot ML | Admin, PlantManager, ProductionPlanner |
+| `manufacturing.recipe.manage` | tạo và nộp công thức | Admin, PlantManager, RecipeManager, ProductionPlanner |
+| `manufacturing.production.plan` | tạo, phát hành, hủy lệnh sản xuất | Admin, PlantManager, ProductionPlanner |
+
+Quyết định lô (giải phóng/cách ly), kết luận mẫu, duyệt hoặc đóng sai lệch, đổi trạng thái CAPA và đánh giá
+nhà cung cấp dùng quyền có sẵn `manufacturing.quality.approve`: đây là quyết định của bộ phận QA.
+
+**Thứ tự deploy đợt 1:** IdentityService (migration quyền) trước, rồi ManufacturingService. Nếu manufacturing
+lên trước thì người dùng bị 403 khi ghi. Sau khi deploy, người dùng operator phải **đăng xuất và đăng nhập
+lại** để token có quyền mới.
+
+## Đợt 2: tuân thủ (hồ sơ điện tử, truy xuất, báo cáo)
+
+| # | Việc | Hoàn thành khi |
+|---|---|---|
+| 2.1 | **Chữ ký điện tử.** Khi giải phóng lô, duyệt sai lệch, duyệt công thức/tiêu chuẩn, đóng CAPA hoặc duyệt nhà cung cấp: yêu cầu xác thực lại (mật khẩu/passkey trong 5 phút), mã lý do và ý nghĩa chữ ký ("Đã duyệt", "Đã kiểm tra"). Lưu chữ ký kèm hash bản ghi. | Không duyệt được nếu chưa xác thực lại; báo cáo hiện người ký, thời điểm, ý nghĩa. |
+| 2.2 | **Nhật ký thay đổi đầy đủ.** Interceptor lưu giá trị trước/sau (JSON) và chuỗi hash chống sửa, giống nhật ký của IdentityService. Thêm trang "Nhật ký" trên operator để lọc theo đối tượng, người, thời gian. | Sửa một bản ghi thì thấy giá trị cũ/mới; sửa thẳng database thì chuỗi hash báo lỗi. |
+| 2.3 | **Thu hồi và mock recall.** Từ một lô nguyên liệu hoặc thành phẩm: truy một bước trước/sau, liệt kê khách hàng/đơn đã giao, xuất PDF/CSV. Có chế độ diễn tập tính thời gian hoàn thành (mục tiêu dưới 4 giờ). | Báo cáo thu hồi tạo được trong một lần bấm, có nhật ký diễn tập. |
+| 2.4 | **Xuất dữ liệu và in.** CSV/PDF cho lô, sản xuất, QC, sai lệch, CAPA, PO. | Mỗi danh sách có nút xuất; file có người xuất và thời điểm. |
+| 2.5 | **Phân trang và tìm kiếm phía server.** Bỏ giới hạn cứng 100/20 dòng. | Danh sách trên 1.000 dòng vẫn duyệt được. |
+| 2.6 | **Kiểm soát xung đột ghi đồng thời.** Dùng concurrency token (xmin) cho lô, lệnh sản xuất, sai lệch, PO, công thức; trả 409 khi bản ghi đã bị người khác sửa. | Hai người cùng sửa thì người sau nhận thông báo, không ghi đè. |
+| 2.7 | **Xác nhận trước thao tác không hoàn tác được** (hủy mẻ, từ chối sai lệch, quyết định lô) và **ẩn menu/nút theo quyền** (`*hhHasPermission`). | Người không có quyền không thấy nút; mọi thao tác hủy/từ chối đều hỏi lại. |
+| 2.8 | **Lưu giữ hồ sơ.** Chính sách lưu nhật ký manufacturing và commerce tối thiểu theo vòng đời sản phẩm cộng 1 năm (theo FSSC); không xóa cứng dòng PO/QC (soft delete). | Có job lưu giữ; không còn xóa cứng. |
+
+## Đợt 3: vận hành và chất lượng phần mềm
+
+| # | Việc | Hoàn thành khi |
+|---|---|---|
+| 3.1 | Unit test cho operator app; bộ e2e khi đã đăng nhập chạy trong CI; test tích hợp chặn deploy lên production. | CI đỏ thì không deploy. |
+| 3.2 | Metrics `/metrics` cho manufacturing; cảnh báo (consumer ngừng, outbox tồn đọng, 5xx, độ trễ) gửi Discord. | Có cảnh báo thật khi tắt consumer thử. |
+| 3.3 | Health check readiness có kiểm tra database. | `/health/ready` đỏ khi mất database. |
+| 3.4 | Outbox manufacturing: claim bằng `SKIP LOCKED`, gửi theo lô, publisher confirm, nhận lại các dòng kẹt ở "Processing". | Hai replica không gửi trùng; dòng kẹt tự xử lý lại. |
+| 3.5 | Bật thu hồi token cho manufacturing/commerce; container chạy non-root; HSTS và CSP chặt cho operator. | Quét bảo mật không còn cảnh báo các mục này. |
+| 3.6 | Gửi lỗi frontend và web vitals về backend; sửa 26 khóa i18n thiếu và placeholder `{{tenant}}`, `{{evidence}}`. | Không còn chuỗi tiếng Anh/placeholder trên giao diện tiếng Việt. |
+| 3.7 | Migration manufacturing và content chạy bằng job trước deploy, không chạy lúc khởi động. | Biến `Persistence__RunMigrationsOnStartup=false` trên production. |
+
+## Trạng thái
+
+| Đợt | Trạng thái |
+|---|---|
+| 1.1–1.5 | Đang làm (2026-12-03) |
+| 1.6 | Chờ kiểm tra trên bản sao và người dùng duyệt thời điểm bật |
+| 2, 3 | Chưa bắt đầu |

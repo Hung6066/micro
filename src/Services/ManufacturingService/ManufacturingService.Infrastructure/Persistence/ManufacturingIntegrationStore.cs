@@ -5,10 +5,13 @@ using Microsoft.EntityFrameworkCore;
 public sealed class ManufacturingIntegrationStore(
     IDbContextFactory<ManufacturingDbContext> dbFactory) : IManufacturingIntegrationStore
 {
-    public IReadOnlyList<EventReceiptDto> GetEventReceipts(string? eventType, int limit)
+    public IReadOnlyList<EventReceiptDto> GetEventReceipts(string tenantKey, string? eventType, int limit)
     {
+        // Receipts are a global table (no RLS); the tenant filter here is the isolation boundary.
+        // Rows without a tenant (unattributable legacy receipts) are never returned.
+        if (string.IsNullOrWhiteSpace(tenantKey)) return [];
         using var db = dbFactory.CreateDbContext();
-        var query = db.EventReceipts.AsNoTracking().AsQueryable();
+        var query = db.EventReceipts.AsNoTracking().Where(x => x.TenantKey == tenantKey);
         if (!string.IsNullOrWhiteSpace(eventType))
             query = query.Where(x => x.EventType == eventType);
 

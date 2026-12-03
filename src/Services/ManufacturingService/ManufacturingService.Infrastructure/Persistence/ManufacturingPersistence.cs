@@ -223,7 +223,9 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.EventType).HasMaxLength(200).IsRequired();
             entity.Property(x => x.AggregateId).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Content).IsRequired();
+            entity.Property(x => x.TenantKey).HasMaxLength(100);
             entity.HasIndex(x => new { x.EventType, x.AggregateId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantKey, x.ReceivedAt });
         });
 
         modelBuilder.Entity<ManufacturingRecipeEntity>(entity =>
@@ -1044,6 +1046,8 @@ public sealed class ManufacturingOutboxMessageEntity
 public sealed class ManufacturingEventReceiptEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Tenant the event belongs to. NULL only for legacy rows that could not be attributed; those are never shown to a tenant.</summary>
+    public string? TenantKey { get; set; }
     public string EventType { get; set; } = "";
     public string AggregateId { get; set; } = "";
     public string Content { get; set; } = "";

@@ -270,6 +270,14 @@ public static class IdentityDbInitializer
             // are deliberately not granted to execution/inspection roles.
             ["ManufacturingPlantManager"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.MasterDataManage,
+                HisHopePermissions.Manufacturing.InventoryManage,
+                HisHopePermissions.Manufacturing.ProcurementManage,
+                HisHopePermissions.Manufacturing.ProcurementApprove,
+                HisHopePermissions.Manufacturing.MaintenanceManage,
+                HisHopePermissions.Manufacturing.PlanningManage,
+                HisHopePermissions.Manufacturing.RecipeManage,
+                HisHopePermissions.Manufacturing.ProductionPlan,
                 HisHopePermissions.Manufacturing.ProductionExecute,
                 HisHopePermissions.Manufacturing.QualityInspect,
                 HisHopePermissions.Manufacturing.QualityApprove,
@@ -283,6 +291,10 @@ public static class IdentityDbInitializer
             },
             ["ManufacturingProductionPlanner"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.InventoryManage,
+                HisHopePermissions.Manufacturing.PlanningManage,
+                HisHopePermissions.Manufacturing.RecipeManage,
+                HisHopePermissions.Manufacturing.ProductionPlan,
                 HisHopePermissions.Dashboard.View,
             },
             ["ManufacturingProductionOperator"] = new HashSet<string>
@@ -303,6 +315,7 @@ public static class IdentityDbInitializer
             },
             ["ManufacturingRecipeManager"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.RecipeManage,
                 HisHopePermissions.Manufacturing.RecipeApprove,
                 HisHopePermissions.Manufacturing.SpecificationApprove,
                 HisHopePermissions.Manufacturing.SopApprove,
@@ -310,6 +323,7 @@ public static class IdentityDbInitializer
             },
             ["ManufacturingMaintenanceTechnician"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.MaintenanceManage,
                 HisHopePermissions.Manufacturing.MaintenanceComplete,
                 HisHopePermissions.Dashboard.View,
             },

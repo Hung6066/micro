@@ -4,7 +4,10 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -347,7 +350,8 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
     [Fact]
     public async Task Batch_cost_recalculation_requires_cost_permission()
     {
-        var response = await client.PostAsJsonAsync($"/api/v1/manufacturing/production-batches/{Guid.NewGuid()}/cost", new { laborCost = 1m, overheadCost = 1m, currency = "VND" });
+        var response = await PostAs("floor-operator", $"/api/v1/manufacturing/production-batches/{Guid.NewGuid()}/cost",
+            new { laborCost = 1m, overheadCost = 1m, currency = "VND" }, HisHopePermissions.Manufacturing.ProductionExecute);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -448,10 +452,15 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         });
         deviationCreate.StatusCode.Should().Be(HttpStatusCode.Created);
         var deviationId = (await ReadJson(deviationCreate)).GetProperty("id").GetGuid();
-        var deviationApprove = await client.PostAsJsonAsync($"/api/v1/manufacturing/deviations/{deviationId}/approve", new { actor = "qc-reviewer", notes = "Reviewed sample" });
+        // The author (the signed-in user, whatever the body says) cannot approve their own deviation.
+        var selfApprove = await client.PostAsJsonAsync($"/api/v1/manufacturing/deviations/{deviationId}/approve", new { actor = "qc-reviewer", notes = "Reviewed sample" });
+        selfApprove.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await selfApprove.Content.ReadAsStringAsync()).Should().Contain("author_cannot_approve_own_deviation");
+        var deviationApprove = await PostAs("qc-reviewer", $"/api/v1/manufacturing/deviations/{deviationId}/approve", new { actor = "someone-else", notes = "Reviewed sample" });
         deviationApprove.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await deviationApprove.Content.ReadAsStringAsync()).Should().Contain("qc-reviewer").And.NotContain("someone-else");
         (await ReadJson(deviationApprove)).GetProperty("status").GetString().Should().Be("Approved");
-        var deviationClose = await client.PostAsJsonAsync($"/api/v1/manufacturing/deviations/{deviationId}/close", new { actor = "qc-reviewer", notes = "Corrective action complete" });
+        var deviationClose = await PostAs("qc-reviewer", $"/api/v1/manufacturing/deviations/{deviationId}/close", new { actor = "qc-reviewer", notes = "Corrective action complete" });
         deviationClose.StatusCode.Should().Be(HttpStatusCode.OK);
         (await ReadJson(deviationClose)).GetProperty("status").GetString().Should().Be("Closed");
 
@@ -1050,7 +1059,8 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         create.StatusCode.Should().Be(HttpStatusCode.Created);
         var specificationId = (await ReadJson(create)).GetProperty("id").GetGuid();
 
-        var approve = await client.PostAsJsonAsync($"/api/v1/manufacturing/product-specifications/{specificationId}/approve", new { actor = "qc-approver" });
+        // approvedBy is the signed-in user, not the actor in the body.
+        var approve = await PostAs("qc-approver", $"/api/v1/manufacturing/product-specifications/{specificationId}/approve", new { actor = "forged-name" });
         approve.StatusCode.Should().Be(HttpStatusCode.OK);
         var approved = await ReadJson(approve);
         approved.GetProperty("status").GetString().Should().Be("Approved");
@@ -1182,6 +1192,46 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
         duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
+    private Task<HttpResponseMessage> PostAs(string user, string url, object body, string? permissions = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        request.Headers.Add(TestAuthHandler.UserHeader, user);
+        if (permissions is not null) request.Headers.Add(TestAuthHandler.PermissionsHeader, permissions);
+        return client.SendAsync(request);
+    }
+
+    [Fact]
+    public void Every_manufacturing_write_endpoint_requires_a_permission()
+    {
+        var writes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/manufacturing", StringComparison.OrdinalIgnoreCase) == true)
+            .Select(e => (Endpoint: e, Methods: e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? []))
+            .Where(x => x.Methods.Any(m => m is "POST" or "PUT" or "PATCH" or "DELETE"))
+            .ToList();
+
+        writes.Should().HaveCountGreaterThan(80);
+        var missing = writes
+            .Where(x => !x.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Any(a => a.Policy?.StartsWith("Permission:manufacturing.", StringComparison.Ordinal) == true))
+            .Select(x => $"{string.Join(",", x.Methods)} {x.Endpoint.RoutePattern.RawText}")
+            .ToList();
+        missing.Should().BeEquivalentTo(["POST /api/v1/manufacturing/sop-artifacts/{artifactId:guid}/acknowledge"]);
+    }
+
+    [Fact]
+    public async Task Writes_without_the_permission_are_forbidden()
+    {
+        var uom = await PostAs("floor-operator", "/api/v1/manufacturing/uoms",
+            new { code = "box-denied", name = "Box", dimension = "Count" },
+            HisHopePermissions.Manufacturing.ProductionExecute);
+        uom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var po = await PostAs("floor-operator", "/api/v1/manufacturing/purchase-orders",
+            new { supplierCode = "SUP-X", lines = Array.Empty<object>() }, "none");
+        po.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private static async Task<System.Text.Json.JsonElement> ReadJson(HttpResponseMessage response) =>
         System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
 
@@ -1192,24 +1242,51 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
     {
         public const string TestScheme = "ManufacturingIntegration";
 
+        /// <summary>Request header naming the signed-in user (default manufacturing-http-test).</summary>
+        public const string UserHeader = "X-Test-User";
+
+        /// <summary>Request header replacing the permission list: comma-separated codes, or "none".</summary>
+        public const string PermissionsHeader = "X-Test-Permissions";
+
+        private static readonly string[] DefaultPermissions =
+        [
+            HisHopePermissions.Manufacturing.ProductionExecute,
+            HisHopePermissions.Manufacturing.QualityInspect,
+            HisHopePermissions.Manufacturing.QualityApprove,
+            HisHopePermissions.Manufacturing.RecipeApprove,
+            HisHopePermissions.Manufacturing.SpecificationApprove,
+            HisHopePermissions.Manufacturing.SopApprove,
+            HisHopePermissions.Manufacturing.BusinessSign,
+            HisHopePermissions.Manufacturing.MaintenanceComplete,
+            HisHopePermissions.Manufacturing.CostManage,
+            HisHopePermissions.Manufacturing.MasterDataManage,
+            HisHopePermissions.Manufacturing.UomManage,
+            HisHopePermissions.Manufacturing.InventoryManage,
+            HisHopePermissions.Manufacturing.ProcurementManage,
+            HisHopePermissions.Manufacturing.ProcurementApprove,
+            HisHopePermissions.Manufacturing.MaintenanceManage,
+            HisHopePermissions.Manufacturing.PlanningManage,
+            HisHopePermissions.Manufacturing.RecipeManage,
+            HisHopePermissions.Manufacturing.ProductionPlan,
+        ];
+
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var claims = new[]
+            var user = Request.Headers[UserHeader].FirstOrDefault() is { Length: > 0 } named ? named : "manufacturing-http-test";
+            var permissionHeader = Request.Headers[PermissionsHeader].FirstOrDefault();
+            var permissions = permissionHeader is null
+                ? DefaultPermissions
+                : permissionHeader == "none" ? [] : permissionHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var claims = new List<Claim>
             {
-                new Claim("sub", "manufacturing-http-test"),
-                new Claim("tenant_id", "http-integration-tenant"),
-                new Claim("tenant_membership", "http-integration-tenant"),
-                new Claim("tenant_membership", "selector-tenant"),
-                new Claim("portal_class", "operator"),
-                new Claim("permissions", HisHopePermissions.Manufacturing.ProductionExecute),
-                new Claim("permissions", HisHopePermissions.Manufacturing.QualityInspect),
-                new Claim("permissions", HisHopePermissions.Manufacturing.QualityApprove),
-                new Claim("permissions", HisHopePermissions.Manufacturing.RecipeApprove),
-                new Claim("permissions", HisHopePermissions.Manufacturing.SpecificationApprove),
-                new Claim("permissions", HisHopePermissions.Manufacturing.SopApprove),
-                new Claim("permissions", HisHopePermissions.Manufacturing.BusinessSign),
-                new Claim("permissions", HisHopePermissions.Manufacturing.MaintenanceComplete)
+                new("sub", user),
+                new("preferred_username", user),
+                new("tenant_id", "http-integration-tenant"),
+                new("tenant_membership", "http-integration-tenant"),
+                new("tenant_membership", "selector-tenant"),
+                new("portal_class", "operator"),
             };
+            claims.AddRange(permissions.Select(code => new Claim("permissions", code)));
             var identity = new ClaimsIdentity(claims, TestScheme);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));
         }

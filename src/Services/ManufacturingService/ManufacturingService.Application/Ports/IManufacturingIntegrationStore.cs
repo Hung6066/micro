@@ -4,5 +4,5 @@ namespace His.Hope.ManufacturingService.Application.Ports;
 
 public interface IManufacturingIntegrationStore
 {
-    IReadOnlyList<EventReceiptDto> GetEventReceipts(string? eventType, int limit);
+    IReadOnlyList<EventReceiptDto> GetEventReceipts(string tenantKey, string? eventType, int limit);
 }

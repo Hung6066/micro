@@ -692,6 +692,10 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("TenantKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -705,6 +709,8 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("EventType", "AggregateId")
                         .IsUnique();
+
+                    b.HasIndex("TenantKey", "ReceivedAt");
 
                     b.ToTable("manufacturing_event_receipts", null, t =>
                         {
@@ -722,6 +728,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ReceivedAt")
                                 .HasColumnName("received_at");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
                         });
 
                     b.HasAnnotation("HisHope:TenantGlobal", "Consumer idempotency receipts keyed by event type and aggregate id (ADR 019 global list).");

@@ -10,13 +10,18 @@ using His.Hope.SharedKernel.Protocol;
 using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
-using RabbitMQ.Client.Exceptions;
 
 public sealed class ManufacturingAnalyticsConsumer(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     ILogger<ManufacturingAnalyticsConsumer> logger) : BackgroundService
 {
+    private const string Exchange = CommerceMessagingContract.ManufacturingExchange;
+    private const string DeadLetterExchange = HisHopeProtocolConstants.Messaging.DeadLetterExchange;
+    private const string Queue = "manufacturing.analytics.v1";
+    // Queue arguments are immutable in RabbitMQ: keep this routing key as the existing queue declares it.
+    private const string DeadLetterRoutingKey = "dlq.manufacturing.analytics";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!configuration.GetValue("Consumers:AnalyticsEnabled", true))
@@ -25,6 +30,11 @@ public sealed class ManufacturingAnalyticsConsumer(
             return;
         }
 
+        await RabbitConsumerTopology.RunUntilStoppedAsync(nameof(ManufacturingAnalyticsConsumer), ConsumeAsync, logger, stoppingToken);
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
         var factory = new ConnectionFactory
         {
             HostName = configuration["EventBus:HostName"] ?? "rabbitmq",
@@ -35,55 +45,11 @@ public sealed class ManufacturingAnalyticsConsumer(
         }.ApplyPlatformTls(configuration);
 
         using var connection = factory.CreateConnection();
-        const string exchange = CommerceMessagingContract.ManufacturingExchange;
-        const string deadLetterExchange = HisHopeProtocolConstants.Messaging.DeadLetterExchange;
-        const string queue = "manufacturing.analytics.v1";
-        const string deadLetterRoutingKey = "dlq.manufacturing.analytics";
-        using var probeChannel = connection.CreateModel();
-        var queueExists = true;
-        try
-        {
-            probeChannel.QueueDeclarePassive(queue);
-        }
-        catch (OperationInterruptedException)
-        {
-            queueExists = false;
-        }
-
         using var channel = connection.CreateModel();
-        channel.ExchangeDeclare(deadLetterExchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        channel.ExchangeDeclare(exchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        if (queueExists)
-        {
-            // Queue arguments are part of RabbitMQ's immutable queue contract.
-            // Re-declare the existing queue with the same DLX arguments so a
-            // rolling deployment does not trigger PRECONDITION_FAILED.
-            channel.QueueDeclare(
-                queue,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                arguments: new Dictionary<string, object>
-                {
-                    ["x-dead-letter-exchange"] = deadLetterExchange,
-                    ["x-dead-letter-routing-key"] = deadLetterRoutingKey,
-                });
-            logger.LogInformation("Existing queue {Queue} preserved during rolling deployment", queue);
-        }
-        else
-        {
-            channel.QueueDeclare(
-                queue,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                arguments: new Dictionary<string, object>
-                {
-                    ["x-dead-letter-exchange"] = deadLetterExchange,
-                    ["x-dead-letter-routing-key"] = deadLetterRoutingKey,
-                });
-        }
-        channel.QueueBind(queue, exchange, "Manufacturing.#");
+        channel.ExchangeDeclare(DeadLetterExchange, ExchangeType.Topic, durable: true, autoDelete: false);
+        channel.ExchangeDeclare(Exchange, ExchangeType.Topic, durable: true, autoDelete: false);
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(connection, channel, Queue, DeadLetterExchange, DeadLetterRoutingKey);
+        channel.QueueBind(Queue, Exchange, "Manufacturing.#");
         channel.BasicQos(0, 10, false);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
@@ -130,7 +96,7 @@ public sealed class ManufacturingAnalyticsConsumer(
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IManufacturingDbContextFactory>();
                 var eventType = args.BasicProperties.Type ?? "Manufacturing.Unknown";
                 delivery = await InboxDeliveryGuard.TryBeginAsync(
-                    scope.ServiceProvider.GetRequiredService<IInboxStore>(), eventId, queue, stoppingToken);
+                    scope.ServiceProvider.GetRequiredService<IInboxStore>(), eventId, Queue, stoppingToken);
                 if (delivery is null)
                 {
                     channel.BasicAck(args.DeliveryTag, multiple: false);
@@ -141,6 +107,7 @@ public sealed class ManufacturingAnalyticsConsumer(
                 {
                     persisted = await PersistReceiptForConnectionAsync(
                         await dbFactory.CreateDbContextAsync(tenantKey, stoppingToken),
+                        tenantKey,
                         eventType,
                         aggregateId,
                         content,
@@ -176,15 +143,9 @@ public sealed class ManufacturingAnalyticsConsumer(
             }
         };
 
-        channel.BasicConsume(queue, autoAck: false, consumer);
-        logger.LogInformation("Manufacturing analytics consumer listening on {Queue}", queue);
-        try
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
+        channel.BasicConsume(Queue, autoAck: false, consumer);
+        logger.LogInformation("Manufacturing analytics consumer listening on {Queue}", Queue);
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
     }
 
     /// <summary>
@@ -220,6 +181,7 @@ public sealed class ManufacturingAnalyticsConsumer(
 
     private static async Task<bool> PersistReceiptForConnectionAsync(
         ManufacturingDbContext db,
+        string tenantKey,
         string eventType,
         string aggregateId,
         string content,
@@ -235,6 +197,7 @@ public sealed class ManufacturingAnalyticsConsumer(
             db.EventReceipts.Add(new ManufacturingEventReceiptEntity
             {
                 Id = Guid.NewGuid(),
+                TenantKey = tenantKey,
                 EventType = eventType,
                 AggregateId = aggregateId,
                 Content = content,

@@ -10,10 +10,13 @@ public static class ManufacturingApiExtensions
 {
     public static void MapManufacturingServiceEndpoints(this WebApplication app)
     {
-        var api = app.MapGroup("/api/v1/manufacturing")
+        const string prefix = "/api/v1/manufacturing";
+        var api = app.MapGroup(prefix)
             .RequireAuthorization()
             .RequireTenantContext()
-            .AddEndpointFilter<MobileOperationReplayFilter>();
+            .AddEndpointFilter<MobileOperationReplayFilter>()
+            .AddEndpointFilter<ManufacturingActorIdentityFilter>()
+            .Apply(prefix);
 
         api.MapInventoryEndpoints()
             .MapProductionEndpoints()

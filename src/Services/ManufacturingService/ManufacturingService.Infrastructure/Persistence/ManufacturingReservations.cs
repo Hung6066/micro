@@ -228,6 +228,7 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
                 db.EventReceipts.Add(new ManufacturingEventReceiptEntity
                 {
                     Id = order.EventId,
+                    TenantKey = order.TenantKey,
                     EventType = eventType,
                     AggregateId = aggregateId,
                     Content = JsonSerializer.Serialize(order),
