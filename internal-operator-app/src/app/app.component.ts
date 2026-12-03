@@ -124,6 +124,22 @@ const MANUFACTURING_NAV: readonly PortalNavItem[] = [
     fallback: "Traceability",
   },
   {
+    id: "recall",
+    route: "/recall",
+    icon: "report_problem",
+    labelKey: "operator.recall.nav",
+    fallback: "Recall",
+    permissions: [MfgPermission.qualityInspect],
+  },
+  {
+    id: "audit",
+    route: "/audit",
+    icon: "fact_check",
+    labelKey: "operator.audit.nav",
+    fallback: "Audit trail",
+    permissions: [MfgPermission.auditRead],
+  },
+  {
     id: "recipes",
     route: "/recipes",
     icon: "menu_book",
@@ -190,7 +206,7 @@ function buildNavItems(workspace: OperatorWorkspace): readonly PortalNavItem[] {
     return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "users"]);
   }
   return hasManufacturing
-    ? byId(["dashboard", "inventory", "production", "procurement", "traceability", "recipes", "product-specifications", "quality-inspections", "deviations", "capas", "forecast", "sales-allocation", "maintenance"])
+    ? byId(["dashboard", "inventory", "production", "procurement", "traceability", "recall", "recipes", "product-specifications", "quality-inspections", "deviations", "capas", "audit", "forecast", "sales-allocation", "maintenance"])
     : byId(["dashboard", "users", "products", "orders", "content", "rfqs"]);
 }
 
@@ -209,9 +225,9 @@ function buildNavSections(items: readonly PortalNavItem[], workspace: OperatorWo
     { id: "overview", labelKey: "admin.menuOverview", fallback: "Overview", items: byId(["dashboard"]) },
     { id: "planning", labelKey: "customerPortal.planningSection", fallback: "Planning", items: byId(["forecast"]) },
     { id: "procurement", labelKey: "customerPortal.procurementSection", fallback: "Procurement", items: byId(["procurement"]) },
-    { id: "inventory", labelKey: "customerPortal.inventorySection", fallback: "Inventory", items: byId(["inventory", "traceability"]) },
+    { id: "inventory", labelKey: "customerPortal.inventorySection", fallback: "Inventory", items: byId(["inventory", "traceability", "recall"]) },
     { id: "production", labelKey: "customerPortal.productionSection", fallback: "Production", items: byId(["production", "recipes", "product-specifications"]) },
-    { id: "quality", labelKey: "customerPortal.qualitySection", fallback: "Quality", items: byId(["quality-inspections", "deviations", "capas"]) },
+    { id: "quality", labelKey: "customerPortal.qualitySection", fallback: "Quality", items: byId(["quality-inspections", "deviations", "capas", "audit"]) },
     { id: "assets", labelKey: "customerPortal.assetsSection", fallback: "Assets", items: byId(["maintenance"]) },
     { id: "master-data", labelKey: "customerPortal.masterDataSection", fallback: "Master data", items: byId(["master-data"]) },
     { id: "sales", labelKey: "customerPortal.salesSection", fallback: "Sales", items: byId(["sales-allocation"]) },

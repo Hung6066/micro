@@ -190,6 +190,7 @@ public static class HisHopePermissions
         public const string PlanningManage = "manufacturing.planning.manage";
         public const string RecipeManage = "manufacturing.recipe.manage";
         public const string ProductionPlan = "manufacturing.production.plan";
+        public const string AuditRead = "manufacturing.audit.read";
     }
 
     // ──────────────────────────────────────────────
@@ -305,6 +306,7 @@ public static class HisHopePermissions
         Manufacturing.MaintenanceComplete,
         Manufacturing.CostManage,
         Manufacturing.MasterDataManage, Manufacturing.UomManage, Manufacturing.InventoryManage, Manufacturing.ProcurementManage, Manufacturing.ProcurementApprove, Manufacturing.MaintenanceManage, Manufacturing.PlanningManage, Manufacturing.RecipeManage, Manufacturing.ProductionPlan,
+        Manufacturing.AuditRead,
 
         // OpenShip consoles and infrastructure (break-glass only)
         OpenShip.ConsoleWrite,
@@ -438,6 +440,7 @@ public static class HisHopePermissions
         new(Manufacturing.PlanningManage, "Quản lý kế hoạch", "Manufacturing", "Dự báo, doanh số thực tế và dữ liệu kế hoạch"),
         new(Manufacturing.RecipeManage, "Soạn công thức", "Manufacturing", "Tạo và nộp công thức sản xuất để phê duyệt"),
         new(Manufacturing.ProductionPlan, "Lập lệnh sản xuất", "Manufacturing", "Tạo, phát hành và hủy lệnh sản xuất"),
+        new(Manufacturing.AuditRead, "Xem nhật ký thay đổi sản xuất", "Manufacturing", "Xem nhật ký giá trị trước/sau và kiểm tra chuỗi hash chống sửa"),
 
         // OpenShip consoles
         new(OpenShip.ConsoleWrite, "Ghi trên console OpenShip", "OpenShip", "Quyền ghi tạm thời trên console tailnet OpenShip, chỉ cấp qua break-glass"),

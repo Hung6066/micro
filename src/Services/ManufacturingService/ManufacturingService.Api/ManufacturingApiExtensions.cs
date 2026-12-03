@@ -28,6 +28,8 @@ public static class ManufacturingApiExtensions
             .MapDashboardEndpoints()
             .MapWorkflowEndpoints()
             .MapIntegrationEndpoints()
-            .MapComplianceEndpoints();
+            .MapComplianceEndpoints()
+            .MapRecallEndpoints()
+            .MapAuditEndpoints();
     }
 }

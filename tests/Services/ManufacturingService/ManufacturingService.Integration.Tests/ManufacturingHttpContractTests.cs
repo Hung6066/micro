@@ -23,7 +23,7 @@ using Npgsql;
 using Xunit;
 
 [Collection("ManufacturingIntegration")]
-public sealed class ManufacturingHttpContractTests : IAsyncLifetime
+public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
 {
     private PostgreSqlContainer? container;
     private ManufacturingRlsTestDatabase? rlsDatabase;
@@ -1268,6 +1268,7 @@ public sealed class ManufacturingHttpContractTests : IAsyncLifetime
             HisHopePermissions.Manufacturing.PlanningManage,
             HisHopePermissions.Manufacturing.RecipeManage,
             HisHopePermissions.Manufacturing.ProductionPlan,
+            HisHopePermissions.Manufacturing.AuditRead,
         ];
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()

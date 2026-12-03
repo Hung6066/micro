@@ -85,8 +85,12 @@ lại** để token có quyền mới.
 
 ## Trạng thái
 
-| Đợt | Trạng thái |
+| Mục | Trạng thái |
 |---|---|
-| 1.1–1.5 | Đang làm (2026-12-03) |
+| 1.1–1.5 | Xong (commit cd4081a3). IdentityService đã deploy; ManufacturingService chờ sửa Dockerfile để deploy lại |
 | 1.6 | Chờ kiểm tra trên bản sao và người dùng duyệt thời điểm bật |
-| 2, 3 | Chưa bắt đầu |
+| 2.2 | Xong phần backend và trang "Nhật ký thay đổi" (quyền `manufacturing.audit.read`, migration 20261203105501 và 20261203120000) |
+| 2.3 | Xong báo cáo thu hồi, CSV, diễn tập thu hồi và trang "Thu hồi sản phẩm" (migration 20261203105743). Chưa có PDF; chưa có số liệu "đã giao" vì Manufacturing chưa nhận dữ liệu giao hàng |
+| 2.7 | Xong (commit a33c27f9): ẩn nút theo quyền, hộp xác nhận cho 15 thao tác không hoàn tác được |
+| 2.1, 2.4, 2.5, 2.6, 2.8 | Chưa bắt đầu |
+| 3 | Chưa bắt đầu |

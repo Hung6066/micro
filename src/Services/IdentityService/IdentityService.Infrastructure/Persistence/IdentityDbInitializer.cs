@@ -270,6 +270,7 @@ public static class IdentityDbInitializer
             // are deliberately not granted to execution/inspection roles.
             ["ManufacturingPlantManager"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.AuditRead,
                 HisHopePermissions.Manufacturing.MasterDataManage,
                 HisHopePermissions.Manufacturing.InventoryManage,
                 HisHopePermissions.Manufacturing.ProcurementManage,
@@ -309,6 +310,7 @@ public static class IdentityDbInitializer
             },
             ["ManufacturingQualityManager"] = new HashSet<string>
             {
+                HisHopePermissions.Manufacturing.AuditRead,
                 HisHopePermissions.Manufacturing.QualityInspect,
                 HisHopePermissions.Manufacturing.QualityApprove,
                 HisHopePermissions.Dashboard.View,

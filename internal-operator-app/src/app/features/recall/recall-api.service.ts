@@ -1,0 +1,75 @@
+import { Injectable, inject } from "@angular/core";
+import { HttpClient, HttpParams } from "@angular/common/http";
+import { Observable } from "rxjs";
+import { environment } from "../../../environments/environment";
+
+/** Mirrors His.Hope.Contracts.Manufacturing.RecallReportDto (ManufacturingRecallContracts.cs). */
+export interface RecallReport {
+  tenantKey: string;
+  lot: {
+    lotId: string; sku: string; lotCode: string; lotType: string; disposition: string; qualityStatus: string;
+    quantityOnHand: number; uom: string; manufacturedOn: string | null; bestBefore: string | null;
+    receivedAt: string | null; sourceLotCode: string | null;
+  };
+  oneStepBack: {
+    producedBy: { transformationId: string; processStep: string; batchNumber: string | null; productionOrderNumber: string | null; inputQuantity: number; outputQuantity: number; occurredAt: string }[];
+    inputLots: { lotId: string; sku: string; lotCode: string; disposition: string; quantityUsed: number; uom: string; batchNumber: string | null }[];
+    supplierReceipts: {
+      lotId: string; lotCode: string; receiptNumber: string; receivedAt: string; acceptedQuantity: number; uom: string;
+      supplierLotCode: string; supplierCode: string; supplierName: string; supplierContactPhone: string | null;
+      purchaseOrderNumber: string; certificateOfAnalysisReference: string | null;
+    }[];
+  };
+  oneStepForward: {
+    outputLots: { lotId: string; sku: string; lotCode: string; disposition: string; quantityOnHand: number; uom: string; quantityFromStartingLot: number; processStep: string; batchNumber: string | null; producedAt: string }[];
+    productionBatches: { productionBatchId: string; batchNumber: string; status: string; productionOrderNumber: string | null; productSku: string | null; quantityConsumed: number; outputLotCode: string | null }[];
+  };
+  customerOrders: { salesOrderId: string; customerId: string | null; orderPlacedAt: string | null; lotCode: string; sku: string; relation: string; quantity: number; uom: string; reservationStatus: string; reservedAt: string }[];
+  downstreamImpact: unknown[];
+  totals: {
+    uom: string; quantityProduced: number; quantityConsumedInProduction: number; quantityInStock: number; quantityAllocated: number;
+    inputLotCount: number; outputLotCount: number; supplierCount: number; downstreamLotCount: number; customerOrderCount: number;
+  };
+  generatedAt: string;
+  generatedBy: string;
+}
+
+/** Mirrors RecallDrillDto. */
+export interface RecallDrill {
+  id: string; lotId: string; lotCode: string; sku: string; status: string; scenario: string | null; targetMinutes: number;
+  startedBy: string; startedAt: string; completedBy: string | null; completedAt: string | null; elapsedSeconds: number;
+  withinTarget: boolean | null; completionNotes: string | null; impactedLotCount: number; customerOrderCount: number;
+}
+
+@Injectable({ providedIn: "root" })
+export class RecallApiService {
+  private readonly http = inject(HttpClient);
+
+  report(lotId: string): Observable<RecallReport> {
+    return this.http.get<RecallReport>(`${this.base()}/lots/${encodeURIComponent(lotId)}/recall-report`);
+  }
+
+  reportCsv(lotId: string): Observable<Blob> {
+    return this.http.get(`${this.base()}/lots/${encodeURIComponent(lotId)}/recall-report.csv`, { responseType: "blob" });
+  }
+
+  drills(lotId?: string): Observable<RecallDrill[]> {
+    let params = new HttpParams().set("limit", "50");
+    if (lotId) params = params.set("lotId", lotId);
+    return this.http.get<RecallDrill[]>(`${this.base()}/recall-drills`, { params });
+  }
+
+  startDrill(lotId: string, scenario: string, targetMinutes: number): Observable<RecallDrill> {
+    return this.http.post<RecallDrill>(`${this.base()}/recall-drills`, { lotId, scenario: scenario || null, targetMinutes });
+  }
+
+  completeDrill(drillId: string, notes: string): Observable<RecallDrill> {
+    return this.http.post<RecallDrill>(`${this.base()}/recall-drills/${encodeURIComponent(drillId)}/complete`, { notes: notes || null });
+  }
+
+  private base(): string {
+    const url = "manufacturingApiUrl" in environment ? (environment.manufacturingApiUrl as string | undefined) : undefined;
+    if (!url) throw new Error("Manufacturing API is not configured for this shell.");
+    return url;
+  }
+}

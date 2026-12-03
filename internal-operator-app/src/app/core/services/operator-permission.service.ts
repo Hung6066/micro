@@ -59,5 +59,6 @@ export const MfgPermission = {
   procurementManage: "manufacturing.procurement.manage",
   procurementApprove: "manufacturing.procurement.approve",
   planningManage: "manufacturing.planning.manage",
+  auditRead: "manufacturing.audit.read",
   usersRead: "admin.users.read",
 } as const;

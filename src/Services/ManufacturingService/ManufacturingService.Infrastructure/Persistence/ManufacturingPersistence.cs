@@ -9,7 +9,7 @@ using His.Hope.SharedKernel.Domain.Common;
 using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Persistence.Tenancy.Rls;
 
-public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbContext> options) : DbContext(options)
+public sealed partial class ManufacturingDbContext(DbContextOptions<ManufacturingDbContext> options) : DbContext(options)
 {
     public DbSet<ManufacturingLotEntity> Lots => Set<ManufacturingLotEntity>();
     public DbSet<ManufacturingLotStatusHistoryEntity> LotStatusHistory => Set<ManufacturingLotStatusHistoryEntity>();
@@ -66,6 +66,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
     public DbSet<ManufacturingSopArtifactEntity> SopArtifacts => Set<ManufacturingSopArtifactEntity>();
     public DbSet<ManufacturingSopArtifactAcknowledgmentEntity> SopArtifactAcknowledgments => Set<ManufacturingSopArtifactAcknowledgmentEntity>();
     public DbSet<ManufacturingBusinessSignatureEntity> BusinessSignatures => Set<ManufacturingBusinessSignatureEntity>();
+    public DbSet<ManufacturingRecallDrillEntity> RecallDrills => Set<ManufacturingRecallDrillEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -622,6 +623,11 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         modelBuilder.Entity<ManufacturingAuditEventEntity>(entity =>
         {
             entity.ToTable("manufacturing_audit_events"); entity.HasKey(x => x.Id); entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired(); entity.Property(x => x.EntityType).HasMaxLength(100).IsRequired(); entity.Property(x => x.Action).HasMaxLength(100).IsRequired(); entity.Property(x => x.Actor).HasMaxLength(200).IsRequired(); entity.Property(x => x.Details).HasMaxLength(4000).IsRequired(); entity.HasIndex(x => new { x.TenantKey, x.EntityType, x.EntityId, x.OccurredAt });
+            // Plan 2.2: old/new values are kept as the exact text that was hashed (not jsonb, which
+            // would re-serialize it). Rows from before the chain keep null chain columns.
+            entity.Property(x => x.Changes).HasColumnType("text"); entity.Property(x => x.PreviousHash).HasMaxLength(64); entity.Property(x => x.Hash).HasMaxLength(64);
+            entity.HasIndex(x => new { x.TenantKey, x.ChainSequence }).IsUnique().HasDatabaseName("ux_manufacturing_audit_events_tenant_chain_sequence");
+            entity.HasIndex(x => new { x.TenantKey, x.OccurredAt }).HasDatabaseName("ix_manufacturing_audit_events_tenant_occurred_at");
         });
 
         modelBuilder.Entity<ManufacturingProductSpecificationEntity>(entity =>
@@ -797,6 +803,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.HasIndex(x => new { x.TenantKey, x.SopArtifactId, x.Actor }).IsUnique();
             entity.HasOne<ManufacturingSopArtifactEntity>().WithMany().HasForeignKey(x => x.SopArtifactId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<ManufacturingRecallDrillEntity>(ManufacturingRecallDrillEntity.Configure);
 
         HisHopeDataConventions.Apply(
             modelBuilder,

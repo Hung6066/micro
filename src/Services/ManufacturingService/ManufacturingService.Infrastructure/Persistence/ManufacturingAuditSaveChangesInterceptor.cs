@@ -10,18 +10,35 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
         InterceptionResult<int> result)
     {
         EnforceTenantIntegrity(eventData.Context);
+        RejectAuditMutation(eventData.Context);
         AppendAuditEvents(eventData.Context);
+        if (eventData.Context is ManufacturingDbContext db)
+            db.LinkAddedAuditEvents();
         return base.SavingChanges(eventData, result);
     }
 
-    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
         EnforceTenantIntegrity(eventData.Context);
+        RejectAuditMutation(eventData.Context);
         AppendAuditEvents(eventData.Context);
-        return base.SavingChangesAsync(eventData, result, cancellationToken);
+        if (eventData.Context is ManufacturingDbContext db)
+            await db.LinkAddedAuditEventsAsync(cancellationToken);
+        return await base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    /// <summary>Plan 2.2: audit rows are append-only; a tracked update or delete would break the chain.</summary>
+    private static void RejectAuditMutation(DbContext? context)
+    {
+        if (context is not ManufacturingDbContext)
+            return;
+
+        if (context.ChangeTracker.Entries<ManufacturingAuditEventEntity>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("manufacturing_audit_append_only: audit events cannot be modified or deleted.");
     }
 
     /// <summary>
@@ -69,7 +86,7 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
 
         var pendingChanges = context.ChangeTracker.Entries()
             .Where(entry => entry.Entity is not ManufacturingAuditEventEntity)
-            .Where(entry => entry.State is EntityState.Added or EntityState.Modified)
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Where(entry => entry.Metadata.FindProperty("TenantKey") is not null)
             .ToArray();
 
@@ -85,8 +102,8 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
             if (id is not Guid entityId)
                 continue;
 
-            var isDeleted = entry.Metadata.FindProperty("IsDeleted") is not null
-                && entry.Property("IsDeleted").CurrentValue as bool? == true;
+            var isDeleted = entry.State == EntityState.Deleted
+                || (entry.Metadata.FindProperty("IsDeleted") is not null && entry.Property("IsDeleted").CurrentValue as bool? == true);
             var action = isDeleted ? "Deleted" : entry.State == EntityState.Added ? ManufacturingStatusCodes.Created : "Updated";
             var actor = ResolveActor(entry);
             var changedProperties = string.Join(",", entry.Properties
@@ -104,6 +121,7 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
                 Action = action,
                 Actor = actor,
                 Details = string.IsNullOrWhiteSpace(changedProperties) ? "state_changed" : changedProperties,
+                Changes = ManufacturingAuditChain.BuildChanges(entry, entry.State),
                 OccurredAt = DateTimeOffset.UtcNow
             });
         }

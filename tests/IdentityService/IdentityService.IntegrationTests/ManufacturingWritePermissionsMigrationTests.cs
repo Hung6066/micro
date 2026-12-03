@@ -55,4 +55,25 @@ public sealed class ManufacturingWritePermissionsMigrationTests(IdentityServiceT
         Assert.Equal(new[] { HisHopePermissions.Manufacturing.RecipeManage }, await GrantsOf("ManufacturingRecipeManager"));
         Assert.Empty(await GrantsOf("ManufacturingQualityInspector"));
     }
+
+    [Fact]
+    public async Task Audit_read_is_granted_to_admin_plant_and_quality_managers_only()
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        Assert.Contains("20261203120000_SeedManufacturingAuditReadPermission", await db.Database.GetAppliedMigrationsAsync());
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<Role>>();
+        foreach (var name in SeedManufacturingAuditReadPermission.Roles.Append("ManufacturingQualityInspector"))
+            if (await roles.FindByNameAsync(name) is null)
+                Assert.True((await roles.CreateAsync(new Role { Name = name })).Succeeded, name);
+        await db.Database.ExecuteSqlRawAsync(SeedManufacturingAuditReadPermission.UpSql());
+        await db.Database.ExecuteSqlRawAsync(SeedManufacturingAuditReadPermission.UpSql());
+
+        var granted = await (from rp in db.RolePermissions
+                             join r in db.Roles on rp.RoleId equals r.Id
+                             where rp.PermissionCode == HisHopePermissions.Manufacturing.AuditRead
+                             select r.Name).ToListAsync();
+        Assert.Superset(new HashSet<string?>(SeedManufacturingAuditReadPermission.Roles), new HashSet<string?>(granted));
+        Assert.DoesNotContain("ManufacturingQualityInspector", granted);
+    }
 }

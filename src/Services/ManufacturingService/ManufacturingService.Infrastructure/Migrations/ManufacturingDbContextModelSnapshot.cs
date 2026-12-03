@@ -37,6 +37,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<long?>("ChainSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Changes")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -70,6 +76,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -78,6 +88,10 @@ namespace ManufacturingService.Api.Migrations
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreviousHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("TenantKey")
                         .IsRequired()
@@ -95,6 +109,13 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantKey", "ChainSequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_manufacturing_audit_events_tenant_chain_sequence");
+
+                    b.HasIndex("TenantKey", "OccurredAt")
+                        .HasDatabaseName("ix_manufacturing_audit_events_tenant_occurred_at");
+
                     b.HasIndex("TenantKey", "EntityType", "EntityId", "OccurredAt");
 
                     b.ToTable("manufacturing_audit_events", null, t =>
@@ -108,6 +129,12 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("Actor")
                                 .HasColumnName("actor");
 
+                            t.Property("ChainSequence")
+                                .HasColumnName("chain_sequence");
+
+                            t.Property("Changes")
+                                .HasColumnName("changes");
+
                             t.Property("Details")
                                 .HasColumnName("details");
 
@@ -117,8 +144,14 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("EntityType")
                                 .HasColumnName("entity_type");
 
+                            t.Property("Hash")
+                                .HasColumnName("hash");
+
                             t.Property("OccurredAt")
                                 .HasColumnName("occurred_at");
+
+                            t.Property("PreviousHash")
+                                .HasColumnName("previous_hash");
 
                             t.Property("TenantKey")
                                 .HasColumnName("tenant_key");
@@ -4620,6 +4653,183 @@ namespace ManufacturingService.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingRecallDrillEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CompletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CompletionNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("CustomerOrderCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<long?>("ElapsedSeconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ImpactedLotCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("LotCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ReportGeneratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReportSnapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Scenario")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("TargetMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<bool?>("WithinTarget")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("TenantKey", "StartedAt");
+
+                    b.HasIndex("TenantKey", "LotId", "StartedAt");
+
+                    b.ToTable("manufacturing_recall_drills", null, t =>
+                        {
+                            t.Property("Id")
+                                .HasColumnName("id");
+
+                            t.Property("CompletedAt")
+                                .HasColumnName("completed_at");
+
+                            t.Property("CompletedBy")
+                                .HasColumnName("completed_by");
+
+                            t.Property("CompletionNotes")
+                                .HasColumnName("completion_notes");
+
+                            t.Property("CustomerOrderCount")
+                                .HasColumnName("customer_order_count");
+
+                            t.Property("ElapsedSeconds")
+                                .HasColumnName("elapsed_seconds");
+
+                            t.Property("ImpactedLotCount")
+                                .HasColumnName("impacted_lot_count");
+
+                            t.Property("LotCode")
+                                .HasColumnName("lot_code");
+
+                            t.Property("LotId")
+                                .HasColumnName("lot_id");
+
+                            t.Property("ReportGeneratedAt")
+                                .HasColumnName("report_generated_at");
+
+                            t.Property("ReportSnapshot")
+                                .HasColumnName("report_snapshot");
+
+                            t.Property("Scenario")
+                                .HasColumnName("scenario");
+
+                            t.Property("Sku")
+                                .HasColumnName("sku");
+
+                            t.Property("StartedAt")
+                                .HasColumnName("started_at");
+
+                            t.Property("StartedBy")
+                                .HasColumnName("started_by");
+
+                            t.Property("Status")
+                                .HasColumnName("status");
+
+                            t.Property("TargetMinutes")
+                                .HasColumnName("target_minutes");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
+
+                            t.Property("WithinTarget")
+                                .HasColumnName("within_target");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingRecipeComponentEntity", b =>
                 {
                     b.Property<Guid>("RecipeId")
@@ -6950,6 +7160,15 @@ namespace ManufacturingService.Api.Migrations
                         .WithMany()
                         .HasForeignKey("QualityInspectionId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ManufacturingRecallDrillEntity", b =>
+                {
+                    b.HasOne("ManufacturingLotEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

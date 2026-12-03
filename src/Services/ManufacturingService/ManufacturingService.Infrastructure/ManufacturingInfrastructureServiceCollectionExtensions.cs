@@ -51,12 +51,15 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddSingleton<IManufacturingDashboardStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<ManufacturingTraceabilityReadStore>();
         services.AddSingleton<IManufacturingTraceabilityReadRepository>(sp => sp.GetRequiredService<ManufacturingTraceabilityReadStore>());
+        services.AddSingleton<ManufacturingRecallStore>();
+        services.AddSingleton<IManufacturingRecallStore>(sp => sp.GetRequiredService<ManufacturingRecallStore>());
         services.AddSingleton<IManufacturingQualityWorkflowStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingRecipeWorkflowStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingComplianceStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingPlanningWorkflowStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<ManufacturingIntegrationStore>();
         services.AddSingleton<IManufacturingIntegrationStore>(sp => sp.GetRequiredService<ManufacturingIntegrationStore>());
+        services.AddSingleton<IManufacturingAuditTrailStore, ManufacturingAuditTrailStore>();
         services.AddSingleton<ManufacturingCrossEntityWorkflowStore>();
         services.AddSingleton<IManufacturingWorkflowStore>(sp => sp.GetRequiredService<ManufacturingCrossEntityWorkflowStore>());
         services.AddSingleton<ManufacturingProcurementStore>();

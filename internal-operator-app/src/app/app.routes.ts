@@ -52,6 +52,16 @@ export const routes: Routes = [
     loadComponent: () => import("./features/master-data/master-data-page.component").then((m) => m.MasterDataPageComponent),
   },
   {
+    path: "audit",
+    canActivate: [authGuard, operatorPortalGuard],
+    loadComponent: () => import("./features/audit/audit-page.component").then((m) => m.AuditPageComponent),
+  },
+  {
+    path: "recall",
+    canActivate: [authGuard, operatorPortalGuard],
+    loadComponent: () => import("./features/recall/recall-page.component").then((m) => m.RecallPageComponent),
+  },
+  {
     path: "traceability",
     canActivate: [authGuard, operatorPortalGuard],
     loadComponent: () => import("./features/traceability/traceability-page.component").then((m) => m.TraceabilityPageComponent),

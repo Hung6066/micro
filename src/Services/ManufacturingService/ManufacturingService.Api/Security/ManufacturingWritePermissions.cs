@@ -106,6 +106,10 @@ internal static class ManufacturingWritePermissions
         ["POST /capas/{capaId:guid}/status"] = P.QualityApprove,
         ["POST /supplier-evaluations"] = P.QualityApprove,
 
+        // Recall: QA runs mock recall drills (plan 2.3).
+        ["POST /recall-drills"] = P.QualityApprove,
+        ["POST /recall-drills/{drillId:guid}/complete"] = P.QualityApprove,
+
         // Maintenance.
         ["POST /machines"] = P.MaintenanceManage,
         ["PATCH /machines/{machineId:guid}"] = P.MaintenanceManage,
