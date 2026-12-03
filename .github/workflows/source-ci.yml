@@ -133,10 +133,12 @@ jobs:
         run: |
           set -euo pipefail
           base=""
+          # GitHub API reads are retried: a transient 5xx must not fail the deploy.
+          gh_retry() { for i in 1 2 3 4 5; do gh "$@" && return 0; sleep $((i * 10)); done; return 1; }
           # Newest completed push run on developer whose deploy job succeeded.
-          for run in $(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/source-ci.yml/runs?branch=developer&event=push&status=completed&per_page=50"                 --jq '.workflow_runs[] | select(.id != '"${GITHUB_RUN_ID}"') | "\(.id):\(.head_sha)"'); do
+          for run in $(gh_retry api "repos/${GITHUB_REPOSITORY}/actions/workflows/source-ci.yml/runs?branch=developer&event=push&status=completed&per_page=50"                 --jq '.workflow_runs[] | select(.id != '"${GITHUB_RUN_ID}"') | "\(.id):\(.head_sha)"'); do
             id="${run%%:*}"; sha="${run#*:}"
-            ok=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == env.JOB_NAME and .conclusion == "success")] | length')
+            ok=$(gh_retry api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == env.JOB_NAME and .conclusion == "success")] | length')
             if [ "$ok" != "0" ] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then base="$sha"; break; fi
           done
           if [ -z "$base" ] && [ -n "${SEED_BASE:-}" ] && git cat-file -e "${SEED_BASE}^{commit}" && git merge-base --is-ancestor "$SEED_BASE" "$GITHUB_SHA"; then
