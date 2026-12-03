@@ -39,6 +39,7 @@ export class HisHopeAuthCoordinator {
   private readonly sessionExchangeUrl: string;
   private readonly mfaStatusUrl: string;
   private readonly logoutUrl: string;
+  private readonly loginRequestsUrl: string;
   private readonly defaultReturnUrl: string;
   private readonly loginRoute: string;
   private readonly bffOnly: boolean;
@@ -76,6 +77,7 @@ export class HisHopeAuthCoordinator {
     this.sessionExchangeUrl = options.sessionExchangeUrl ?? this.sessionStatusUrl.replace(/\/session-status$/, '/session/exchange');
     this.mfaStatusUrl = options.mfaStatusUrl ?? this.sessionStatusUrl.replace(/\/session-status$/, '/mfa/status');
     this.logoutUrl = options.logoutUrl ?? this.sessionStatusUrl.replace(/\/session-status$/, '/logout');
+    this.loginRequestsUrl = this.sessionStatusUrl.replace(/\/session-status$/, '/login-requests');
 
     if (!this.bffOnly) {
       this.oidcSecurityService.isAuthenticated$.subscribe((result) => {
@@ -131,13 +133,36 @@ export class HisHopeAuthCoordinator {
       // Return through the SPA origin so Identity redirects back to the Angular app,
       // not to a non-existent /auth/login route on the Identity host.
       const callbackRoute = `${window.location.origin}${this.loginRoute}?returnUrl=${encodeURIComponent(target)}`;
-      const loginUrl = new URL(`${authorityOrigin}/Account/Login`);
-      loginUrl.searchParams.set('returnUrl', callbackRoute);
-      loginUrl.searchParams.set('spaOrigin', window.location.origin);
-      window.location.assign(loginUrl.toString());
+      const legacyLoginUrl = new URL(`${authorityOrigin}/Account/Login`);
+      legacyLoginUrl.searchParams.set('returnUrl', callbackRoute);
+      legacyLoginUrl.searchParams.set('spaOrigin', window.location.origin);
+      // Pushed sign-in request (the BFF counterpart of OAuth PAR): the return URL is stored
+      // server-side and bound to this browser, so the login URL carries only an opaque id.
+      // Any failure (older IdentityService, network) keeps the plain login URL.
+      this.http
+        .post<{ loginRequest?: unknown }>(this.loginRequestsUrl, { returnUrl: callbackRoute }, { withCredentials: true })
+        .pipe(take(1))
+        .subscribe({
+          next: (response) => {
+            const id = response?.loginRequest;
+            if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+              this.assignLocation(legacyLoginUrl.toString());
+              return;
+            }
+            const loginUrl = new URL(`${authorityOrigin}/Account/Login`);
+            loginUrl.searchParams.set('login_request', id);
+            this.assignLocation(loginUrl.toString());
+          },
+          error: () => this.assignLocation(legacyLoginUrl.toString()),
+        });
       return;
     }
     this.oidcLogin();
+  }
+
+  /** Full-page navigation; a separate method so specs can observe it. */
+  protected assignLocation(url: string): void {
+    window.location.assign(url);
   }
 
   oidcLogin(): void {

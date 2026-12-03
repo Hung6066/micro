@@ -128,6 +128,7 @@ svg{display:block}
 
 
         auth.MapIdentityBffSessionEndpoints();
+        auth.MapLoginRequestEndpoints();
 
 
 
@@ -436,14 +437,29 @@ svg{display:block}
         // ─── OIDC Login Page (server-rendered for authorization flow) ───
         app.MapGet("/Account/Login", async (HttpContext httpContext, SignInManager<User> signInManager,
             ExternalIdentityProviderRuntime externalIdentityRuntime, IConfiguration configuration,
-            IOidcConsentService consentService) =>
+            IOidcConsentService consentService, StackExchange.Redis.IConnectionMultiplexer redis) =>
         {
             var spaOriginHint = httpContext.Request.Query["spaOrigin"].FirstOrDefault();
-            var returnUrl = AuthenticationRedirectValidator.ResolveSafeReturnUrl(
-                httpContext.Request.Query["returnUrl"].FirstOrDefault() ?? "/",
-                configuration,
-                httpContext.Request.Headers.Referer.FirstOrDefault(),
-                spaOriginHint);
+            string returnUrl;
+            if (httpContext.Request.Query.ContainsKey(LoginRequestEndpoints.QueryParameter))
+            {
+                // Pushed sign-in request: the return URL comes from the server-side record bound
+                // to this browser, never from the URL. Unknown, expired or foreign ids fall back
+                // to the default return URL.
+                var pushed = await LoginRequestEndpoints.TryResolveAsync(httpContext, redis);
+                spaOriginHint = pushed?.SpaOrigin;
+                returnUrl = pushed is null
+                    ? "/"
+                    : AuthenticationRedirectValidator.ResolveSafeReturnUrl(pushed.ReturnUrl, configuration, null, pushed.SpaOrigin);
+            }
+            else
+            {
+                returnUrl = AuthenticationRedirectValidator.ResolveSafeReturnUrl(
+                    httpContext.Request.Query["returnUrl"].FirstOrDefault() ?? "/",
+                    configuration,
+                    httpContext.Request.Headers.Referer.FirstOrDefault(),
+                    spaOriginHint);
+            }
 
             // If user is already authenticated, show already-signed-in page
             if (httpContext.User.Identity?.IsAuthenticated == true)

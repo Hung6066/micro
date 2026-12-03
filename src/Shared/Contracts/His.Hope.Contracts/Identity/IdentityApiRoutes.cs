@@ -18,6 +18,7 @@ public static class IdentityApiRoutes
     public const string Me = Auth + "/me";
     public const string SessionStatus = Auth + "/session-status";
     public const string SessionExchange = Auth + "/session/exchange";
+    public const string LoginRequests = Auth + "/login-requests";
     public const string CheckPermission = Auth + "/check-permission";
     public const string ExternalProviders = Auth + "/external-providers";
     public const string ExternalLogin = Auth + "/external-login";
@@ -215,6 +216,7 @@ public static class IdentityApiRoutes
     public const string NativeMfaOptionsSegment = "/mfa/native/options";
     public const string NativeMfaRejectSegment = "/mfa/native/reject";
     public const string SessionExchangeSegment = "/session/exchange";
+    public const string LoginRequestsSegment = "/login-requests";
 
     public static string User(Guid id) => $"{Users}/{id:D}";
     public static string Role(Guid id) => $"{Roles}/{id:D}";

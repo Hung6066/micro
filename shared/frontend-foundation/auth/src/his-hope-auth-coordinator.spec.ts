@@ -13,6 +13,53 @@ describe('HisHopeAuthCoordinator', () => {
     sessionStorage.clear();
   });
 
+  function bffLoginCoordinator(post: jasmine.Spy) {
+    const oidc = { logoffLocal: jasmine.createSpy('logoffLocal') } as unknown as OidcSecurityService;
+    const http = {
+      get: jasmine.createSpy('get').and.returnValue(of({ authenticated: false })),
+      post,
+    } as unknown as HttpClient;
+    const router = { url: '/auth/login', navigate: jasmine.createSpy('navigate') } as unknown as Router;
+    const coordinator = new HisHopeAuthCoordinator(oidc, http, router, {
+      defaultReturnUrl: '/dashboard',
+      sessionStatusUrl: 'https://identity.example.test/api/v1/auth/session-status',
+      bffOnly: true,
+    });
+    const assign = spyOn(coordinator as unknown as { assignLocation(url: string): void }, 'assignLocation');
+    return { coordinator, assign };
+  }
+
+  it('pushes the sign-in request and opens /Account/Login with only the opaque id', () => {
+    const post = jasmine.createSpy('post').and.returnValue(of({ loginRequest: 'AbCdEfGhIjKlMnOpQrStUv_-0123456789' }));
+    const { coordinator, assign } = bffLoginCoordinator(post);
+
+    coordinator.login('/orders');
+
+    expect(post).toHaveBeenCalledWith(
+      'https://identity.example.test/api/v1/auth/login-requests',
+      { returnUrl: `${window.location.origin}/auth/login?returnUrl=${encodeURIComponent('/orders')}` },
+      { withCredentials: true },
+    );
+    const target = new URL(assign.calls.mostRecent().args[0]);
+    expect(`${target.origin}${target.pathname}`).toBe('https://identity.example.test/Account/Login');
+    expect(target.search).toBe('?login_request=AbCdEfGhIjKlMnOpQrStUv_-0123456789');
+    expect(target.searchParams.get('login_request')).toBe('AbCdEfGhIjKlMnOpQrStUv_-0123456789');
+  });
+
+  it('falls back to the plain login URL when the push fails or returns no valid id', () => {
+    for (const response of [
+      throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),
+      of({ loginRequest: '<script>' }),
+    ]) {
+      const { coordinator, assign } = bffLoginCoordinator(jasmine.createSpy('post').and.returnValue(response));
+      coordinator.login('/orders');
+      const target = new URL(assign.calls.mostRecent().args[0]);
+      expect(target.searchParams.get('login_request')).toBeNull();
+      expect(target.searchParams.get('returnUrl')).toContain('/auth/login?returnUrl=');
+      expect(target.searchParams.get('spaOrigin')).toBe(window.location.origin);
+    }
+  });
+
   it('does not publish authenticated when BFF session exchange returns 401', () => {
     const oidc = { logoffLocal: jasmine.createSpy('logoffLocal') } as unknown as OidcSecurityService;
     const http = {
