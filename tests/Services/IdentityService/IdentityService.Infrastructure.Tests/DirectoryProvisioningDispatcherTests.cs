@@ -96,10 +96,13 @@ public sealed class DirectoryProvisioningDispatcherTests
 
     private static async Task<Harness> CreateHarnessAsync(RecordingTarget target, string mode = "enabled")
     {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        // A temp-file database, one connection per DbContext: the dispatcher runs on a
+        // background thread while the test polls, and a single shared SqliteConnection
+        // fails under that concurrency (SQLite Error 5, active statements).
+        var databasePath = Path.Combine(Path.GetTempPath(), $"dir-provisioning-{Guid.NewGuid():N}.db");
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString();
         var services = new ServiceCollection();
-        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connection));
+        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connectionString));
         services.AddSingleton<IProvisioningTarget>(target);
         var provider = services.BuildServiceProvider();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -109,12 +112,12 @@ public sealed class DirectoryProvisioningDispatcherTests
         var dispatcher = new DirectoryProvisioningDispatcher(
             provider.GetRequiredService<IServiceScopeFactory>(), configuration,
             NullLogger<DirectoryProvisioningDispatcher>.Instance);
-        return new Harness(provider, connection, dispatcher, target);
+        return new Harness(provider, databasePath, dispatcher, target);
     }
 
     private sealed class Harness(
         ServiceProvider provider,
-        SqliteConnection connection,
+        string databasePath,
         DirectoryProvisioningDispatcher dispatcher,
         RecordingTarget target) : IAsyncDisposable
     {
@@ -156,7 +159,7 @@ public sealed class DirectoryProvisioningDispatcherTests
         {
             Dispatcher.Dispose();
             await Provider.DisposeAsync();
-            await connection.DisposeAsync();
+            File.Delete(databasePath);
         }
     }
 

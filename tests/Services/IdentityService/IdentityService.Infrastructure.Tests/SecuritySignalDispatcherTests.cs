@@ -149,10 +149,13 @@ public sealed class SecuritySignalDispatcherTests
         bool enabled = true,
         IReadOnlyList<string>? urls = null)
     {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        // A temp-file database, one connection per DbContext: the dispatcher runs on a
+        // background thread while the test polls, and a single shared SqliteConnection
+        // fails under that concurrency (SQLite Error 5, active statements).
+        var databasePath = Path.Combine(Path.GetTempPath(), $"security-signals-{Guid.NewGuid():N}.db");
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString();
         var services = new ServiceCollection();
-        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connection));
+        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connectionString));
         var keyProvider = new Mock<IVaultKeyProvider>();
         keyProvider.Setup(x => x.GetSigningKeyAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RsaSecurityKey(RSA.Create(2048)));
@@ -176,7 +179,7 @@ public sealed class SecuritySignalDispatcherTests
         var dispatcher = new SecuritySignalDispatcher(
             provider.GetRequiredService<IServiceScopeFactory>(), clientFactory.Object, keyProvider.Object,
             configuration, NullLogger<SecuritySignalDispatcher>.Instance);
-        return new Harness(provider, connection, dispatcher, handler);
+        return new Harness(provider, databasePath, dispatcher, handler);
     }
 
     private static string DecodeJwtPayload(string token)
@@ -189,7 +192,7 @@ public sealed class SecuritySignalDispatcherTests
 
     private sealed class Harness(
         ServiceProvider provider,
-        SqliteConnection connection,
+        string databasePath,
         SecuritySignalDispatcher dispatcher,
         RecordingHandler handler) : IAsyncDisposable
     {
@@ -238,7 +241,7 @@ public sealed class SecuritySignalDispatcherTests
         {
             Dispatcher.Dispose();
             await Provider.DisposeAsync();
-            await connection.DisposeAsync();
+            File.Delete(databasePath);
         }
     }
 
