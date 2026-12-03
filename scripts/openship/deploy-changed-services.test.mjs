@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  busyDeploymentId,
   changedServices,
   describeFailure,
   isProjectBusy,
+  isSameDeploy,
   isUnder,
   orderForDeploy,
   parseArgs,
@@ -101,4 +103,15 @@ test("failures say whether Cloudflare or OpenShip refused, without the body's no
   const api = { headers: new Headers({ "cf-ray": "abc" }) };
   assert.equal(describeFailure(api, { error: "Forbidden" }, "{}"), ": Forbidden");
   assert.equal(describeFailure({ headers: new Headers() }, null, ""), "");
+});
+
+test("a deploy whose start request timed out is adopted, not started twice", () => {
+  assert.equal(busyDeploymentId("A deployment is already in progress (dep_0T2cWvel6oEM_Ezj). Cancel it first or wait for it to complete."), "dep_0T2cWvel6oEM_Ezj");
+  assert.equal(busyDeploymentId("Another deployment is already in progress for this project."), null);
+  const head = "b".repeat(40);
+  const dep = { status: "building", commitSha: head, meta: { targetServiceIds: ["svc_gw"] } };
+  assert.equal(isSameDeploy(dep, "svc_gw", head), true);
+  assert.equal(isSameDeploy({ ...dep, commitSha: "c".repeat(40) }, "svc_gw", head), false);
+  assert.equal(isSameDeploy({ ...dep, meta: { targetServiceIds: ["svc_gw", "svc_x"] } }, "svc_gw", head), false);
+  assert.equal(isSameDeploy({ ...dep, status: "failed" }, "svc_gw", head), false);
 });

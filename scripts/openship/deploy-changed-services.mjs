@@ -175,7 +175,7 @@ function apiBase() {
   return raw.replace(/\/+$/u, "");
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, timeoutMs = 30_000) {
   const token = process.env.OPENSHIP_TOKEN?.trim();
   if (!token) throw new Error("OPENSHIP_TOKEN is required.");
   const response = await fetch(`${apiBase()}/api/v1${path}`, {
@@ -189,7 +189,7 @@ async function api(method, path, body) {
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await response.text();
   let json = null;
@@ -229,16 +229,54 @@ export function isProjectBusy(status, message) {
   return status === 409 || status === 423 || status === 429 || (status === 403 && /already in progress/iu.test(message));
 }
 
+/** The deployment a busy answer names ("already in progress (dep_x)"), if any. */
+export function busyDeploymentId(message) {
+  return /\((dep_[A-Za-z0-9_-]+)\)/u.exec(message)?.[1] ?? null;
+}
+
+/** True for an in-flight deploy of exactly this one service at exactly this commit. */
+export function isSameDeploy(dep, serviceId, head) {
+  const targets = dep?.meta?.targetServiceIds;
+  return (dep?.commitSha ?? dep?.commit_sha) === head && Array.isArray(targets) && targets.length === 1 && targets[0] === serviceId &&
+    !TERMINAL_OK.has(dep?.status) && !TERMINAL_FAILED.has(dep?.status);
+}
+
+async function adoptInFlight(id, serviceId, head) {
+  if (!id) return null;
+  try {
+    const { status, json } = await api("GET", `/deployments/${encodeURIComponent(id)}`);
+    return status === 200 && isSameDeploy(json?.data ?? json, serviceId, head) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function deployOne(project, serviceName, serviceId, opts) {
   // Another deployment holding the project lock answers 409: wait for it (up to 60 min).
   let accepted;
   for (let attempt = 0; attempt < 120; attempt++) {
-    const { status, json } = await api("POST", "/deployments", {
-      projectId: project.id, branch: opts.branch, commitSha: opts.head, environment: opts.environment, serviceIds: [serviceId],
-    });
+    let response;
+    try {
+      response = await api("POST", "/deployments", {
+        projectId: project.id, branch: opts.branch, commitSha: opts.head, environment: opts.environment, serviceIds: [serviceId],
+      }, 120_000);
+    } catch (error) {
+      // The request may still have created the deploy (run 47122770855 timed out
+      // while OpenShip started api-gateway). Ask again: a created deploy holds the
+      // project lock, and the busy answer names it, so it is adopted below.
+      console.log(`deploy ${serviceName}: start request failed in transit (${error?.message ?? error}); checking`);
+      await sleep(15_000);
+      continue;
+    }
+    const { status, json } = response;
     if (status === 202 || status === 200) { accepted = json?.data; break; }
     const message = String(json?.error?.message ?? json?.error ?? json?.message ?? "");
-    if (isProjectBusy(status, message)) { await sleep(30_000); continue; }
+    if (isProjectBusy(status, message)) {
+      const adopted = await adoptInFlight(busyDeploymentId(message), serviceId, opts.head);
+      if (adopted) { console.log(`deploy ${serviceName}: ${adopted} already running at this commit; following it`); accepted = { deployment_id: adopted }; break; }
+      await sleep(30_000);
+      continue;
+    }
     throw new Error(`Deploy of ${serviceName} was rejected (HTTP ${status}): ${String(json?.error?.message ?? json?.error ?? "").slice(0, 300)}`);
   }
   const id = accepted?.deployment_id ?? accepted?.deployment?.id;
