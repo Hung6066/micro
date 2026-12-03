@@ -42,11 +42,13 @@ import { ManufacturingApiService } from "../../core/services/manufacturing-api.s
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
+import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -171,7 +173,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                     }}
                   </p>
                   @if (order.status === "Planned") {
-                    <hh-action-button
+                    <hh-action-button opRequires="manufacturing.production.plan"
                       kind="secondary"
                       icon="publish"
                       [label]="'customerPortal.releaseOrder' | hhTranslate: 'Release'"
@@ -241,7 +243,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                     <hh-action-button kind="row" icon="calculate" [label]="'customerPortal.calculateBatchCost' | hhTranslate: 'Calculate cost'" (pressed)="calculateBatchCost(batch)" [disabled]="costActionId === batch.id" />
                   </div>
                   @if (batch.status === "Created") {
-                    <hh-action-button
+                    <hh-action-button opRequires="manufacturing.production.execute"
                       kind="secondary"
                       icon="play_arrow"
                       [label]="'customerPortal.startBatch' | hhTranslate: 'Start batch'"
@@ -250,15 +252,15 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                     <hh-action-button kind="secondary" icon="cancel" [label]="'customerPortal.cancelBatch' | hhTranslate: 'Cancel batch'" [disabled]="batchActionId === batch.id" (pressed)="cancelBatch(batch)" />
                   }
                   @if (batch.status === "Started") {
-                    <hh-action-button kind="secondary" icon="pause" [label]="'customerPortal.pauseBatch' | hhTranslate: 'Pause batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'pause')" />
-                    <hh-action-button kind="primary" icon="check_circle" [label]="'customerPortal.completeBatch' | hhTranslate: 'Complete batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'complete')" />
+                    <hh-action-button opRequires="manufacturing.production.execute" kind="secondary" icon="pause" [label]="'customerPortal.pauseBatch' | hhTranslate: 'Pause batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'pause')" />
+                    <hh-action-button opRequires="manufacturing.production.execute" kind="primary" icon="check_circle" [label]="'customerPortal.completeBatch' | hhTranslate: 'Complete batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'complete')" />
                   }
                   @if (batch.status === "Paused") {
-                    <hh-action-button kind="secondary" icon="play_arrow" [label]="'customerPortal.resumeBatch' | hhTranslate: 'Resume batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'resume')" />
-                    <hh-action-button kind="primary" icon="check_circle" [label]="'customerPortal.completeBatch' | hhTranslate: 'Complete batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'complete')" />
+                    <hh-action-button opRequires="manufacturing.production.execute" kind="secondary" icon="play_arrow" [label]="'customerPortal.resumeBatch' | hhTranslate: 'Resume batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'resume')" />
+                    <hh-action-button opRequires="manufacturing.production.execute" kind="primary" icon="check_circle" [label]="'customerPortal.completeBatch' | hhTranslate: 'Complete batch'" [disabled]="batchActionId === batch.id" (pressed)="transitionBatch(batch, 'complete')" />
                   }
                   @if (batch.status === "Started" && operationBatchId !== batch.id) {
-                    <hh-action-button kind="secondary" icon="add_chart" [label]="'customerPortal.recordOperation' | hhTranslate: 'Record operation'" (pressed)="startOperationEntry(batch)" />
+                    <hh-action-button opRequires="manufacturing.production.execute" kind="secondary" icon="add_chart" [label]="'customerPortal.recordOperation' | hhTranslate: 'Record operation'" (pressed)="startOperationEntry(batch)" />
                   }
                   @if (batchActionError && batchActionId === batch.id) { <p class="review-error" role="alert">{{ batchActionError }}</p> }
                   @if (operationBatchId === batch.id) {
@@ -310,14 +312,14 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                                 ></textarea>
                               </label>
                               <div class="review-actions">
-                                <hh-action-button
+                                <hh-action-button opRequires="manufacturing.production.execute"
                                   kind="primary"
                                   icon="check"
                                   [label]="'customerPortal.approveLoss' | hhTranslate: 'Approve loss'"
                                   [disabled]="reviewingOperationId === operation.id"
                                   (pressed)="reviewLoss(batch, operation, 'Approved')"
                                 />
-                                <hh-action-button
+                                <hh-action-button opRequires="manufacturing.production.execute"
                                   kind="secondary"
                                   icon="close"
                                   [label]="'customerPortal.rejectLoss' | hhTranslate: 'Reject loss'"
@@ -478,6 +480,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
   ],
 })
 export class ProductionPageComponent implements OnInit {
+  private readonly confirmService = inject(OperatorConfirmService);
   activeTab = "orders";
   selectTab(tab: string): void {
     this.activeTab = tab;
@@ -637,7 +640,7 @@ export class ProductionPageComponent implements OnInit {
       });
   }
 
-  releaseOrder(order: HisHopeProductionOrderDto): void {
+  async releaseOrder(order: HisHopeProductionOrderDto): Promise<void> { if (!(await this.confirmService.confirmAction("releaseOrder"))) return;
     this.manufacturingApi
       .releaseProductionOrder(order.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -697,7 +700,7 @@ export class ProductionPageComponent implements OnInit {
       });
   }
 
-  transitionBatch(batch: HisHopeProductionBatchDto, action: "pause" | "resume" | "complete"): void {
+  async transitionBatch(batch: HisHopeProductionBatchDto, action: "pause" | "resume" | "complete"): Promise<void> { if (action === "complete" && !(await this.confirmService.confirmAction("completeBatch"))) return;
     this.batchActionId = batch.id;
     this.batchActionError = "";
     const request = action === "pause" ? this.manufacturingApi.pauseProductionBatch(batch.id) : action === "resume" ? this.manufacturingApi.resumeProductionBatch(batch.id) : this.manufacturingApi.completeProductionBatch(batch.id);

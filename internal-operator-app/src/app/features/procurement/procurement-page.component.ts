@@ -48,11 +48,13 @@ import { ManufacturingApiService } from "../../core/services/manufacturing-api.s
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
+import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [RequiresPermissionDirective, 
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
@@ -159,7 +161,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
         </section>
 
         <section class="section" id="suppliers">
-          <div class="section-heading"><h2>{{ "customerPortal.suppliers" | hhTranslate: "Suppliers" }}</h2><hh-action-button kind="secondary" icon="add_business" [label]="'customerPortal.addSupplier' | hhTranslate: 'Add supplier'" (pressed)="startSupplier()" /></div>
+          <div class="section-heading"><h2>{{ "customerPortal.suppliers" | hhTranslate: "Suppliers" }}</h2><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="add_business" [label]="'customerPortal.addSupplier' | hhTranslate: 'Add supplier'" (pressed)="startSupplier()" /></div>
           @if (supplierDraft) {
             <form class="supplier-form" (ngSubmit)="saveSupplier()">
               <label>{{ "customerPortal.supplierCode" | hhTranslate: "Code" }}<input name="supplierCode" [(ngModel)]="supplierDraft.code" required /></label>
@@ -183,11 +185,11 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                 <li>
                   <strong>{{ supplier.code }}</strong> — {{ supplier.name }}
                   <span class="status">{{ supplierApprovalStatusLabel(supplier.approvalStatus) }} · {{ supplier.riskLevel }}</span>
-                  <hh-action-button kind="row" mode="icon-only" icon="edit" [label]="'common.edit' | hhTranslate: 'Edit'" (pressed)="editSupplier(supplier)" /><hh-action-button kind="row" icon="verified_user" [label]="'customerPortal.supplierGovernance' | hhTranslate: 'Governance'" (pressed)="selectSupplierGovernance(supplier)" />
-                  @if (supplier.approvalStatus === 'Draft') { <hh-action-button kind="secondary" icon="rate_review" [label]="'customerPortal.submitSupplierApproval' | hhTranslate: 'Submit for approval'" (pressed)="updateSupplierApproval(supplier, 'PendingApproval')" /> }
-                  @if (supplier.approvalStatus === 'PendingApproval') { <hh-action-button kind="primary" icon="verified" [label]="'customerPortal.approveSupplier' | hhTranslate: 'Approve supplier'" (pressed)="updateSupplierApproval(supplier, 'Approved')" /> }
-                  @if (supplier.approvalStatus === 'Approved') { <hh-action-button kind="secondary" icon="block" [label]="'customerPortal.suspendSupplier' | hhTranslate: 'Suspend supplier'" (pressed)="updateSupplierApproval(supplier, 'Suspended')" /> }
-                  @if (supplier.approvalStatus === 'Suspended') { <hh-action-button kind="secondary" icon="verified" [label]="'customerPortal.reapproveSupplier' | hhTranslate: 'Re-approve supplier'" (pressed)="updateSupplierApproval(supplier, 'Approved')" /> }
+                  <hh-action-button opRequires="manufacturing.procurement.manage" kind="row" mode="icon-only" icon="edit" [label]="'common.edit' | hhTranslate: 'Edit'" (pressed)="editSupplier(supplier)" /><hh-action-button kind="row" icon="verified_user" [label]="'customerPortal.supplierGovernance' | hhTranslate: 'Governance'" (pressed)="selectSupplierGovernance(supplier)" />
+                  @if (supplier.approvalStatus === 'Draft') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="secondary" icon="rate_review" [label]="'customerPortal.submitSupplierApproval' | hhTranslate: 'Submit for approval'" (pressed)="updateSupplierApproval(supplier, 'PendingApproval')" /> }
+                  @if (supplier.approvalStatus === 'PendingApproval') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="primary" icon="verified" [label]="'customerPortal.approveSupplier' | hhTranslate: 'Approve supplier'" (pressed)="updateSupplierApproval(supplier, 'Approved')" /> }
+                  @if (supplier.approvalStatus === 'Approved') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="secondary" icon="block" [label]="'customerPortal.suspendSupplier' | hhTranslate: 'Suspend supplier'" (pressed)="updateSupplierApproval(supplier, 'Suspended')" /> }
+                  @if (supplier.approvalStatus === 'Suspended') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="secondary" icon="verified" [label]="'customerPortal.reapproveSupplier' | hhTranslate: 'Re-approve supplier'" (pressed)="updateSupplierApproval(supplier, 'Approved')" /> }
                   @if (!supplier.active) {
                     <span class="inactive">{{
                       "customerPortal.supplierInactive" | hhTranslate: "inactive"
@@ -201,12 +203,12 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
         </section>
 
         <section class="section" id="rfqs">
-          <div class="section-heading"><h2>{{ "customerPortal.supplierRfqs" | hhTranslate: "Supplier RFQs" }}</h2><hh-action-button kind="secondary" icon="request_quote" [label]="'customerPortal.addSupplierRfq' | hhTranslate: 'Create RFQ'" (pressed)="startSupplierRfq()" /></div>
+          <div class="section-heading"><h2>{{ "customerPortal.supplierRfqs" | hhTranslate: "Supplier RFQs" }}</h2><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="request_quote" [label]="'customerPortal.addSupplierRfq' | hhTranslate: 'Create RFQ'" (pressed)="startSupplierRfq()" /></div>
           @if (supplierRfqDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierRfq()"><label>{{ "customerPortal.rfqNumber" | hhTranslate: "RFQ number" }}<input name="rfqNumber" [(ngModel)]="supplierRfqDraft.rfqNumber" required /></label><label>{{ "customerPortal.materialSku" | hhTranslate: "Material SKU" }}<input name="rfqMaterialSku" [(ngModel)]="supplierRfqDraft.materialSku" required /></label><label>{{ "customerPortal.forecastQuantity" | hhTranslate: "Quantity" }}<input name="rfqQuantity" type="number" min="0.001" [(ngModel)]="supplierRfqDraft.quantity" required /></label><label>{{ "customerPortal.forecastUom" | hhTranslate: "UOM" }}<input name="rfqUom" [(ngModel)]="supplierRfqDraft.uom" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierRfqBusy" /></div></form> }
           @if (supplierRfqError) { <p class="error">{{ supplierRfqError }}</p> }
-@if (!supplierRfqs.length) { <p class="empty">{{ "customerPortal.noSupplierRfqs" | hhTranslate: "No supplier RFQs." }}</p> } @else { <ul class="list">@for (rfq of supplierRfqs; track rfq.id) { <li><strong>{{ rfq.rfqNumber }}</strong> — {{ rfq.materialSku }} · {{ rfq.quantity }} {{ rfq.uom }} <span class="status">{{ quotationStatusLabel(rfq.status) }}</span> <hh-action-button kind="secondary" icon="add" [label]="'customerPortal.addQuotation' | hhTranslate: 'quotation'" (pressed)="startSupplierQuotation(rfq.id)" /> <hh-action-button kind="secondary" icon="visibility" [label]="'customerPortal.viewQuotations' | hhTranslate: 'View quotations'" (pressed)="loadQuotations(rfq.id)" /></li> }</ul> }
+@if (!supplierRfqs.length) { <p class="empty">{{ "customerPortal.noSupplierRfqs" | hhTranslate: "No supplier RFQs." }}</p> } @else { <ul class="list">@for (rfq of supplierRfqs; track rfq.id) { <li><strong>{{ rfq.rfqNumber }}</strong> — {{ rfq.materialSku }} · {{ rfq.quantity }} {{ rfq.uom }} <span class="status">{{ quotationStatusLabel(rfq.status) }}</span> <hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="add" [label]="'customerPortal.addQuotation' | hhTranslate: 'quotation'" (pressed)="startSupplierQuotation(rfq.id)" /> <hh-action-button kind="secondary" icon="visibility" [label]="'customerPortal.viewQuotations' | hhTranslate: 'View quotations'" (pressed)="loadQuotations(rfq.id)" /></li> }</ul> }
           @if (supplierQuotationDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierQuotation()"><label for="quotationSupplier">{{ "customerPortal.supplier" | hhTranslate: "Supplier" }}<hh-select id="quotationSupplier" name="quotationSupplier" [(ngModel)]="supplierQuotationDraft.supplierId" required><option value="">{{ "customerPortal.selectSupplier" | hhTranslate: "Select supplier" }}</option>@for (supplier of suppliers; track supplier.id) { <option [value]="supplier.id">{{ supplier.code }} · {{ supplier.name }}</option> }</hh-select></label><label>{{ "customerPortal.unitPrice" | hhTranslate: "Unit price" }}<input name="quotationPrice" type="number" min="0" [(ngModel)]="supplierQuotationDraft.unitPrice" required /></label><label>{{ "customerPortal.leadTimeDays" | hhTranslate: "Lead time (days)" }}<input name="quotationLeadTime" type="number" min="0" [(ngModel)]="supplierQuotationDraft.leadTimeDays" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierQuotationBusy" /></div></form> }
-          @if (quotationRfqId) { <div class="quotation-list"><h3>{{ "customerPortal.quotationHistory" | hhTranslate: "Quotation history" }}</h3>@if (!quotations.length) { <p class="empty">{{ "customerPortal.noQuotations" | hhTranslate: "No quotations." }}</p> } @else { @for (quotation of quotations; track quotation.id) { <div class="quotation-row"><strong>{{ supplierName(quotation.supplierId) }}</strong><span>{{ quotation.unitPrice | currency: quotation.currency }} · {{ quotation.leadTimeDays }}d</span><span class="status">{{ quotationStatusLabel(quotation.status) }}</span>@if (quotation.status === 'Submitted') { <hh-action-button kind="primary" icon="check" [label]="'customerPortal.selectQuotation' | hhTranslate: 'Select'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Selected')" /><hh-action-button kind="secondary" icon="close" [label]="'customerPortal.rejectQuotation' | hhTranslate: 'Reject'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Rejected')" /> } </div> } }</div> }
+          @if (quotationRfqId) { <div class="quotation-list"><h3>{{ "customerPortal.quotationHistory" | hhTranslate: "Quotation history" }}</h3>@if (!quotations.length) { <p class="empty">{{ "customerPortal.noQuotations" | hhTranslate: "No quotations." }}</p> } @else { @for (quotation of quotations; track quotation.id) { <div class="quotation-row"><strong>{{ supplierName(quotation.supplierId) }}</strong><span>{{ quotation.unitPrice | currency: quotation.currency }} · {{ quotation.leadTimeDays }}d</span><span class="status">{{ quotationStatusLabel(quotation.status) }}</span>@if (quotation.status === 'Submitted') { <hh-action-button opRequires="manufacturing.procurement.manage" kind="primary" icon="check" [label]="'customerPortal.selectQuotation' | hhTranslate: 'Select'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Selected')" /><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="close" [label]="'customerPortal.rejectQuotation' | hhTranslate: 'Reject'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Rejected')" /> } </div> } }</div> }
         </section>
 
         <section class="section create-po-panel">
@@ -306,7 +308,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                         {{ line.uom }} @
                         {{ line.unitPrice | currency: po.currency }}
                         <span class="received">({{ line.receivedQuantity | number: "1.0-2" }} {{ "customerPortal.received" | hhTranslate: "received" }})</span>
-                        <hh-action-button
+                        <hh-action-button opRequires="manufacturing.procurement.manage"
                           kind="secondary"
                           icon="move_to_inbox"
                           [label]="'customerPortal.receiveInbound' | hhTranslate: 'Receive'"
@@ -317,8 +319,8 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                     }
                   </ul>
                   <div class="po-actions">
-                    @if (po.status === 'Draft') { <hh-action-button kind="primary" icon="task_alt" [label]="'customerPortal.approvePurchaseOrder' | hhTranslate: 'Approve'" [disabled]="purchaseOrderBusy" (pressed)="updatePurchaseOrderStatus(po, 'Approved')" /> }
-                    @if (po.status === 'Draft' || po.status === 'Approved') { <hh-action-button kind="secondary" icon="cancel" [label]="'customerPortal.cancelPurchaseOrder' | hhTranslate: 'Cancel order'" [disabled]="purchaseOrderBusy" (pressed)="updatePurchaseOrderStatus(po, 'Cancelled')" /> }
+                    @if (po.status === 'Draft') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="primary" icon="task_alt" [label]="'customerPortal.approvePurchaseOrder' | hhTranslate: 'Approve'" [disabled]="purchaseOrderBusy" (pressed)="updatePurchaseOrderStatus(po, 'Approved')" /> }
+                    @if (po.status === 'Draft' || po.status === 'Approved') { <hh-action-button opRequires="manufacturing.procurement.approve" kind="secondary" icon="cancel" [label]="'customerPortal.cancelPurchaseOrder' | hhTranslate: 'Cancel order'" [disabled]="purchaseOrderBusy" (pressed)="updatePurchaseOrderStatus(po, 'Cancelled')" /> }
                   </div>
                 </article>
               }
@@ -366,7 +368,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
               <label>{{ "customerPortal.coaReference" | hhTranslate: "Certificate of analysis reference" }}<input name="certificateOfAnalysisReference" [(ngModel)]="receiptDraft.certificateOfAnalysisReference" /></label>
               <div class="receipt-actions">
                 <hh-action-button kind="primary" icon="move_to_inbox" type="submit" [label]="'customerPortal.postReceipt' | hhTranslate: 'Post receipt'" [disabled]="receivingBusy" />
-                <hh-action-button kind="secondary" icon="playlist_add_check" type="button" [label]="'customerPortal.postBatchReceipt' | hhTranslate: 'Post batch receipt'" [disabled]="receivingBusy" (pressed)="receiveInboundBatch()" />
+                <hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="playlist_add_check" type="button" [label]="'customerPortal.postBatchReceipt' | hhTranslate: 'Post batch receipt'" [disabled]="receivingBusy" (pressed)="receiveInboundBatch()" />
                 <hh-action-button kind="secondary" icon="close" type="button" [label]="'common.cancel' | hhTranslate: 'Cancel'" [disabled]="receivingBusy" (pressed)="cancelReceiving()" />
               </div>
             </form>
@@ -491,6 +493,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
   ],
 })
 export class ProcurementPageComponent implements OnInit {
+  private readonly confirmService = inject(OperatorConfirmService);
   private readonly manufacturingApi = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
@@ -598,7 +601,7 @@ export class ProcurementPageComponent implements OnInit {
     const request = draft.id ? this.manufacturingApi.updateSupplier(draft.id, profile) : this.manufacturingApi.createSupplier(profile);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierDraft = null; this.supplierBusy = false; this.load(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } });
   }
-  updateSupplierApproval(supplier: HisHopeSupplierDto, status: string): void { this.supplierBusy = true; this.supplierError = ""; this.manufacturingApi.updateSupplierApproval(supplier.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierBusy = false; this.load(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierApprovalSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } }); }
+  async updateSupplierApproval(supplier: HisHopeSupplierDto, status: string): Promise<void> { if (!(await this.confirmService.confirmAction("supplierApproval"))) return; this.supplierBusy = true; this.supplierError = ""; this.manufacturingApi.updateSupplierApproval(supplier.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierBusy = false; this.load(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierApprovalSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } }); }
   selectSupplierGovernance(supplier: HisHopeSupplierDto): void { this.selectedSupplier = supplier; this.governanceBusy = false; this.manufacturingApi.getSupplierCertificates(supplier.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.certificates = items ?? []; this.cdr.markForCheck(); } }); this.manufacturingApi.getSupplierMaterialApprovals(supplier.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.materialApprovals = items ?? []; this.cdr.markForCheck(); } }); }
   saveCertificate(): void { const supplier = this.selectedSupplier; const draft = this.certificateDraft; if (!supplier || !draft.certificateType.trim() || !draft.certificateNumber.trim() || !draft.issuer.trim() || !draft.expiresAt) return; this.governanceBusy = true; this.manufacturingApi.createSupplierCertificate(supplier.id, { certificateType: draft.certificateType.trim(), certificateNumber: draft.certificateNumber.trim(), issuer: draft.issuer.trim(), issuedAt: new Date().toISOString(), expiresAt: new Date(draft.expiresAt).toISOString() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (item) => { this.certificates = [item, ...this.certificates]; this.governanceBusy = false; this.cdr.markForCheck(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.governanceBusy = false; this.cdr.markForCheck(); } }); }
   saveMaterialApproval(): void { const supplier = this.selectedSupplier; const draft = this.materialApprovalDraft; if (!supplier || !draft.materialSku.trim() || !draft.approvedUom.trim()) return; this.governanceBusy = true; this.manufacturingApi.createSupplierMaterialApproval(supplier.id, { materialSku: draft.materialSku.trim(), approvedUom: draft.approvedUom.trim(), effectiveFrom: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (item) => { this.materialApprovals = [item, ...this.materialApprovals]; this.governanceBusy = false; this.cdr.markForCheck(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.governanceBusy = false; this.cdr.markForCheck(); } }); }
@@ -665,7 +668,7 @@ export class ProcurementPageComponent implements OnInit {
     });
   }
 
-  updatePurchaseOrderStatus(order: HisHopePurchaseOrderDto, status: string): void {
+  async updatePurchaseOrderStatus(order: HisHopePurchaseOrderDto, status: string): Promise<void> { if ((status === "Cancelled" || status === "Approved") && !(await this.confirmService.confirmAction(status === "Cancelled" ? "cancelPurchaseOrder" : "approvePurchaseOrder"))) return;
     this.purchaseOrderBusy = true;
     this.purchaseOrderError = "";
     this.manufacturingApi.updatePurchaseOrderStatus(order.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

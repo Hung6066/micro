@@ -17,11 +17,13 @@ import { ManufacturingApiService } from "../../core/services/manufacturing-api.s
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
+import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeSelectComponent],
+  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeSelectComponent],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.maintenanceTitle' | hhTranslate: 'Machine maintenance'" [subtitle]="pageSubtitle" />
@@ -39,7 +41,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
             </div>
             <div class="heading-actions">
               <span class="count">{{ workOrders.length }}</span>
-              <hh-action-button kind="secondary" icon="autorenew" [label]="'customerPortal.generateDueMaintenance' | hhTranslate: 'Generate due'" [disabled]="generating" (pressed)="generateDueWorkOrders()" />
+              <hh-action-button opRequires="manufacturing.maintenance.manage" kind="secondary" icon="autorenew" [label]="'customerPortal.generateDueMaintenance' | hhTranslate: 'Generate due'" [disabled]="generating" (pressed)="generateDueWorkOrders()" />
             </div>
           </div>
           <form class="work-order-form" (ngSubmit)="createWorkOrder()">
@@ -89,7 +91,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                   </header>
                   @if (machineEdit.id === machine.id) {
                     <form class="work-order-form" (ngSubmit)="saveMachine()"><label>{{ 'customerPortal.machineCode' | hhTranslate: 'Machine code' }}<input name="machineCode" [(ngModel)]="machineEdit.code" required /></label><label>{{ 'common.name' | hhTranslate: 'Name' }}<input name="machineName" [(ngModel)]="machineEdit.name" required /></label><label>{{ 'customerPortal.status' | hhTranslate: 'Status' }}<input name="machineStatus" [(ngModel)]="machineEdit.status" required /></label><label><input name="machineActive" type="checkbox" [(ngModel)]="machineEdit.active" /> {{ 'common.active' | hhTranslate: 'Active' }}</label><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="savingMachine" /></form>
-                  } @else { <hh-action-button kind="secondary" icon="edit" [label]="'common.edit' | hhTranslate: 'Edit'" (pressed)="editMachine(machine)" /> }
+                  } @else { <hh-action-button opRequires="manufacturing.maintenance.manage" kind="secondary" icon="edit" [label]="'common.edit' | hhTranslate: 'Edit'" (pressed)="editMachine(machine)" /> }
                   @if (!machineTelemetry(machine.id).length) {
                     <p class="meta">{{ 'customerPortal.noTelemetry' | hhTranslate: 'No telemetry received.' }}</p>
                   } @else {
@@ -129,7 +131,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
             <label>{{ 'customerPortal.maintenanceNotes' | hhTranslate: 'Notes' }}<input name="downtimeNotes" [(ngModel)]="downtimeDraft.notes" /></label>
             <hh-action-button kind="primary" icon="pause_circle" type="submit" [label]="'customerPortal.recordDowntime' | hhTranslate: 'Record downtime'" [disabled]="savingDowntime" />
           </form>
-          @if (openDowntimes.length) { <div class="cards">@for (downtime of openDowntimes; track downtime.id) { <article class="card"><header><div><strong>{{ machineLabel(downtime.machineId) }}</strong><p class="meta">{{ downtime.reason }} · {{ downtime.startedAt | date:'medium' }}</p></div><span class="status fault">{{ maintenanceStatusLabel(downtime.status) }}</span></header><p class="meta">{{ downtime.notes }}</p><hh-action-button kind="secondary" icon="play_circle" [label]="'customerPortal.resolveDowntime' | hhTranslate: 'Resolve downtime'" [disabled]="savingDowntime" (pressed)="resolveDowntime(downtime)" /></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noOpenDowntime' | hhTranslate: 'No open downtime.' }}</p> }
+          @if (openDowntimes.length) { <div class="cards">@for (downtime of openDowntimes; track downtime.id) { <article class="card"><header><div><strong>{{ machineLabel(downtime.machineId) }}</strong><p class="meta">{{ downtime.reason }} · {{ downtime.startedAt | date:'medium' }}</p></div><span class="status fault">{{ maintenanceStatusLabel(downtime.status) }}</span></header><p class="meta">{{ downtime.notes }}</p><hh-action-button opRequires="manufacturing.maintenance.manage" kind="secondary" icon="play_circle" [label]="'customerPortal.resolveDowntime' | hhTranslate: 'Resolve downtime'" [disabled]="savingDowntime" (pressed)="resolveDowntime(downtime)" /></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noOpenDowntime' | hhTranslate: 'No open downtime.' }}</p> }
         </section>
 
         <section class="section" [class.tab-panel--hidden]="activeTab !== 'work-orders' && activeTab !== 'history'">
@@ -163,7 +165,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
                       <label>{{ 'customerPortal.evidence' | hhTranslate: 'Evidence' }}
                         <input [value]="evidenceDrafts[workOrder.id] || ''" (input)="setEvidence(workOrder.id, $any($event.target).value)" placeholder="photo:// or document reference" />
                       </label>
-                      <hh-action-button kind="secondary" icon="task_alt" [label]="'customerPortal.completeMaintenance' | hhTranslate: 'Complete work order'" [disabled]="savingId === workOrder.id" (pressed)="completeWorkOrder(workOrder)" />
+                      <hh-action-button opRequires="manufacturing.maintenance.complete" kind="secondary" icon="task_alt" [label]="'customerPortal.completeMaintenance' | hhTranslate: 'Complete work order'" [disabled]="savingId === workOrder.id" (pressed)="completeWorkOrder(workOrder)" />
                     </div>
                   } @else if (workOrder.evidence) {
                     <p class="complete-note">{{ 'customerPortal.completedWithEvidence' | hhTranslate: 'Completed with evidence: {{evidence}}' : { evidence: workOrder.evidence } }}</p>
@@ -208,6 +210,7 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
   `],
 })
 export class MaintenancePageComponent implements OnInit {
+  private readonly confirmService = inject(OperatorConfirmService);
   activeTab = "work-orders";
   selectTab(tab: string): void { this.activeTab = tab; this.applyTabVisibility(); this.cdr.markForCheck(); }
   private applyTabVisibility(): void { /* tab panel visibility is controlled by Angular bindings */ }
@@ -304,7 +307,7 @@ export class MaintenancePageComponent implements OnInit {
     });
   }
 
-  completeWorkOrder(workOrder: HisHopeMaintenanceWorkOrderDto): void {
+  async completeWorkOrder(workOrder: HisHopeMaintenanceWorkOrderDto): Promise<void> { if (!(await this.confirmService.confirmAction("completeWorkOrder"))) return;
     const technician = (this.technicianDrafts[workOrder.id] ?? "").trim();
     if (!technician) { this.actionError = this.i18n.t("customerPortal.technicianRequired", "Technician is required."); this.cdr.markForCheck(); return; }
     this.savingId = workOrder.id; this.actionError = "";

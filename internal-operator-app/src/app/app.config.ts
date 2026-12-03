@@ -30,6 +30,7 @@ import { manufacturingTenantInterceptor } from "./core/interceptors/manufacturin
 import { environment } from "../environments/environment";
 import { operatorContentTranslations } from "./core/i18n/operator-content-translations";
 import { operatorCommerceTranslations } from "./core/i18n/operator-commerce-translations";
+import { operatorGovernanceTranslations } from "./core/i18n/operator-governance-translations";
 
 function defaultRuntimeSource() {
   const browserDefault =
@@ -75,6 +76,9 @@ export const appConfig: ApplicationConfig = {
           i18n.registerTranslations(locale, translations);
         }
         for (const [locale, translations] of Object.entries(operatorCommerceTranslations)) {
+          i18n.registerTranslations(locale, translations);
+        }
+        for (const [locale, translations] of Object.entries(operatorGovernanceTranslations)) {
           i18n.registerTranslations(locale, translations);
         }
         return i18n;

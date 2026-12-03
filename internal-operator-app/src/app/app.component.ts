@@ -6,6 +6,8 @@ import { AuthService } from "./core/services/auth.service";
 import { TenantContextService } from "./core/services/tenant-context.service";
 import { TenantSwitcherComponent } from "./core/components/tenant-switcher.component";
 import { WorkspaceSwitcherComponent } from "./core/components/workspace-switcher.component";
+import { OperatorConfirmDialogComponent } from "./core/components/operator-confirm-dialog.component";
+import { MfgPermission, OperatorPermissionService } from "./core/services/operator-permission.service";
 import {
   HisHopeBrandComponent,
   HisHopeAppShellComponent,
@@ -28,6 +30,8 @@ interface PortalNavItem {
   icon: string;
   labelKey: string;
   fallback: string;
+  /** Shown only to users holding one of these permissions (the page is useless without them). */
+  permissions?: readonly string[];
 }
 
 interface PortalNavSection {
@@ -48,6 +52,7 @@ const BASE_NAV: readonly PortalNavItem[] = [
   {
     id: "users",
     route: "/users",
+    permissions: [MfgPermission.usersRead],
     icon: "people",
     labelKey: "customerPortal.users",
     fallback: "Users",
@@ -244,6 +249,7 @@ const WORKSPACE_OPTIONS: readonly WorkspaceOption[] = [
     HisHopeTranslatePipe,
     TenantSwitcherComponent,
     WorkspaceSwitcherComponent,
+    OperatorConfirmDialogComponent,
   ],
   templateUrl: "./app.component.html",
   styleUrls: ["./app.component.scss"],
@@ -262,7 +268,10 @@ export class AppComponent implements OnInit {
 
   readonly workspaceOptions = WORKSPACE_OPTIONS;
   readonly workspace = signal<OperatorWorkspace>(readWorkspace());
-  readonly navItems = computed(() => buildNavItems(this.workspace()));
+  readonly permissions = inject(OperatorPermissionService);
+  readonly navItems = computed(() =>
+    buildNavItems(this.workspace()).filter((item) => this.permissions.canAny(item.permissions ?? [])),
+  );
   readonly navSections = computed(() => buildNavSections(this.navItems(), this.workspace()));
 
   private readonly i18n = inject(HisHopeI18nService);
@@ -310,7 +319,10 @@ export class AppComponent implements OnInit {
     this.authService.isAuthenticated$
       .pipe(
         filter((isAuth) => isAuth),
-        switchMap(() => this.tenantContext.initialize()),
+        switchMap(() => {
+          this.permissions.load();
+          return this.tenantContext.initialize();
+        }),
       )
       .subscribe();
 

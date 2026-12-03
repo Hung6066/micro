@@ -28,11 +28,13 @@ import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-ho
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { EntityCrossWorkflowPanelComponent } from "../../core/components/entity-cross-workflow-panel.component";
+import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -98,7 +100,7 @@ import { EntityCrossWorkflowPanelComponent } from "../../core/components/entity-
               @for (value of dispositionOptions; track value) { <option [value]="value">{{ dispositionLabel(value) }}</option> }
             </hh-select>
           </label>
-          <div class="actions"><hh-action-button kind="primary" icon="published_with_changes" [label]="'customerPortal.changeDisposition' | hhTranslate: 'Change disposition'" [disabled]="!selectedLotId || actionBusy" (pressed)="changeDisposition()" /><hh-action-button kind="secondary" icon="account_tree" [label]="'customerPortal.viewGenealogy' | hhTranslate: 'View genealogy'" [disabled]="!selectedLotId || actionBusy" (pressed)="loadGenealogy()" /></div>
+          <div class="actions"><hh-action-button opRequires="manufacturing.quality.approve" kind="primary" icon="published_with_changes" [label]="'customerPortal.changeDisposition' | hhTranslate: 'Change disposition'" [disabled]="!selectedLotId || actionBusy" (pressed)="changeDisposition()" /><hh-action-button kind="secondary" icon="account_tree" [label]="'customerPortal.viewGenealogy' | hhTranslate: 'View genealogy'" [disabled]="!selectedLotId || actionBusy" (pressed)="loadGenealogy()" /></div>
         </div>
         @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
         @if (genealogy) { <div class="genealogy"><h3>{{ "customerPortal.genealogy" | hhTranslate: "Lot genealogy" }}</h3><p class="meta">{{ genealogy.lot.sku }} · {{ genealogy.relations.length }} {{ "customerPortal.relations" | hhTranslate: "relations" }}</p><ul>@for (relation of genealogy.relations; track relation.transformationId + relation.lotId + relation.role) { <li><strong>{{ relation.role }}</strong> · {{ relation.sku }} · {{ relation.quantity | number: "1.0-3" }}</li> }</ul></div> }
@@ -141,6 +143,7 @@ import { EntityCrossWorkflowPanelComponent } from "../../core/components/entity-
   ],
 })
 export class LotsPageComponent implements OnInit {
+  private readonly confirmService = inject(OperatorConfirmService);
   private readonly manufacturingApi = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
@@ -266,7 +269,7 @@ export class LotsPageComponent implements OnInit {
     this.actionError = "";
   }
 
-  changeDisposition(): void {
+  async changeDisposition(): Promise<void> { if (!(await this.confirmService.confirmAction("lotDisposition"))) return;
     if (!this.selectedLotId) return;
     this.actionBusy = true;
     this.actionError = "";

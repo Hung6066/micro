@@ -28,11 +28,13 @@ import { TenantContextService } from "../../core/services/tenant-context.service
 import { buildEntityWorkflowSteps, buildReferenceWorkflowSteps } from "../../core/utils/manufacturing-workflow.util";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RecipeCreateDialogComponent } from "./recipe-create-dialog.component";
+import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, HisHopeActionButtonComponent, HisHopeDataTableCellDirective, HisHopeResourceListPageComponent, HisHopeResourceRowActionsDirective, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent],
+  imports: [RequiresPermissionDirective, CommonModule, HisHopeActionButtonComponent, HisHopeDataTableCellDirective, HisHopeResourceListPageComponent, HisHopeResourceRowActionsDirective, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent],
   template: `
     <hh-resource-list-page
       title="customerPortal.recipesTitle"
@@ -65,13 +67,13 @@ import { RecipeCreateDialogComponent } from "./recipe-create-dialog.component";
       </ng-template>
       <ng-template hhResourceRowActions let-row>
         @if (row['status'] === 'Draft') {
-          <hh-action-button kind="row" mode="icon-only" icon="send" [label]="'customerPortal.submitRecipe' | hhTranslate: 'Submit'" [disabled]="saving" (pressed)="transition(row, 'submit')" />
+          <hh-action-button opRequires="manufacturing.recipe.manage" kind="row" mode="icon-only" icon="send" [label]="'customerPortal.submitRecipe' | hhTranslate: 'Submit'" [disabled]="saving" (pressed)="transition(row, 'submit')" />
         }
         @if (row['status'] === 'Submitted') {
-          <hh-action-button kind="primary" mode="icon-only" icon="verified" [label]="'customerPortal.approveRecipe' | hhTranslate: 'Approve'" [disabled]="saving" (pressed)="transition(row, 'approve')" />
+          <hh-action-button opRequires="manufacturing.recipe.approve" kind="primary" mode="icon-only" icon="verified" [label]="'customerPortal.approveRecipe' | hhTranslate: 'Approve'" [disabled]="saving" (pressed)="transition(row, 'approve')" />
         }
         @if (row['status'] === 'Approved') {
-          <hh-action-button kind="row" mode="icon-only" icon="archive" [label]="'customerPortal.retireRecipe' | hhTranslate: 'Retire'" [disabled]="saving" (pressed)="transition(row, 'retire')" />
+          <hh-action-button opRequires="manufacturing.recipe.approve" kind="row" mode="icon-only" icon="archive" [label]="'customerPortal.retireRecipe' | hhTranslate: 'Retire'" [disabled]="saving" (pressed)="transition(row, 'retire')" />
         }
       </ng-template>
     </hh-resource-list-page>
@@ -80,6 +82,7 @@ import { RecipeCreateDialogComponent } from "./recipe-create-dialog.component";
   styles: [`:host { display: block; font-family: var(--font-sans); } .workflow-reference { margin-bottom: var(--space-lg); padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); } .workflow-reference__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--text-secondary); } .entity-workflow { overflow-x: auto; } .action-error { margin: var(--space-md) 0 0; color: var(--color-danger); }`],
 })
 export class RecipesPageComponent implements OnInit {
+  private readonly confirmService = inject(OperatorConfirmService);
   private readonly api = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly dialog = inject(HisHopeDialogService);
@@ -146,7 +149,7 @@ export class RecipesPageComponent implements OnInit {
     this.actionError = "";
     this.dialog.open(RecipeCreateDialogComponent, { width: "min(720px, calc(100vw - 2 * var(--space-lg)))", maxWidth: "calc(100vw - 2 * var(--space-lg))" }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((saved) => { if (saved) this.load(); });
   }
-  transition(row: Record<string, unknown>, action: "submit" | "approve" | "retire"): void {
+  async transition(row: Record<string, unknown>, action: "submit" | "approve" | "retire"): Promise<void> { if (action !== "submit" && !(await this.confirmService.confirmAction(action === "approve" ? "approveRecipe" : "retireRecipe"))) return;
     const recipe = this.recipes.find((item) => item.id === String(row["id"] ?? ""));
     if (!recipe) return;
     this.saving = true; this.actionError = "";

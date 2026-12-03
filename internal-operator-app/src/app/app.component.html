@@ -19,3 +19,4 @@
   <hh-command-palette [open]="paletteOpen" [commands]="commands" (closed)="paletteOpen = false" (selected)="onCommand($event.id)" />
 } @else { <main class="auth-shell"><router-outlet /></main> }
 <hh-toast-outlet />
+<op-confirm-dialog />
