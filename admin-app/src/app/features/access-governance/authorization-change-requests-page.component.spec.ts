@@ -78,6 +78,13 @@ describe("authorizationChangeApplyState", () => {
 });
 
 describe("AuthorizationChangeRequestsPageComponent apply", () => {
+  // Pin the clock to the fixtures' "now"; the page checks expiry against Date.now().
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(now);
+  });
+  afterEach(() => jasmine.clock().uninstall());
+
   function setup(api: Partial<AccessGovernanceApiService>, userId = approver) {
     TestBed.configureTestingModule({
       imports: [AuthorizationChangeRequestsPageComponent],

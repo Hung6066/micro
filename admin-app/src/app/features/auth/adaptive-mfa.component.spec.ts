@@ -61,7 +61,7 @@ describe('LoginComponent', () => {
     const authService = jasmine.createSpyObj<AuthService>(
       'AuthService',
       ['login', 'trySsoLogin', 'checkAuth'],
-      { isAuthenticated$: isAuthenticated$ },
+      { isAuthenticated$: isAuthenticated$, portalAccessDenied$: of(false) },
     );
     authService.trySsoLogin.and.returnValue(of(false));
     authService.checkAuth.and.returnValue(of(void 0));
