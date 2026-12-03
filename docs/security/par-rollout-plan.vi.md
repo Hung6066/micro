@@ -42,7 +42,17 @@ Về client_id của hai app operator và buyer:
 
 ## 3. Các đợt triển khai
 
-### Đợt 1: ba SPA micro (#1, #2, #3)
+### Đợt 1: ba SPA micro (#1, #2, #3): không áp dụng
+
+Cập nhật 2026-12-03: cả ba app đều chạy `bffOnly: true` (`core/services/auth.service.ts`).
+
+- Khi đăng nhập, app chuyển thẳng tới `/Account/Login` trên cùng domain để nhận cookie BFF. Không có request `/connect/authorize` nào, nên cũng không có gì để gửi qua PAR. Đã kiểm tra trên operator.nacoms.com.vn.
+- `oidcSecurityService.authorize()` chỉ còn được gọi ở nhánh dự phòng thử thách MFA.
+- IdentityService production không mở CORS cho các domain này, nên bật `usePushedAuthorisationRequests` cũng không có tác dụng. Vì vậy không bật.
+
+Phần dưới đây giữ lại để tham khảo.
+
+#### (Tham khảo) Cách làm nếu một SPA chuyển sang luồng OIDC thật
 
 1. Thêm cờ `oidcUsePar` vào `window.__HISHOPE_CONFIG__`, mặc định `false`, và truyền cờ này vào `usePushedAuthorisationRequests` trong `app.config.ts` của ba app. Bật hay tắt chỉ cần sửa runtime-config, không cần build lại.
 2. Pilot với `his-hope-admin`: bật cờ trong `runtime-config.openship.js`, cấu hình này do OpenShip render.
@@ -53,7 +63,7 @@ Về client_id của hai app operator và buyer:
    - Log có `POST /connect/par` trả 201. Request `/connect/authorize` chỉ còn `client_id` và `request_uri`.
 4. Bật cho #2 và #3.
 
-### Đợt 2: OpenShip SSO (#4)
+### Đợt 2: OpenShip SSO (#4): đã viết code (openship `17a33fd13`), chưa deploy
 
 1. Trong `organization-oidc.protocol.ts`:
    - Nếu discovery có `pushed_authorization_request_endpoint`, POST tham số đăng nhập kèm xác thực client lên đó.
