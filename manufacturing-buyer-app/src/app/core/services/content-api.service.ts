@@ -9,9 +9,13 @@ import {
 } from "@his-hope/frontend-foundation/contracts";
 import { environment } from "../../../environments/environment";
 
-/** The buyer portal is provisioned for one customer tenant; keep this identity
- * in one place and always send it as canonical request context. */
-export const BUYER_TENANT_KEY = "customer-factory-x";
+/** The storefront sells for one tenant: Nacoms manufacturing, which owns the factory catalog,
+ * the web catalog, web content and the orders. A deployment may override it with
+ * `window.__HISHOPE_CONFIG__.buyerTenantKey`. Always sent as canonical request context. */
+export const BUYER_TENANT_KEY: string =
+  (typeof window !== "undefined"
+    ? (window.__HISHOPE_CONFIG__ as { buyerTenantKey?: string } | undefined)?.buyerTenantKey
+    : undefined) || "manufacturing";
 
 @Injectable({ providedIn: "root" })
 export class ContentApiService {

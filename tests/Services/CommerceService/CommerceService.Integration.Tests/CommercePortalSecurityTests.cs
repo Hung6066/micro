@@ -61,7 +61,7 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
             services.AddSingleton<His.Hope.CommerceService.Application.Orders.ICommerceCatalogPersistence, StorefrontCatalog>()))
             .CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/commerce/public/products");
-        request.Headers.Add("X-HisHope-Tenant", "customer-factory-x");
+        request.Headers.Add("X-HisHope-Tenant", "manufacturing");
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -78,13 +78,14 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
         }
 
         using var detail = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commerce/public/products/{items[0].GetProperty("id").GetString()}");
-        detail.Headers.Add("X-HisHope-Tenant", "customer-factory-x");
+        detail.Headers.Add("X-HisHope-Tenant", "manufacturing");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(detail)).StatusCode);
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("target-tenant")]
+    [InlineData("customer-factory-x")] // pilot customer tenant: no public storefront
     public async Task Storefront_catalog_is_hidden_for_tenants_without_a_storefront(string? tenant)
     {
         var client = _factory.CreateClient();
@@ -181,8 +182,8 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
             Task.FromResult<IReadOnlyList<His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot>>(
                 new His.Hope.CommerceService.Application.Orders.CommerceProductSnapshot[]
                 {
-                    new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "customer-factory-x", "MANGO", "Mango", "", 120000m, 90000m, 10, true, true),
-                    new(Guid.NewGuid(), "customer-factory-x", "OLD", "Old", "", 1m, 1m, 1, false, false, IsActive: false),
+                    new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "manufacturing", "MANGO", "Mango", "", 120000m, 90000m, 10, true, true),
+                    new(Guid.NewGuid(), "manufacturing", "OLD", "Old", "", 1m, 1m, 1, false, false, IsActive: false),
                     new(Guid.NewGuid(), "target-tenant", "OTHER", "Other", "", 1m, 1m, 1, false, false),
                 }.Where(product => product.TenantKey == tenantKey).ToArray());
 

@@ -1,4 +1,5 @@
 using His.Hope.IdentityService.Application.Conglomerate;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -178,6 +179,32 @@ public sealed class ConglomerateTenantRegistryTests
 
         Assert.Empty(registry.AllowedCrossTenantPairs);
         Assert.Equal(ConglomerateConstants.TenantClassInternal, registry.GetTenantClass("missing"));
+    }
+
+    [Fact]
+    public void Storefront_buyer_client_is_an_end_user_of_the_manufacturing_tenant_by_default()
+    {
+        // The shipped appsettings.json, as production binds it (prod only adds env on top).
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "src", "Services", "IdentityService", "IdentityService.Api", "appsettings.json")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(directory!.FullName, "src", "Services", "IdentityService", "IdentityService.Api", "appsettings.json"))
+            .Build();
+        var options = new ConglomerateOptions();
+        Microsoft.Extensions.Configuration.ConfigurationBinder.Bind(configuration.GetSection(ConglomerateOptions.SectionName), options);
+        options.Enabled = true;
+        // Production also maps the operator client through Conglomerate__OidcClientTenantsJson.
+        options.OidcClientTenants["manufacturing-app"] = "manufacturing";
+
+        var registry = CreateRegistry(options);
+
+        Assert.True(registry.IsConglomerateClient("manufacturing-buyer-app"));
+        Assert.Equal("manufacturing", registry.GetClientTenant("manufacturing-buyer-app"));
+        Assert.Equal(ConglomerateConstants.PortalClassEndUser, registry.GetPortalClass("manufacturing-buyer-app"));
+        // The operator console on the same tenant stays an operator portal.
+        Assert.Equal(ConglomerateConstants.PortalClassOperator, registry.GetPortalClass("manufacturing-app"));
     }
 
     private static ConglomerateTenantRegistry CreateRegistry(ConglomerateOptions options)
