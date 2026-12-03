@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+// Deploy Micro services changed between two commits to OpenShip, one service at a time,
+// at the exact commit CI tested.
+//
+//   node scripts/openship/deploy-changed-services.mjs --base <sha> --head <sha> [--project micro] [--dry-run]
+//   node scripts/openship/deploy-changed-services.mjs --head <sha> --services identityservice,admin-app
+//
+// Env: OPENSHIP_API_URL (e.g. https://dashboard.example.com/api/proxy), OPENSHIP_TOKEN
+// (an API token with deployment:write and deployment:read on the project).
+//
+// A service is "changed" when a file under one of its source roots changed:
+// - .NET services: the directory of every project in the API project's ProjectReference
+//   closure, plus its Dockerfile.
+// - Other services: every COPY source in its Dockerfile (relative to the build context).
+// Each changed service is deployed on its own (a failed multi-service K3s rollout reverts
+// all of them); identityservice goes last. The first failure stops the run.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const TERMINAL_OK = new Set(["ready"]);
+const TERMINAL_FAILED = new Set(["failed", "cancelled", "canceled", "rejected", "rolled_back"]);
+const DEPLOY_LAST = ["identityservice"];
+const IGNORED_FILE = /(^|\/)(README|CHANGELOG)[^/]*$|\.md$/iu;
+
+const toPosix = (path) => path.split(sep).join("/");
+const repoRelative = (absolute) => toPosix(relative(REPO_ROOT, absolute));
+
+export function parseArgs(argv) {
+  const opts = { project: "micro", branch: "developer", environment: "production", dryRun: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const next = () => {
+      const value = argv[++i];
+      if (value === undefined) throw new Error(`${arg} needs a value.`);
+      return value;
+    };
+    if (arg === "--base") opts.base = next();
+    else if (arg === "--head") opts.head = next();
+    else if (arg === "--project") opts.project = next();
+    else if (arg === "--branch") opts.branch = next();
+    else if (arg === "--services") opts.services = next().split(",").map((s) => s.trim()).filter(Boolean);
+    else if (arg === "--compose-json") opts.composeJson = next();
+    else if (arg === "--dry-run") opts.dryRun = true;
+    else throw new Error(`Unknown argument ${arg}.`);
+  }
+  for (const key of ["base", "head"]) {
+    if (opts[key] !== undefined && !/^[0-9a-f]{40}$/u.test(opts[key])) throw new Error(`--${key} must be a full 40-character commit SHA.`);
+  }
+  if (!opts.head) throw new Error("--head is required.");
+  if (!opts.base && !opts.services) throw new Error("Give --base (diff mode) or --services (explicit mode).");
+  return opts;
+}
+
+function composePath() {
+  const line = readFileSync(join(REPO_ROOT, "openship.yaml"), "utf8").split(/\r?\n/u).find((l) => /^composePath:\s*/u.test(l));
+  const value = line?.replace(/^composePath:\s*/u, "").replace(/\s+#.*$/u, "").replace(/^["']|["']$/gu, "").trim();
+  if (!value) throw new Error("openship.yaml has no composePath.");
+  return resolve(REPO_ROOT, value);
+}
+
+export function loadBuildServices(composeJsonPath) {
+  const json = composeJsonPath
+    ? readFileSync(composeJsonPath, "utf8")
+    : execFileSync("docker", ["compose", "-f", composePath(), "config", "--no-interpolate", "--format", "json"], {
+      encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+    });
+  const services = JSON.parse(json).services ?? {};
+  const out = [];
+  for (const [name, service] of Object.entries(services)) {
+    const build = service?.build;
+    if (!build) continue;
+    const context = resolve(dirname(composePath()), typeof build === "string" ? build : build.context ?? ".");
+    const dockerfile = resolve(context, (typeof build === "object" && build.dockerfile) || "Dockerfile");
+    out.push({ name, context, dockerfile });
+  }
+  return out;
+}
+
+function projectReferenceClosure(startCsproj) {
+  const seen = new Set();
+  const stack = [startCsproj];
+  while (stack.length) {
+    const csproj = stack.pop();
+    if (seen.has(csproj) || !existsSync(csproj)) continue;
+    seen.add(csproj);
+    const text = readFileSync(csproj, "utf8");
+    for (const match of text.matchAll(/ProjectReference\s+Include="([^"]+)"/gu)) {
+      stack.push(resolve(dirname(csproj), match[1].replaceAll("\\", "/")));
+    }
+  }
+  return [...seen];
+}
+
+function dockerfileCopySources(dockerfile, context) {
+  const roots = [];
+  for (const raw of readFileSync(dockerfile, "utf8").split(/\r?\n/u)) {
+    const line = raw.trim();
+    if (!/^COPY\s/iu.test(line) || /--from=/iu.test(line)) continue;
+    let args = line.replace(/^COPY\s+/iu, "").replace(/--[a-z-]+=\S+\s+/giu, "");
+    let parts;
+    if (args.startsWith("[")) {
+      try { parts = JSON.parse(args); } catch { continue; }
+    } else {
+      parts = args.split(/\s+/u);
+    }
+    for (const source of parts.slice(0, -1)) {
+      // Globs (*.csproj) map to their directory; "." means the whole context.
+      const literal = source.split("*")[0];
+      roots.push(resolve(context, literal || "."));
+    }
+  }
+  return roots;
+}
+
+/** Repo-relative source roots for one build service. */
+export function serviceRoots(service) {
+  const roots = new Set([repoRelative(service.dockerfile)]);
+  const dockerDir = dirname(service.dockerfile);
+  const apiCsproj = existsSync(dockerDir) && statSync(dockerDir).isDirectory()
+    ? readdirSync(dockerDir).find((file) => file.endsWith(".csproj"))
+    : undefined;
+  if (apiCsproj) {
+    for (const csproj of projectReferenceClosure(join(dockerDir, apiCsproj))) {
+      roots.add(repoRelative(dirname(csproj)));
+      // Items pulled in from outside the project directory (shared protos, content files).
+      for (const match of readFileSync(csproj, "utf8").matchAll(/(?:Include|Update)="([^"]*\.\.[^"]*)"/gu)) {
+        if (/ProjectReference/u.test(match.input.slice(Math.max(0, match.index - 40), match.index))) continue;
+        const literal = match[1].replaceAll("\\", "/").split("*")[0];
+        roots.add(repoRelative(resolve(dirname(csproj), literal || ".")));
+      }
+    }
+    // Extra files the Dockerfile copies in (config, protos); a whole-context `COPY . .`
+    // adds nothing the publish step compiles beyond the closure above.
+    for (const root of dockerfileCopySources(service.dockerfile, service.context)) {
+      if (root !== service.context && !root.endsWith(".csproj")) roots.add(repoRelative(root));
+    }
+  } else {
+    for (const root of dockerfileCopySources(service.dockerfile, service.context)) roots.add(repoRelative(root));
+  }
+  return [...roots].map((root) => root.replace(/\/+$/u, "")).filter((root) => root && !root.startsWith(".."));
+}
+
+export function isUnder(file, root) {
+  return root === "" || root === "." || file === root || file.startsWith(`${root}/`);
+}
+
+/** Changed services in deploy order (DEPLOY_LAST at the end). */
+export function changedServices(changedFiles, services) {
+  const files = changedFiles.map(toPosix).filter((file) => !IGNORED_FILE.test(posix.basename(file)));
+  const changed = services
+    .filter((service) => serviceRoots(service).some((root) => files.some((file) => isUnder(file, root))))
+    .map((service) => service.name);
+  return orderForDeploy(changed);
+}
+
+export function orderForDeploy(names) {
+  const unique = [...new Set(names)];
+  return [...unique.filter((n) => !DEPLOY_LAST.includes(n)), ...DEPLOY_LAST.filter((n) => unique.includes(n))];
+}
+
+function gitChangedFiles(base, head) {
+  return execFileSync("git", ["diff", "--name-only", `${base}...${head}`], { cwd: REPO_ROOT, encoding: "utf8" })
+    .split(/\r?\n/u).filter(Boolean);
+}
+
+function apiBase() {
+  const raw = process.env.OPENSHIP_API_URL?.trim();
+  if (!raw) throw new Error("OPENSHIP_API_URL is required.");
+  const url = new URL(raw);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("OPENSHIP_API_URL must be a credential-free HTTP(S) URL.");
+  return raw.replace(/\/+$/u, "");
+}
+
+async function api(method, path, body) {
+  const token = process.env.OPENSHIP_TOKEN?.trim();
+  if (!token) throw new Error("OPENSHIP_TOKEN is required.");
+  const response = await fetch(`${apiBase()}/api/v1${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30_000),
+  });
+  let json = null;
+  try { json = await response.json(); } catch { /* empty body */ }
+  return { status: response.status, json };
+}
+
+async function resolveProject(ref) {
+  for (let page = 1; page < 50; page++) {
+    const { status, json } = await api("GET", `/projects?page=${page}&perPage=100`);
+    if (status !== 200 || !Array.isArray(json?.data)) throw new Error(`OpenShip project list failed (HTTP ${status}).`);
+    const match = json.data.filter((p) => p?.id === ref || p?.slug === ref || p?.name === ref);
+    if (match.length === 1) return match[0];
+    if (match.length > 1) throw new Error(`OpenShip project ${ref} is ambiguous.`);
+    if (json.data.length < 100) break;
+  }
+  throw new Error(`OpenShip project ${ref} was not found.`);
+}
+
+async function resolveServiceIds(project) {
+  const { status, json } = await api("GET", `/projects/${encodeURIComponent(project.id)}/services`);
+  if (status !== 200 || !Array.isArray(json?.services)) throw new Error(`OpenShip service list failed (HTTP ${status}).`);
+  return Object.fromEntries(json.services.filter((s) => typeof s?.name === "string" && typeof s?.id === "string").map((s) => [s.name, s.id]));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** OpenShip allows one deployment per project; a held lock answers 403 "already in progress". */
+export function isProjectBusy(status, message) {
+  return status === 409 || status === 423 || status === 429 || (status === 403 && /already in progress/iu.test(message));
+}
+
+async function deployOne(project, serviceName, serviceId, opts) {
+  // Another deployment holding the project lock answers 409: wait for it (up to 60 min).
+  let accepted;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const { status, json } = await api("POST", "/deployments", {
+      projectId: project.id, branch: opts.branch, commitSha: opts.head, environment: opts.environment, serviceIds: [serviceId],
+    });
+    if (status === 202 || status === 200) { accepted = json?.data; break; }
+    const message = String(json?.error?.message ?? json?.error ?? json?.message ?? "");
+    if (isProjectBusy(status, message)) { await sleep(30_000); continue; }
+    throw new Error(`Deploy of ${serviceName} was rejected (HTTP ${status}): ${String(json?.error?.message ?? json?.error ?? "").slice(0, 300)}`);
+  }
+  const id = accepted?.deployment_id ?? accepted?.deployment?.id;
+  if (!id) throw new Error(`Deploy of ${serviceName} was not accepted within 60 minutes (project busy).`);
+  console.log(`deploy ${serviceName}: ${id} accepted at ${opts.head.slice(0, 12)}`);
+  const started = Date.now();
+  let last;
+  while (Date.now() - started < 90 * 60_000) {
+    await sleep(20_000);
+    const { status, json } = await api("GET", `/deployments/${encodeURIComponent(id)}`);
+    if (status !== 200) continue;
+    const dep = json?.data ?? json;
+    if (dep?.status !== last) { console.log(`deploy ${serviceName}: ${dep?.status}`); last = dep?.status; }
+    if (TERMINAL_OK.has(dep?.status)) {
+      const built = dep?.commitSha ?? dep?.commit_sha;
+      if (built && built !== opts.head) throw new Error(`Deploy ${id} built ${built}, not the tested ${opts.head}.`);
+      console.log(`deploy ${serviceName}: ready in ${Math.round((Date.now() - started) / 60_000)} min`);
+      return;
+    }
+    if (TERMINAL_FAILED.has(dep?.status)) {
+      throw new Error(`Deploy ${id} of ${serviceName} ended ${dep.status}: ${String(dep?.errorMessage ?? "").slice(0, 300)}`);
+    }
+  }
+  throw new Error(`Deploy ${id} of ${serviceName} did not finish within 90 minutes.`);
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const services = loadBuildServices(opts.composeJson);
+  const known = new Set(services.map((s) => s.name));
+  let targets;
+  if (opts.services) {
+    const unknown = opts.services.filter((s) => !known.has(s));
+    if (unknown.length) throw new Error(`Unknown service(s): ${unknown.join(", ")}.`);
+    targets = orderForDeploy(opts.services);
+  } else {
+    targets = changedServices(gitChangedFiles(opts.base, opts.head), services);
+  }
+  console.log(`services to deploy (${targets.length}): ${targets.join(", ") || "none"}`);
+  if (opts.dryRun || targets.length === 0) return;
+  const project = await resolveProject(opts.project);
+  const ids = await resolveServiceIds(project);
+  const missing = targets.filter((name) => !ids[name]);
+  if (missing.length) throw new Error(`OpenShip project ${opts.project} has no service named ${missing.join(", ")}.`);
+  for (const name of targets) await deployOne(project, name, ids[name], opts);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}
