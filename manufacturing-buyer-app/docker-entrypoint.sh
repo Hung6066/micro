@@ -14,6 +14,14 @@ if [ -z "${OPENSHIP_API_GATEWAY_HOST:-}" ]; then
 fi
 export NGINX_DNS_RESOLVER OPENSHIP_API_GATEWAY_HOST
 
+# OIDC_* (a client managed in IdentityService) wins over OPENSHIP_OIDC_* (a client OpenShip
+# provisions per deployment), so moving the app to a named client needs no image change.
+if [ -n "${OIDC_CLIENT_ID:-}" ]; then
+  OPENSHIP_OIDC_CLIENT_ID="$OIDC_CLIENT_ID"
+  [ -z "${OIDC_ISSUER:-}" ] || OPENSHIP_OIDC_ISSUER="$OIDC_ISSUER"
+  [ -z "${OIDC_SCOPES:-}" ] || OPENSHIP_OIDC_SCOPES="$OIDC_SCOPES"
+fi
+
 if [ -n "${OPENSHIP_OIDC_CLIENT_ID:-}" ]; then
   : "${OPENSHIP_OIDC_ISSUER:=https://identity-api.nacoms.com.vn/}"
   : "${OPENSHIP_OIDC_SCOPES:=openid profile email roles hishop:permissions}"
