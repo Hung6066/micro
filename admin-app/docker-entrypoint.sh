@@ -10,7 +10,14 @@ if [ -z "${OPENSHIP_API_GATEWAY_HOST:-}" ]; then
     OPENSHIP_API_GATEWAY_HOST="api-gateway"
   fi
 fi
-export NGINX_DNS_RESOLVER OPENSHIP_API_GATEWAY_HOST
+# The admin app calls IdentityService on its own origin (runtime-config.js apiOrigin), so the
+# CSP connect-src must name it; only one exact HTTPS origin is allowed.
+: "${ADMIN_API_ORIGIN:=https://identity-api.nacoms.com.vn}"
+if ! printf '%s' "$ADMIN_API_ORIGIN" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then
+  echo "ADMIN_API_ORIGIN must be one https origin." >&2
+  exit 1
+fi
+export NGINX_DNS_RESOLVER OPENSHIP_API_GATEWAY_HOST ADMIN_API_ORIGIN
 
 if [ -n "${OPENSHIP_OIDC_CLIENT_ID:-}" ]; then
   : "${OPENSHIP_OIDC_ISSUER:=https://identity-api.nacoms.com.vn/}"
@@ -31,7 +38,7 @@ else
     > /tmp/runtime-config.openship.js
 fi
 
-envsubst '${NGINX_DNS_RESOLVER} ${OPENSHIP_API_GATEWAY_HOST}' \
+envsubst '${NGINX_DNS_RESOLVER} ${OPENSHIP_API_GATEWAY_HOST} ${ADMIN_API_ORIGIN}' \
   < /etc/nginx/templates/admin.conf.template \
   > /tmp/default.conf
 
