@@ -106,6 +106,9 @@ export const appConfig: ApplicationConfig = {
           runtime.maxIdTokenIatOffsetInSeconds,
         logLevel: runtime.production ? 0 : 3,
         autoUserInfo: false,
+        // The client is in IdentityService Oidc:Par:RequiredClients: the rare /connect/authorize
+        // fallback (MFA challenge) must push its parameters (RFC 9126).
+        usePushedAuthorisationRequests: true,
       },
     }),
   ],
