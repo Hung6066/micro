@@ -996,6 +996,11 @@ public static class IdentityServiceRegistrationExtensions
                        .AllowCustomFlow(AuthorizationConstants.GrantTypes.TokenExchange)
                        .RequireProofKeyForCodeExchange();
 
+                // S256 only: with "plain" the challenge is the verifier itself, so an intercepted
+                // authorization request would also reveal the verifier.
+                options.Configure(server => server.CodeChallengeMethods.Remove(
+                    OpenIddict.Abstractions.OpenIddictConstants.CodeChallengeMethods.Plain));
+
                 // Keep refresh-token payloads server-side and make redeemed tokens
                 // unusable immediately. The custom API refresh path additionally uses
                 // Redis family reuse detection; OpenIddict owns /connect/token.
