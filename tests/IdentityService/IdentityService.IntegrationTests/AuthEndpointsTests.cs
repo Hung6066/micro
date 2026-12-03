@@ -151,6 +151,21 @@ public class AuthEndpointsTests
     }
 
     [Fact]
+    public async Task Login_sets_the_browser_session_cookie_HttpOnly_and_SameSite_Strict()
+    {
+        var session = _fixture.CreateSessionClient();
+        var loginResponse = await session.LoginAsync(IdentityTestCredentials.Email, IdentityTestCredentials.Password);
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+
+        // The session id never rides on a cross-site request: every API call is a same-site
+        // fetch from the SPA, so Strict costs nothing and blocks cross-site use of the session.
+        var sessionCookie = Assert.Single(loginResponse.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("hishop_sid=", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("samesite=strict", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", sessionCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Me_WithoutAuth_Returns401()
     {
         var response = await _fixture.AnonymousClient.GetAsync(IdentityApiRoutes.Me);

@@ -123,7 +123,7 @@ public static class IdentityAuthenticationEndpoints
 
                 httpContext.Response.Cookies.Append(HisHopeProtocolConstants.Cookies.BrowserSession, sessionId, new CookieOptions
                 {
-                    HttpOnly = true, Secure = httpContext.Request.IsHttps, SameSite = SameSiteMode.Lax,
+                    HttpOnly = true, Secure = httpContext.Request.IsHttps, SameSite = SameSiteMode.Strict,
                     Domain = BffHelpers.CookieDomain(configuration), Path = "/", MaxAge = TimeSpan.FromHours(1)
                 });
                 httpContext.Response.Cookies.Append("hishop_csrf", csrfToken, new CookieOptions

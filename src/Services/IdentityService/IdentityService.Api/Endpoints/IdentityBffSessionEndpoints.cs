@@ -155,7 +155,7 @@ public static class IdentityBffSessionEndpoints
             {
                 HttpOnly = true,
                 Secure = httpContext.Request.IsHttps,
-                SameSite = SameSiteMode.Lax,
+                SameSite = SameSiteMode.Strict,
                 Domain = BffHelpers.CookieDomain(configuration),
                 Path = "/",
                 MaxAge = expiresAt - DateTime.UtcNow
@@ -215,7 +215,7 @@ public static class IdentityBffSessionEndpoints
             {
                 HttpOnly = true,
                 Secure = httpContext.Request.IsHttps,
-                SameSite = SameSiteMode.Lax,
+                SameSite = SameSiteMode.Strict,
                 Domain = BffHelpers.CookieDomain(configuration),
                 Path = "/",
                 MaxAge = TimeSpan.FromHours(1)
