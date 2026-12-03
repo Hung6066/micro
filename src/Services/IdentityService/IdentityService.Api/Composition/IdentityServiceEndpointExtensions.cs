@@ -461,8 +461,13 @@ svg{display:block}
                     spaOriginHint);
             }
 
-            // If user is already authenticated, show already-signed-in page
-            if (httpContext.User.Identity?.IsAuthenticated == true)
+            // If user is already authenticated, show already-signed-in page. prompt=login (as in OIDC)
+            // asks the signed-in user to authenticate again instead: BFF SPAs use it for step-up, e.g. the
+            // electronic signature of a Manufacturing GMP decision needs a sign-in within the last minutes.
+            // The current cookie stays until the new sign-in (password, then MFA) replaces it with a fresh
+            // auth_time, so abandoning the page signs nobody out.
+            var promptLogin = string.Equals(httpContext.Request.Query["prompt"].FirstOrDefault(), "login", StringComparison.Ordinal);
+            if (httpContext.User.Identity?.IsAuthenticated == true && !promptLogin)
             {
                 var userName = httpContext.User.Identity.Name ?? "User";
                 var pageHtml = BuildAlreadySignedInPage(userName, returnUrl);

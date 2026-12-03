@@ -19,10 +19,12 @@ internal static class MaintenanceEndpoints
     public static RouteGroupBuilder MapMaintenanceEndpoints(this RouteGroupBuilder api)
     {
                 
-                api.MapGet("/machines", (string? tenantKey, string? status, int? limit, int? page, HttpContext context, IManufacturingMaintenanceStore store) =>
+                api.MapGet("/machines", async (string? tenantKey, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingMaintenanceStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetMachines(scopedTenant, status, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetMachines(scopedTenant, status, limit ?? HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.FirstPage));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListMachinesAsync(scopedTenant, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/machines", async (CreateMachineRequest request, HttpContext context, IManufacturingMaintenanceStore store) =>
@@ -92,11 +94,13 @@ internal static class MaintenanceEndpoints
                     };
                 });
 
-                api.MapGet("/maintenance-work-orders", (Guid? machineId, string? status, int? limit, int? page, HttpContext context, IManufacturingMaintenanceStore store) =>
+                api.MapGet("/maintenance-work-orders", async (Guid? machineId, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingMaintenanceStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
                     if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
-                    return Results.Ok(store.GetMaintenanceWorkOrders(tenantKey, machineId, status, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetMaintenanceWorkOrders(tenantKey, machineId, status, limit ?? HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.FirstPage));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListMaintenanceWorkOrdersAsync(tenantKey, new MaintenanceWorkOrderListFilter(machineId, status), query, cancellationToken), query);
                 });
 
                 api.MapGet("/maintenance-plans", (Guid? machineId, bool? active, int? limit, int? page, HttpContext context, IManufacturingMaintenanceStore store) =>

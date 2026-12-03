@@ -30,11 +30,13 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { EntityCrossWorkflowPanelComponent } from "../../core/components/entity-cross-workflow-panel.component";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
+import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -53,7 +55,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         hhPageHeader
         [title]="'customerPortal.inventoryLotsTitle' | hhTranslate: 'Inventory lots'"
         [subtitle]="pageSubtitle"
-      />
+      /><op-export-csv path="lots.csv" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" />
       <div class="filters">
         <hh-select [ngModel]="dispositionFilter" (ngModelChange)="onDispositionChange($event)">
           <option value="">{{ "customerPortal.dispositionAll" | hhTranslate: "All dispositions" }}</option>
@@ -68,7 +70,11 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         [rows]="tableRows"
         [loading]="loading"
         [error]="error"
-        mode="client"
+        mode="server"
+        [totalItems]="totalLots"
+        [query]="lotQuery"
+        [pageSize]="lotQuery.pageSize"
+        (queryChange)="onLotQueryChange($event)"
         [mobilePresentation]="'list'"
         [empty]="!loading && !error && !lots.length"
         [emptyMessage]="'customerPortal.noLots' | hhTranslate: 'No lots for the selected tenant.'"
@@ -155,7 +161,7 @@ export class LotsPageComponent implements OnInit {
   error = "";
   actionBusy = false;
   actionError = "";
-  lots: HisHopeLotDto[] = [];
+  lots: HisHopeLotDto[] = []; totalLots = 0; lotQuery: HisHopePageQuery = { page: 1, pageSize: 50 };
   selectedLotId = "";
   nextDisposition = "Released";
   genealogy: HisHopeGenealogyDto | null = null;
@@ -236,18 +242,28 @@ export class LotsPageComponent implements OnInit {
     return portalEnumLabel(this.i18n, "disposition", value);
   }
 
+  onLotQueryChange(query: HisHopePageQuery): void {
+    this.lotQuery = { ...query, pageSize: query.pageSize || 50 };
+    this.loadLots();
+  }
+
   loadLots(): void {
     this.loading = true;
     this.error = "";
     this.manufacturingApi
-      .getLots({
+      .getLotsPage({
+        page: this.lotQuery.page,
+        pageSize: this.lotQuery.pageSize,
+        q: this.lotQuery.search?.trim() || undefined,
         disposition: this.dispositionFilter || undefined,
-        limit: 100,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (items) => {
-          this.lots = items ?? [];
+        next: (result) => {
+          // Until ManufacturingService with paging is deployed, /lots still answers with a plain array.
+          const legacy = Array.isArray(result) ? (result as unknown as HisHopeLotDto[]) : null;
+          this.lots = legacy ?? result?.items ?? [];
+          this.totalLots = legacy ? legacy.length : result?.totalCount ?? this.lots.length;
           if (!this.lots.some((lot) => lot.id === this.selectedLotId)) this.selectedLotId = this.lots[0]?.id ?? "";
           this.genealogy = null;
           this.loading = false;

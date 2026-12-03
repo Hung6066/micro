@@ -67,6 +67,43 @@ public sealed class ClientMaxAuthAgeTests(IdentityServiceTestFixture fixture)
         Assert.Contains("recovery_code", amr);
     }
 
+    /// <summary>
+    /// BFF step-up (Manufacturing electronic signatures, plan 2.1): /Account/Login?prompt=login shows the
+    /// sign-in form to a signed-in user instead of "already signed in", and signing in again (password,
+    /// then MFA) replaces the cookie with a fresh auth_time that session-exchange copies into the session.
+    /// </summary>
+    [Fact]
+    public async Task Login_page_with_prompt_login_asks_a_signed_in_user_to_authenticate_again()
+    {
+        var user = await CreateUserAsync(withMfa: true);
+        using var browser = await SignInAsync(user, "/");
+        var twoHoursAgo = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeSeconds();
+        RewriteSignIn(browser, identity => ReplaceClaim(identity, "auth_time", twoHoursAgo.ToString()));
+
+        var plain = await (await browser.GetWithCookiesAsync("/Account/Login?returnUrl=%2F")).Content.ReadAsStringAsync();
+        Assert.Contains("Already signed in", plain);
+
+        var prompted = await browser.GetWithCookiesAsync("/Account/Login?returnUrl=%2F&prompt=login");
+        Assert.Equal(HttpStatusCode.OK, prompted.StatusCode);
+        var page = await prompted.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Already signed in", page);
+        Assert.Contains("id=\"password\"", page);
+        Assert.Equal(twoHoursAgo, ReadAuthTime(browser)); // showing the form signs nobody out
+
+        var before = DateTimeOffset.UtcNow.AddSeconds(-5).ToUnixTimeSeconds();
+        await SignInAsync(user, "/", browser);
+        Assert.InRange(ReadAuthTime(browser), before, DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeSeconds());
+    }
+
+    private long ReadAuthTime(SessionClient browser)
+    {
+        var options = fixture.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(IdentityConstants.ApplicationScheme);
+        var ticket = options.TicketDataFormat.Unprotect(Uri.UnescapeDataString(browser.GetCookieValue(AuthCookie)!));
+        Assert.NotNull(ticket);
+        return long.Parse(ticket!.Principal.FindFirst("auth_time")!.Value);
+    }
+
     [Fact]
     public async Task Listed_client_issues_a_code_for_a_recent_mfa_sign_in_without_another_login()
     {

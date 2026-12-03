@@ -324,14 +324,16 @@ public sealed class ManufacturingProductionStore(IDbContextFactory<Manufacturing
             entity.CompletedAt);
     }
 
-    private static ProductionOrderDto ToDto(ManufacturingProductionOrderEntity x, ManufacturingRecipeEntity recipe) => new(x.Id, x.TenantKey, x.OrderNumber, x.ProductSku, x.RecipeId, x.RecipeVersion, x.TargetQuantity, x.OutputUom, x.Status, x.CreatedAt, x.ReleasedAt);
-    private static ProductionBatchDto ToDto(ManufacturingProductionBatchEntity x, IEnumerable<ManufacturingOperationExecutionEntity> operations, IEnumerable<ManufacturingProductionBatchInputEntity> inputs) => new(x.Id, x.TenantKey, x.ProductionOrderId, x.BatchNumber, x.Status, x.PlannedQuantity, x.ActualOutputQuantity, x.MachineId, x.OutputLotId, x.CreatedAt, x.StartedAt, x.CompletedAt, operations.Select(ToDto).ToList(), inputs.Select(i => new ProductionInputDto(i.LotId, i.ReservationId, i.Quantity)).ToList());
+    internal static ProductionOrderDto ToDto(ManufacturingProductionOrderEntity x, ManufacturingRecipeEntity recipe) => new(x.Id, x.TenantKey, x.OrderNumber, x.ProductSku, x.RecipeId, x.RecipeVersion, x.TargetQuantity, x.OutputUom, x.Status, x.CreatedAt, x.ReleasedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
+    internal static ProductionBatchDto ToDto(ManufacturingProductionBatchEntity x, IEnumerable<ManufacturingOperationExecutionEntity> operations, IEnumerable<ManufacturingProductionBatchInputEntity> inputs) => new(x.Id, x.TenantKey, x.ProductionOrderId, x.BatchNumber, x.Status, x.PlannedQuantity, x.ActualOutputQuantity, x.MachineId, x.OutputLotId, x.CreatedAt, x.StartedAt, x.CompletedAt, operations.Select(ToDto).ToList(), inputs.Select(i => new ProductionInputDto(i.LotId, i.ReservationId, i.Quantity)).ToList()) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static OperationExecutionDto ToDto(ManufacturingOperationExecutionEntity x) => new(x.Id, x.ProductionBatchId, x.Sequence, x.ProcessStep, x.Operator, x.InputQuantity, x.OutputQuantity, x.LossQuantity, x.Status, x.Required, x.QcStatus, x.StartedAt, x.CompletedAt);
 }
 
 public sealed class ManufacturingProductionOrderEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public string OrderNumber { get; set; } = "";
     public string ProductSku { get; set; } = "";
@@ -347,6 +349,8 @@ public sealed class ManufacturingProductionOrderEntity
 public sealed class ManufacturingProductionBatchEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public Guid ProductionOrderId { get; set; }
     public string BatchNumber { get; set; } = "";

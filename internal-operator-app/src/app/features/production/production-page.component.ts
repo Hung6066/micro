@@ -44,11 +44,12 @@ import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-ho
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
+import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -69,7 +70,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         hhPageHeader
         [title]="'customerPortal.productionTitle' | hhTranslate: 'Production'"
         [subtitle]="pageSubtitle"
-      />
+      /><op-export-csv path="production-orders.csv" permission="manufacturing.production.execute" /><op-export-csv path="production-batches.csv" permission="manufacturing.production.execute" />
       <section class="workflow-reference" [attr.data-testid]="'production-workflow-reference'">
         <h2 class="workflow-reference__title">
           {{

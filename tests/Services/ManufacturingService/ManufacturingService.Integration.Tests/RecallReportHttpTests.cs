@@ -301,6 +301,7 @@ public sealed class RecallReportHttpFixture : IAsyncLifetime
         request.Headers.Add(RecallTestAuthHandler.UserHeader, user);
         request.Headers.Add(RecallTestAuthHandler.PermissionsHeader, permissions);
         request.Headers.Add(RecallTestAuthHandler.TenantHeader, tenant);
+        request.Headers.Add("X-Signature-Reason", "Recall drill test");
         return client.SendAsync(request);
     }
 
@@ -446,6 +447,9 @@ internal sealed class RecallTestAuthHandler(
             new("tenant_id", tenant),
             new("tenant_membership", tenant),
             new("portal_class", "operator"),
+            // Plan 2.1: completing a recall drill is an electronic signature; the user signed in just now.
+            new("auth_time", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new("amr", "pwd"),
         };
         claims.AddRange(permissions.Select(code => new Claim("permissions", code)));
         var identity = new ClaimsIdentity(claims, TestScheme);

@@ -120,12 +120,14 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
 
     private static ManufacturingDeviationDto ToDto(ManufacturingDeviationEntity x) => new(
         x.Id, x.TenantKey, x.ProductionBatchId, x.Type, x.Description, x.Impact, x.Status, x.RequestedBy,
-        x.ApprovedBy, x.ResolutionNotes, x.CreatedAt, x.ApprovedAt, x.ClosedAt);
+        x.ApprovedBy, x.ResolutionNotes, x.CreatedAt, x.ApprovedAt, x.ClosedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
 }
 
 public sealed class ManufacturingDeviationEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public Guid ProductionBatchId { get; set; }
     public string Type { get; set; } = "";

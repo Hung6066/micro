@@ -113,5 +113,5 @@ public sealed class ManufacturingTraceabilityReadStore(IDbContextFactory<Manufac
     private static LotDto ToLotDto(ManufacturingLotEntity x) =>
         new(x.Id, x.TenantKey, x.Sku, x.Quantity, x.Uom, x.Disposition, x.BestBefore, x.CreatedAt,
             x.LotCode, x.LotType, x.OriginCountryCode, x.ManufacturedOn, x.ReceivedAt, x.FacilityCode,
-            x.StorageLocationCode, x.CertificateOfAnalysisReference, x.SourceLotCode, x.QualityStatus, x.CreatedBy, x.UpdatedAt);
+            x.StorageLocationCode, x.CertificateOfAnalysisReference, x.SourceLotCode, x.QualityStatus, x.CreatedBy, x.UpdatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
 }

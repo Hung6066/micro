@@ -45,11 +45,14 @@ internal static class InventoryEndpoints
                         : Results.Ok(await store.GetEpcisEventsAsync(from, to, Math.Clamp(limit ?? HisHopePaginationDefaults.ExportDefaultPageSize, 1, HisHopePaginationDefaults.ExportMaxPageSize), page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
                 });
 
-                api.MapGet("/lots", async (string? sku, string? disposition, int? limit, int? page, HttpContext context, IManufacturingProductionStore store, CancellationToken cancellationToken) =>
+                api.MapGet("/lots", async (string? sku, string? disposition, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProductionStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
                     if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
-                    return Results.Ok(await store.GetLotsAsync(tenantKey, sku, disposition, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    if (ManufacturingListHttp.IsLegacy(page, q))
+                        return Results.Ok(await store.GetLotsAsync(tenantKey, sku, disposition, limit ?? HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.DefaultPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListLotsAsync(tenantKey, new LotListFilter(sku, disposition), query, cancellationToken), query);
                 });
 
                 api.MapGet("/lots/{lotId:guid}/status-history", (Guid lotId, int? limit, int? page, HttpContext context, IManufacturingProductionStore store) =>
@@ -74,12 +77,23 @@ internal static class InventoryEndpoints
                     };
                 });
 
-                api.MapGet("/lots/{lotId:guid}/inventory-transactions", async (Guid lotId, int? limit, int? page, HttpContext context, IManufacturingTraceabilityReadRepository store, CancellationToken cancellationToken) =>
+                api.MapGet("/lots/{lotId:guid}/inventory-transactions", async (Guid lotId, string? transactionType, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingTraceabilityReadRepository store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
-                    return string.IsNullOrWhiteSpace(tenantKey)
-                        ? Results.Forbid()
-                        : Results.Ok(await store.GetInventoryTransactionsAsync(lotId, tenantKey, limit ?? HisHopePaginationDefaults.SmallDefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    if (ManufacturingListHttp.IsLegacy(page, q) && string.IsNullOrWhiteSpace(transactionType))
+                        return Results.Ok(await store.GetInventoryTransactionsAsync(lotId, tenantKey, limit ?? HisHopePaginationDefaults.SmallDefaultPageSize, HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.SmallDefaultPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListInventoryTransactionsAsync(tenantKey, new InventoryTransactionListFilter(lotId, transactionType), query, cancellationToken), query);
+                });
+
+                // Plan 2.5: tenant-wide stock movements, newest first (the per-lot list above is the same query with lotId).
+                api.MapGet("/inventory-transactions", async (Guid? lotId, string? transactionType, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingListStore lists, CancellationToken cancellationToken) =>
+                {
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.SmallDefaultPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListInventoryTransactionsAsync(tenantKey, new InventoryTransactionListFilter(lotId, transactionType), query, cancellationToken), query);
                 });
 
                 api.MapPost("/lots/{lotId:guid}/reservations", async (Guid lotId, CreateLotReservationRequest request, HttpContext context, IManufacturingReservationStore store, CancellationToken cancellationToken) =>

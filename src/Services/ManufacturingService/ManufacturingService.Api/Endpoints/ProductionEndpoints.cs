@@ -25,10 +25,12 @@ internal static class ProductionEndpoints
                     return Results.Ok(store.GetTransformationSummaries(scopedTenant, processStep, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
                 });
 
-                api.MapGet("/recipes", (string? tenantKey, string? productSku, bool? active, int? limit, int? page, HttpContext context, IManufacturingRecipeWorkflowStore store) =>
+                api.MapGet("/recipes", async (string? tenantKey, string? productSku, bool? active, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingRecipeWorkflowStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetRecipes(scopedTenant, productSku, active, limit ?? HisHopePaginationDefaults.DefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetRecipes(scopedTenant, productSku, active, limit ?? HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.FirstPage));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.DefaultPageSize, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListRecipesAsync(scopedTenant, new RecipeListFilter(productSku, active), query, cancellationToken), query);
                 });
 
                 api.MapPost("/recipes", (CreateRecipeRequest request, HttpContext context, IManufacturingRecipeWorkflowStore store) =>
@@ -119,10 +121,12 @@ internal static class ProductionEndpoints
                     };
                 }).RequireAuthorization(AuthorizationPolicyNames.Permission(HisHopePermissions.Manufacturing.CostManage));
 
-                api.MapGet("/production-orders", (string? tenantKey, string? status, int? limit, HttpContext context, IManufacturingProductionOrderStore store) =>
+                api.MapGet("/production-orders", async (string? tenantKey, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProductionOrderStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetOrders(scopedTenant, status, limit ?? 100));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetOrders(scopedTenant, status, limit ?? 100));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 100, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListProductionOrdersAsync(scopedTenant, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/production-orders", async (CreateProductionOrderRequest request, HttpContext context, IManufacturingProductionOrderStore store) =>
@@ -161,10 +165,12 @@ internal static class ProductionEndpoints
                     return result.Error switch { ManufacturingErrorCodes.ProductionOrderNotFound => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), "production_order_not_cancellable" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!), _ => Results.Ok(result.Order) };
                 });
 
-                api.MapGet("/production-batches", (string? tenantKey, string? status, int? limit, HttpContext context, IManufacturingProductionOrderStore store) =>
+                api.MapGet("/production-batches", async (string? tenantKey, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProductionOrderStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetBatches(scopedTenant, status, limit ?? 100));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetBatches(scopedTenant, status, limit ?? 100));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 100, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListProductionBatchesAsync(scopedTenant, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/production-batches", async (CreateProductionBatchRequest request, HttpContext context, IManufacturingProductionOrderStore store) =>

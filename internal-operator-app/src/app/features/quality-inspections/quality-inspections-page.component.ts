@@ -12,14 +12,15 @@ import { buildEntityWorkflowSteps, buildReferenceWorkflowSteps } from "../../cor
 import type { HisHopeManufacturingWorkflowEntityType } from "@his-hope/frontend-foundation/contracts";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
+import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, HisHopeSelectComponent],
+  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, HisHopeSelectComponent],
   template: `
     <hh-page-layout>
-      <hh-page-header hhPageHeader [title]="'customerPortal.inspectionsTitle' | hhTranslate: 'Quality inspections'" [subtitle]="pageSubtitle" />
+      <hh-page-header hhPageHeader [title]="'customerPortal.inspectionsTitle' | hhTranslate: 'Quality inspections'" [subtitle]="pageSubtitle" /><op-export-csv path="quality-inspections.csv" permission="manufacturing.quality.inspect" />
       <section class="workflow-reference" [attr.data-testid]="'quality-workflow-reference-' + activeTab">
         <h2 class="workflow-reference__title">{{ referenceWorkflowTitle | hhTranslate: referenceWorkflowTitleFallback }}</h2>
         <hh-workflow-stepper [ariaLabel]="referenceWorkflowTitle | hhTranslate: referenceWorkflowTitleFallback" [steps]="referenceWorkflowSteps" />

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using static ManufacturingCsv;
 
 /// <summary>
 /// The recall report as CSV for Excel: UTF-8 with a byte order mark (so Excel reads Vietnamese
@@ -9,11 +10,9 @@ using System.Text;
 /// </summary>
 internal static class RecallReportCsv
 {
-    private const string Separator = ",";
-
     public static string FileName(RecallReportDto report)
     {
-        var safeLot = new string(report.Lot.LotCode.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+        var safeLot = SafeFileNamePart(report.Lot.LotCode);
         return $"recall-report-{safeLot}-{report.GeneratedAt.UtcDateTime:yyyyMMddHHmmss}.csv";
     }
 
@@ -96,38 +95,13 @@ internal static class RecallReportCsv
         foreach (var impacted in report.DownstreamImpact)
             Row(csv, impacted.LotCode, impacted.Sku, impacted.Relation, impacted.Disposition, Number(impacted.Quantity), impacted.Uom, impacted.BatchNumber);
 
-        var preamble = Encoding.UTF8.GetPreamble();
+        var preamble = Preamble.Span;
         var body = Encoding.UTF8.GetBytes(csv.ToString());
         var bytes = new byte[preamble.Length + body.Length];
-        preamble.CopyTo(bytes, 0);
+        preamble.CopyTo(bytes);
         body.CopyTo(bytes, preamble.Length);
         return bytes;
     }
 
-    /// <summary>A formatted number or time: written as is, never formula-guarded.</summary>
-    private readonly record struct Raw(string Value);
-
-    private static void Row(StringBuilder csv, params object?[] cells)
-    {
-        csv.Append(string.Join(Separator, cells.Select(cell => cell switch
-        {
-            Raw raw => Quote(raw.Value),
-            string text => Quote(GuardFormula(text)),
-            _ => "",
-        })));
-        csv.Append("\r\n");
-    }
-
-    private static Raw Number(decimal value) => new(value.ToString("0.###", CultureInfo.InvariantCulture));
-
-    private static Raw Count(int value) => new(value.ToString(CultureInfo.InvariantCulture));
-
-    private static Raw Time(DateTimeOffset? value) =>
-        new(value is { } time ? time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "");
-
-    private static string GuardFormula(string value) =>
-        value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
-
-    private static string Quote(string value) =>
-        value.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+    private static void Row(StringBuilder csv, params object?[] cells) => csv.Append(Line(cells));
 }

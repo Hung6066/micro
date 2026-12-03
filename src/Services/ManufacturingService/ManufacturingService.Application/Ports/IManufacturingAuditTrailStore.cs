@@ -8,7 +8,22 @@ public interface IManufacturingAuditTrailStore
 {
     Task<PagedResult<ManufacturingAuditEventDto>> GetAuditEventsAsync(string tenantKey, ManufacturingAuditEventQuery query, CancellationToken cancellationToken);
     Task<ManufacturingAuditChainVerificationDto> VerifyChainAsync(string tenantKey, DateTimeOffset? from, DateTimeOffset? to, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Plan 2.4: appends a chained "Export" row (who exported which list, with which filters, how
+    /// many rows). Exports change no entity, so the save interceptor never sees them; this is the
+    /// explicit write. Returns the audit row id.
+    /// </summary>
+    Task<Guid> RecordExportAsync(string tenantKey, string actor, ManufacturingExportAuditEntry entry, CancellationToken cancellationToken);
 }
+
+/// <summary>What one export contained. <c>Filters</c> are the query parameters the caller supplied.</summary>
+public sealed record ManufacturingExportAuditEntry(
+    string List,
+    string Format,
+    IReadOnlyDictionary<string, string> Filters,
+    int RowCount,
+    bool Truncated);
 
 public sealed record ManufacturingAuditEventQuery(
     string? EntityType,

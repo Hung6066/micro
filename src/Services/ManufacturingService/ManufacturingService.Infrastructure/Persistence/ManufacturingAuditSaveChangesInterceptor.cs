@@ -109,7 +109,7 @@ public sealed class ManufacturingAuditSaveChangesInterceptor(IHttpContextAccesso
             var changedProperties = string.Join(",", entry.Properties
                 .Where(property => entry.State == EntityState.Added || property.IsModified)
                 .Select(property => property.Metadata.Name)
-                .Where(name => !string.Equals(name, "UpdatedAt", StringComparison.Ordinal))
+                .Where(name => !string.Equals(name, "UpdatedAt", StringComparison.Ordinal) && !string.Equals(name, "RowVersion", StringComparison.Ordinal))
                 .Take(20));
 
             db.AuditEvents.Add(new ManufacturingAuditEventEntity

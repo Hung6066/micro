@@ -375,6 +375,14 @@ export class ManufacturingApiService {
     return this.http.get<HisHopeLotDto[]>(`${this.base()}/lots`, { params });
   }
 
+  /** Server-side page of lots (plan 2.5): page/pageSize/q plus the usual filters. */
+  getLotsPage(query: { page: number; pageSize: number; q?: string; disposition?: string }): Observable<{ items: HisHopeLotDto[]; totalCount: number; page: number; pageSize: number }> {
+    let params = new HttpParams().set("page", String(query.page)).set("pageSize", String(query.pageSize));
+    if (query.q) params = params.set("q", query.q);
+    if (query.disposition) params = params.set("disposition", query.disposition);
+    return this.http.get<{ items: HisHopeLotDto[]; totalCount: number; page: number; pageSize: number }>(`${this.base()}/lots`, { params });
+  }
+
   reserveLot(lotId: string, request: { referenceType: string; referenceId: string; quantity: number; facilityId?: string }): Observable<HisHopeLotReservationDto> {
     return this.http.post<HisHopeLotReservationDto>(`${this.base()}/lots/${lotId}/reservations`, request);
   }

@@ -238,8 +238,12 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         if (lineError is not null) return (null, lineError);
         if (db.PurchaseOrders.Any(x => x.Id != purchaseOrderId && x.TenantKey == tenantKey && x.OrderNumber == request.OrderNumber.Trim())) return (null, "purchase_order_exists");
         order.SupplierId = supplier.Id; order.OrderNumber = request.OrderNumber.Trim(); order.Currency = request.Currency.Trim().ToUpperInvariant(); order.ExpectedAt = request.ExpectedAt;
-        db.PurchaseOrderLines.RemoveRange(order.Lines);
+        // Plan 2.8: replaced lines are soft-deleted (kept with is_deleted/deleted_at/deleted_by and
+        // audited as Deleted), then detached so the second save does not touch them again.
+        var replacedLines = order.Lines.ToList();
+        db.PurchaseOrderLines.RemoveRange(replacedLines);
         db.SaveChanges();
+        foreach (var replacedLine in replacedLines) db.Entry(replacedLine).State = EntityState.Detached;
         order.Lines = request.Lines.Select(x => new ManufacturingPurchaseOrderLineEntity { Id = Guid.NewGuid(), TenantKey = order.TenantKey, PurchaseOrderId = order.Id, MaterialSku = x.MaterialSku.Trim(), OrderedQuantity = x.OrderedQuantity, ReceivedQuantity = 0, Uom = x.Uom.Trim(), UnitPrice = x.UnitPrice }).ToList();
         db.PurchaseOrderLines.AddRange(order.Lines);
         db.SaveChanges();
@@ -415,23 +419,25 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         return (receipts, null);
     }
 
-    private static SupplierDto ToDto(ManufacturingSupplierEntity x) => new(
+    internal static SupplierDto ToDto(ManufacturingSupplierEntity x) => new(
         x.Id, x.TenantKey, x.Code, x.Name, x.Active, x.CreatedAt, x.LegalName, x.TaxIdentificationNumber,
         x.ContactName, x.ContactEmail, x.ContactPhone, x.CountryCode, x.Address, x.RiskLevel, x.ApprovalStatus,
-        x.ApprovedBy, x.ApprovedAt, x.LastReviewedAt, x.CreatedBy, x.UpdatedAt);
+        x.ApprovedBy, x.ApprovedAt, x.LastReviewedAt, x.CreatedBy, x.UpdatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static InboundReceiptDto ToDto(ManufacturingInboundReceiptEntity x, ManufacturingLotEntity? lot) =>
         new(x.Id, x.TenantKey, x.ReceiptNumber, x.PurchaseOrderId, x.PurchaseOrderLineId, x.LotId, x.SupplierId,
             x.SupplierLotCode, x.FacilityId, x.Quantity, x.Uom, x.ReceivedAt, lot?.Disposition ?? "Quarantined", lot?.BestBefore,
             lot?.LotCode ?? "", x.StorageLocationCode, x.DeliveryNoteNumber, x.CarrierName, x.VehicleReference,
             x.TemperatureOnReceiptC, x.CertificateOfAnalysisReference, x.ReceivedBy, x.AcceptedQuantity, x.RejectedQuantity);
-    private static PurchaseOrderDto ToDto(ManufacturingPurchaseOrderEntity x, ManufacturingSupplierEntity supplier) =>
+    internal static PurchaseOrderDto ToDto(ManufacturingPurchaseOrderEntity x, ManufacturingSupplierEntity supplier) =>
         new(x.Id, x.TenantKey, x.OrderNumber, supplier.Id, supplier.Code, x.Status, x.Currency, x.OrderedAt, x.ExpectedAt,
-            x.Lines.Select(l => new PurchaseOrderLineDto(l.Id, l.MaterialSku, l.OrderedQuantity, l.ReceivedQuantity, l.Uom, l.UnitPrice)).ToList(), supplier.Name);
+            x.Lines.Select(l => new PurchaseOrderLineDto(l.Id, l.MaterialSku, l.OrderedQuantity, l.ReceivedQuantity, l.Uom, l.UnitPrice)).ToList(), supplier.Name) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
 }
 
 public sealed class ManufacturingSupplierEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
@@ -526,6 +532,8 @@ public sealed class ManufacturingSupplierQuotationEntity { public Guid Id { get;
 public sealed class ManufacturingPurchaseOrderEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public Guid SupplierId { get; set; }
     public string OrderNumber { get; set; } = "";

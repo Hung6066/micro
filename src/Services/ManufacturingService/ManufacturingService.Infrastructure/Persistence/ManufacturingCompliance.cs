@@ -99,9 +99,53 @@ public sealed partial class PostgresManufacturingStore : IManufacturingComplianc
         return (await query.OrderByDescending(x => x.SignedAt).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken)).Select(ToDto).ToList();
     }
 
+    public async Task<BusinessSignatureDto> RecordElectronicSignatureAsync(ElectronicSignatureRecord signature, CancellationToken cancellationToken)
+    {
+        var methods = signature.AuthenticationMethods
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var amr = Truncate(string.Join(',', methods), 200);
+        var actor = Truncate(signature.SignerName.Trim(), 200);
+        var subject = Truncate(signature.SignerSubject.Trim(), 200);
+        var reason = signature.Reason.Trim();
+        // The signature hash binds the signer, the meaning, the reason and the time to the record hash
+        // (21 CFR Part 11 §11.70): changing any of them, or the signed record, breaks the link.
+        var hash = Checksum(string.Join('|',
+            signature.TenantKey, signature.EntityType, signature.EntityId.ToString("D"), signature.Action, signature.Meaning,
+            subject, actor, signature.SignedAt.ToString("O"), signature.AuthenticatedAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            amr, reason, signature.RecordHash));
+        var entity = new ManufacturingBusinessSignatureEntity
+        {
+            Id = Guid.NewGuid(), TenantKey = signature.TenantKey, EntityType = signature.EntityType, EntityId = signature.EntityId,
+            Action = signature.Action, Meaning = signature.Meaning, Reason = reason, Actor = actor, SignerSubject = subject,
+            SignatureMethod = SignatureMethodOf(methods), AuthenticationMethods = amr, AuthenticatedAt = signature.AuthenticatedAt,
+            RecordHash = signature.RecordHash, SignatureHash = hash, SignedAt = signature.SignedAt
+        };
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        db.BusinessSignatures.Add(entity);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToDto(entity);
+    }
+
+    /// <summary>The strongest factor of the session, in the vocabulary of POST /business-signatures.</summary>
+    private static string SignatureMethodOf(IReadOnlyCollection<string> amr)
+    {
+        if (amr.Any(value => PasskeyMethods.Contains(value, StringComparer.OrdinalIgnoreCase))) return "Passkey";
+        if (amr.Any(value => SecondFactorMethods.Contains(value, StringComparer.OrdinalIgnoreCase))) return "Mfa";
+        return "AuthenticatedSession";
+    }
+
+    private static readonly string[] PasskeyMethods = ["passkey", "webauthn", "hwk"];
+    private static readonly string[] SecondFactorMethods = ["mfa", "otp", "totp", "device_approval", "sms"];
+
+    private static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
     private static string Checksum(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     private static SopArtifactDto ToDto(ManufacturingSopArtifactEntity x) => new(x.Id, x.TenantKey, x.ArtifactKey, x.Title, x.Version, x.Content, x.ContentType, x.Status, x.Checksum, x.EffectiveFrom, x.EffectiveTo, x.ApprovedBy, x.ApprovedAt, x.CreatedBy, x.CreatedAt);
-    private static BusinessSignatureDto ToDto(ManufacturingBusinessSignatureEntity x) => new(x.Id, x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Reason, x.EvidenceReference, x.Actor, x.SignatureMethod, x.SignatureHash, x.SignedAt);
+    private static BusinessSignatureDto ToDto(ManufacturingBusinessSignatureEntity x) => new(
+        x.Id, x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Reason, x.EvidenceReference, x.Actor, x.SignatureMethod, x.SignatureHash, x.SignedAt,
+        x.Meaning, x.SignerSubject, x.AuthenticatedAt, x.AuthenticationMethods, x.RecordHash);
 }
 
 public sealed class ManufacturingSopArtifactEntity
@@ -136,6 +180,20 @@ public sealed class ManufacturingBusinessSignatureEntity
     public string SignatureMethod { get; set; } = "AuthenticatedSession";
     public string SignatureHash { get; set; } = "";
     public DateTimeOffset SignedAt { get; set; }
+
+    // Plan 2.1 electronic signatures (21 CFR Part 11 §11.50): set when a GMP decision route was signed.
+    // Null on signatures recorded through POST /business-signatures.
+
+    /// <summary>The meaning of the signature, e.g. "Released" or "Approved".</summary>
+    public string? Meaning { get; set; }
+    /// <summary>The signer's subject (sub claim); <see cref="Actor"/> holds the signer's name.</summary>
+    public string? SignerSubject { get; set; }
+    /// <summary>When the signer last authenticated interactively (auth_time of the session).</summary>
+    public DateTimeOffset? AuthenticatedAt { get; set; }
+    /// <summary>The amr values of the session, comma-separated (e.g. "pwd,mfa").</summary>
+    public string? AuthenticationMethods { get; set; }
+    /// <summary>SHA-256 of the signed record's state after the change (the response body of the decision).</summary>
+    public string? RecordHash { get; set; }
 }
 
 public sealed class ManufacturingSopArtifactAcknowledgmentEntity

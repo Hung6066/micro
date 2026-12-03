@@ -174,6 +174,13 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("AuthenticatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AuthenticationMethods")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime?>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -212,10 +219,18 @@ namespace ManufacturingService.Api.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_deleted");
 
+                    b.Property<string>("Meaning")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("RecordHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("SignatureHash")
                         .IsRequired()
@@ -229,6 +244,10 @@ namespace ManufacturingService.Api.Migrations
 
                     b.Property<DateTimeOffset>("SignedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SignerSubject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("TenantKey")
                         .IsRequired()
@@ -248,8 +267,12 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("TenantKey", "SignedAt");
 
+                    b.HasIndex("TenantKey", "EntityType", "EntityId")
+                        .HasDatabaseName("ix_manufacturing_business_signatures_entity");
+
                     b.HasIndex("TenantKey", "EntityType", "EntityId", "Action", "Actor")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("meaning IS NULL");
 
                     b.ToTable("manufacturing_business_signatures", null, t =>
                         {
@@ -262,6 +285,12 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("Actor")
                                 .HasColumnName("actor");
 
+                            t.Property("AuthenticatedAt")
+                                .HasColumnName("authenticated_at");
+
+                            t.Property("AuthenticationMethods")
+                                .HasColumnName("authentication_methods");
+
                             t.Property("EntityId")
                                 .HasColumnName("entity_id");
 
@@ -271,8 +300,14 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("EvidenceReference")
                                 .HasColumnName("evidence_reference");
 
+                            t.Property("Meaning")
+                                .HasColumnName("meaning");
+
                             t.Property("Reason")
                                 .HasColumnName("reason");
+
+                            t.Property("RecordHash")
+                                .HasColumnName("record_hash");
 
                             t.Property("SignatureHash")
                                 .HasColumnName("signature_hash");
@@ -282,6 +317,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("SignedAt")
                                 .HasColumnName("signed_at");
+
+                            t.Property("SignerSubject")
+                                .HasColumnName("signer_subject");
 
                             t.Property("TenantKey")
                                 .HasColumnName("tenant_key");
@@ -354,6 +392,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -389,6 +433,9 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("TenantKey", "Status");
 
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_capas_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_capas", null, t =>
                         {
                             t.Property("Id")
@@ -420,6 +467,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("RootCause")
                                 .HasColumnName("root_cause");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -499,6 +549,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -528,6 +584,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("ProductionBatchId");
 
                     b.HasIndex("TenantKey", "ProductionBatchId", "Status");
+
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_deviations_list_order")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("manufacturing_deviations", null, t =>
                         {
@@ -560,6 +619,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ResolutionNotes")
                                 .HasColumnName("resolution_notes");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -1298,6 +1360,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("TransactionType", "CorrelationId", "LotId")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "TenantKey", "OccurredAt", "Id" }, "ix_manufacturing_inventory_transactions_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_inventory_transactions", null, t =>
                         {
                             t.Property("Id")
@@ -1515,6 +1580,12 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<DateTimeOffset?>("ReceivedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1550,6 +1621,9 @@ namespace ManufacturingService.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantKey", "Sku", "Disposition");
+
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_lots_list_order")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("manufacturing_lots", null, t =>
                         {
@@ -1596,6 +1670,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ReceivedAt")
                                 .HasColumnName("received_at");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Sku")
                                 .HasColumnName("sku");
@@ -2531,6 +2608,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -2590,6 +2673,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Notes")
                                 .HasColumnName("notes");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -3486,6 +3572,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("ShelfLifeDays")
                         .HasColumnType("integer");
 
@@ -3516,6 +3608,9 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("TenantKey", "ProductSku", "Status");
 
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_product_specifications_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_product_specifications", null, t =>
                         {
                             t.Property("Id")
@@ -3538,6 +3633,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("QcSpec")
                                 .HasColumnName("qc_spec");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("ShelfLifeDays")
                                 .HasColumnName("shelf_life_days");
@@ -3742,6 +3840,12 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<Guid>("ProductionOrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3773,6 +3877,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("TenantKey", "BatchNumber")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_production_batches_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_production_batches", null, t =>
                         {
                             t.Property("Id")
@@ -3801,6 +3908,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ProductionOrderId")
                                 .HasColumnName("production_order_id");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("StartedAt")
                                 .HasColumnName("started_at");
@@ -3963,6 +4073,12 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<DateTimeOffset?>("ReleasedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -3993,6 +4109,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("TenantKey", "OrderNumber")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_production_orders_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_production_orders", null, t =>
                         {
                             t.Property("Id")
@@ -4018,6 +4137,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ReleasedAt")
                                 .HasColumnName("released_at");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -4080,6 +4202,12 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<DateTimeOffset>("OrderedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -4109,6 +4237,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("TenantKey", "OrderNumber")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "TenantKey", "OrderedAt", "Id" }, "ix_manufacturing_purchase_orders_list_order")
+                        .IsDescending(false, true, false);
+
                     b.ToTable("manufacturing_purchase_orders", null, t =>
                         {
                             t.Property("Id")
@@ -4125,6 +4256,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("OrderedAt")
                                 .HasColumnName("ordered_at");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -4244,6 +4378,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("Uom")
                                 .HasColumnName("uom");
                         });
+
+                    b.HasAnnotation("HisHope:SoftDelete", true);
                 });
 
             modelBuilder.Entity("ManufacturingQualityInspectionEntity", b =>
@@ -4330,6 +4466,9 @@ namespace ManufacturingService.Api.Migrations
                     b.HasIndex("LotId");
 
                     b.HasIndex("TenantKey", "LotId", "InspectedAt");
+
+                    b.HasIndex(new[] { "TenantKey", "InspectedAt", "Id" }, "ix_manufacturing_quality_inspections_list_order")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("manufacturing_quality_inspections", null, t =>
                         {
@@ -4439,6 +4578,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("SampleCode")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4506,6 +4651,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Notes")
                                 .HasColumnName("notes");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("SampleCode")
                                 .HasColumnName("sample_code");
@@ -4607,7 +4755,8 @@ namespace ManufacturingService.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("QualityInspectionId", "TestCode")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("is_deleted IS NOT TRUE");
 
                     b.HasIndex("TenantKey", "QualityInspectionId");
 
@@ -4651,6 +4800,8 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("UpperLimit")
                                 .HasColumnName("upper_limit");
                         });
+
+                    b.HasAnnotation("HisHope:SoftDelete", true);
                 });
 
             modelBuilder.Entity("ManufacturingRecallDrillEntity", b =>
@@ -4979,6 +5130,12 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<Guid?>("ProductSpecificationId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -5050,6 +5207,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("ProductSpecificationId")
                                 .HasColumnName("product_specification_id");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("Status")
                                 .HasColumnName("status");
@@ -5868,6 +6028,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("TaxIdentificationNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -5947,6 +6113,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("RiskLevel")
                                 .HasColumnName("risk_level");
+
+                            t.Property("RowVersion")
+                                .HasColumnName("xmin");
 
                             t.Property("TaxIdentificationNumber")
                                 .HasColumnName("tax_identification_number");
@@ -6386,6 +6555,9 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("TenantKey", "RfqNumber")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "TenantKey", "CreatedAt", "Id" }, "ix_manufacturing_supplier_rfqs_list_order")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("manufacturing_supplier_rfqs", null, t =>
                         {

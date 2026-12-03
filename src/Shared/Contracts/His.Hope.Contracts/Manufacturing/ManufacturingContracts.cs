@@ -1,6 +1,16 @@
 namespace His.Hope.Contracts.Manufacturing;
 
 /// <summary>
+/// Plan 2.6: a manufacturing record that carries its optimistic-concurrency version.
+/// <see cref="RowVersion"/> is opaque; send it back as <c>If-Match: "&lt;rowVersion&gt;"</c>
+/// on the record's update endpoints. The same value is returned in the <c>ETag</c> header.
+/// </summary>
+public interface IManufacturingRowVersioned
+{
+    string? RowVersion { get; }
+}
+
+/// <summary>
 /// Stable defaults used by manufacturing wire contracts. Domain transition
 /// rules remain owned by ManufacturingService.Domain.
 /// </summary>
@@ -60,7 +70,10 @@ public sealed record LotDto(
     string? SourceLotCode = null,
     string QualityStatus = ManufacturingContractDefaults.PendingQualityStatus,
     string? CreatedBy = null,
-    DateTimeOffset? UpdatedAt = null);
+    DateTimeOffset? UpdatedAt = null) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record LotStatusHistoryDto(Guid Id, Guid LotId, string TenantKey, string FromDisposition, string ToDisposition, string Actor, string? ReasonCode, string? EvidenceReference, Guid CorrelationId, DateTimeOffset OccurredAt);
 public sealed record EntityStatusHistoryDto(Guid Id, string EntityType, Guid EntityId, string TenantKey, string FromStatus, string ToStatus, string Actor, DateTimeOffset OccurredAt);
 public sealed record WorkflowStepDefinitionDto(string Key, string I18nGroup);
@@ -100,29 +113,50 @@ public sealed record QualityTestResultDto(Guid Id, string TestCode, string TestN
 public sealed record CreateQualityInspectionRequest(Guid LotId, string TenantKey, string Status, decimal MoisturePercent, string Inspector, string? Notes = null, DateTimeOffset? InspectedAt = null, IReadOnlyList<QualityTestResultRequest>? Results = null, string? SpecificationReference = null, Guid? InspectionPlanVersionId = null);
 public sealed record QualityInspectionDto(Guid Id, Guid LotId, string TenantKey, string Status, decimal MoisturePercent, string Inspector, string? Notes, DateTimeOffset InspectedAt, IReadOnlyList<QualityTestResultDto>? Results = null, string? SpecificationReference = null, Guid? InspectionPlanVersionId = null);
 public sealed record CreateQualitySampleRequest(Guid InspectionId, string SampleCode, string CollectedBy, DateTimeOffset? CollectedAt = null, string? Location = null, string? Notes = null);
-public sealed record QualitySampleDto(Guid Id, Guid InspectionId, Guid LotId, string TenantKey, string SampleCode, string CollectedBy, DateTimeOffset CollectedAt, string Disposition, string? DispositionReason, string? DisposedBy, DateTimeOffset? DisposedAt, string? Location, string? Notes, DateTimeOffset CreatedAt);
+public sealed record QualitySampleDto(Guid Id, Guid InspectionId, Guid LotId, string TenantKey, string SampleCode, string CollectedBy, DateTimeOffset CollectedAt, string Disposition, string? DispositionReason, string? DisposedBy, DateTimeOffset? DisposedAt, string? Location, string? Notes, DateTimeOffset CreatedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record QualitySampleDispositionRequest(string Disposition, string Actor, string? Reason = null);
 public sealed record CreateInspectionPlanVersionRequest(string TenantKey, string PlanCode, string ProductSku, int Version, string SamplingMethod, string SamplingFrequency, string AcceptanceCriteria, string Status = ManufacturingContractDefaults.DraftStatus, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null, string? CreatedBy = null);
 public sealed record InspectionPlanLifecycleRequest(string Actor, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null);
 public sealed record InspectionPlanVersionDto(Guid Id, string TenantKey, string PlanCode, string ProductSku, int Version, string SamplingMethod, string SamplingFrequency, string AcceptanceCriteria, string Status, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? CreatedBy, DateTimeOffset CreatedAt);
 public sealed record CreateProductSpecificationRequest(string TenantKey, string ProductSku, decimal TargetMoisturePercent, string Packaging, int ShelfLifeDays, string QcSpec, string Status = ManufacturingContractDefaults.DraftStatus);
 public sealed record ProductSpecificationLifecycleRequest(string Actor);
-public sealed record ProductSpecificationDto(Guid Id, string TenantKey, string ProductSku, decimal TargetMoisturePercent, string Packaging, int ShelfLifeDays, string QcSpec, string Status, string? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset CreatedAt);
+public sealed record ProductSpecificationDto(Guid Id, string TenantKey, string ProductSku, decimal TargetMoisturePercent, string Packaging, int ShelfLifeDays, string QcSpec, string Status, string? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset CreatedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record CreateRecipeRequest(string TenantKey, string ProductSku, int Version, string ProcessStep, string OutputUom, decimal TargetYieldPercent, IReadOnlyList<RecipeComponentRequest>? Components = null, bool Active = true, string Status = ManufacturingContractDefaults.ApprovedStatus, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null, Guid? ProductSpecificationId = null);
 public sealed record RecipeComponentRequest(string IngredientSku, decimal Quantity, string Uom);
-public sealed record RecipeDto(Guid Id, string TenantKey, string ProductSku, int Version, string ProcessStep, string OutputUom, decimal TargetYieldPercent, bool Active, string Status, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo, string? ApprovedBy, DateTimeOffset? ApprovedAt, IReadOnlyList<RecipeComponentDto> Components, DateTimeOffset CreatedAt, Guid? ProductSpecificationId = null);
+public sealed record RecipeDto(Guid Id, string TenantKey, string ProductSku, int Version, string ProcessStep, string OutputUom, decimal TargetYieldPercent, bool Active, string Status, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo, string? ApprovedBy, DateTimeOffset? ApprovedAt, IReadOnlyList<RecipeComponentDto> Components, DateTimeOffset CreatedAt, Guid? ProductSpecificationId = null) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record RecipeLifecycleRequest(string Actor, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null);
 public sealed record RecipeComponentDto(string IngredientSku, decimal Quantity, string Uom);
 public sealed record CreateDeviationRequest(string Type, string Description, string Impact, string RequestedBy);
 public sealed record DeviationActionRequest(string Actor, string? Notes = null);
-public sealed record ManufacturingDeviationDto(Guid Id, string TenantKey, Guid ProductionBatchId, string Type, string Description, string Impact, string Status, string RequestedBy, string? ApprovedBy, string? ResolutionNotes, DateTimeOffset CreatedAt, DateTimeOffset? ApprovedAt, DateTimeOffset? ClosedAt);
+public sealed record ManufacturingDeviationDto(Guid Id, string TenantKey, Guid ProductionBatchId, string Type, string Description, string Impact, string Status, string RequestedBy, string? ApprovedBy, string? ResolutionNotes, DateTimeOffset CreatedAt, DateTimeOffset? ApprovedAt, DateTimeOffset? ClosedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record CreateSopArtifactRequest(string ArtifactKey, string Title, int Version, string Content, string ContentType = "text/markdown", string Status = ManufacturingContractDefaults.DraftStatus, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null, string? CreatedBy = null);
 public sealed record SopArtifactLifecycleRequest(string Actor, DateTimeOffset? EffectiveFrom = null, DateTimeOffset? EffectiveTo = null);
 public sealed record SopArtifactDto(Guid Id, string TenantKey, string ArtifactKey, string Title, int Version, string Content, string ContentType, string Status, string Checksum, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? CreatedBy, DateTimeOffset CreatedAt);
 public sealed record SopArtifactAcknowledgmentRequest(string? Notes = null);
 public sealed record SopArtifactAcknowledgmentDto(Guid Id, Guid SopArtifactId, string TenantKey, string Actor, string? Notes, DateTimeOffset AcknowledgedAt);
 public sealed record CreateBusinessSignatureRequest(string EntityType, Guid EntityId, string Action, string Reason, string? EvidenceReference = null, string SignatureMethod = ManufacturingContractDefaults.AuthenticatedSessionSignature);
-public sealed record BusinessSignatureDto(Guid Id, string TenantKey, string EntityType, Guid EntityId, string Action, string Reason, string? EvidenceReference, string Actor, string SignatureMethod, string SignatureHash, DateTimeOffset SignedAt);
+/// <summary>
+/// A business signature. Electronic signatures of GMP decision routes (plan 2.1) also carry the
+/// <paramref name="Meaning"/>, the signer's subject, the session's auth_time and amr, and the SHA-256
+/// of the signed record; these are null on signatures recorded through POST /business-signatures.
+/// </summary>
+public sealed record BusinessSignatureDto(
+    Guid Id, string TenantKey, string EntityType, Guid EntityId, string Action, string Reason, string? EvidenceReference,
+    string Actor, string SignatureMethod, string SignatureHash, DateTimeOffset SignedAt,
+    string? Meaning = null, string? SignerSubject = null, DateTimeOffset? AuthenticatedAt = null,
+    string? AuthenticationMethods = null, string? RecordHash = null);
 public sealed record CreateMachineRequest(string TenantKey, string Code, string Name, string Status = ManufacturingContractDefaults.AvailableMachineStatus, DateTimeOffset? LastMaintenanceAt = null, DateTimeOffset? NextMaintenanceAt = null, bool Active = true);
 public sealed record UpdateMachineRequest(string Code, string Name, string Status, DateTimeOffset? NextMaintenanceAt, bool Active);
 public sealed record RecordMaintenanceRequest(DateTimeOffset MaintainedAt, DateTimeOffset? NextMaintenanceAt, string Status = ManufacturingContractDefaults.AvailableMachineStatus);
@@ -131,7 +165,10 @@ public sealed record CreateMachineCalibrationRequest(string CalibrationType, str
 public sealed record MachineCalibrationDto(Guid Id, Guid MachineId, string TenantKey, string CalibrationType, string CertificateNumber, DateTimeOffset CalibratedAt, DateTimeOffset NextDueAt, string Result, string? Provider, string? EvidenceReference, string? Notes, string? CreatedBy, DateTimeOffset CreatedAt);
 public sealed record CreateMaintenanceWorkOrderRequest(DateTimeOffset DueAt, string MaintenanceType = ManufacturingContractDefaults.PreventiveMaintenanceType, string? AssignedTo = null, string? Notes = null);
 public sealed record CompleteMaintenanceWorkOrderRequest(string Technician, DateTimeOffset CompletedAt, DateTimeOffset? NextMaintenanceAt = null, string? Evidence = null);
-public sealed record MaintenanceWorkOrderDto(Guid Id, Guid MachineId, string TenantKey, string Status, string MaintenanceType, DateTimeOffset DueAt, string? AssignedTo, string? Notes, string? Technician, DateTimeOffset? CompletedAt, string? Evidence, DateTimeOffset CreatedAt);
+public sealed record MaintenanceWorkOrderDto(Guid Id, Guid MachineId, string TenantKey, string Status, string MaintenanceType, DateTimeOffset DueAt, string? AssignedTo, string? Notes, string? Technician, DateTimeOffset? CompletedAt, string? Evidence, DateTimeOffset CreatedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record CreateMaintenancePlanRequest(Guid MachineId, string PlanCode, string MaintenanceType, int FrequencyDays, DateTimeOffset NextDueAt, string? Checklist = null, string? AssignedTo = null, bool Active = true, string? CreatedBy = null);
 public sealed record MaintenancePlanDto(Guid Id, Guid MachineId, string TenantKey, string PlanCode, string MaintenanceType, int FrequencyDays, DateTimeOffset NextDueAt, string? Checklist, string? AssignedTo, bool Active, DateTimeOffset? LastGeneratedAt, string? CreatedBy, DateTimeOffset CreatedAt);
 public sealed record GenerateMaintenanceWorkOrdersRequest(DateTimeOffset? AsOf = null);
@@ -148,10 +185,16 @@ public sealed record CreateDowntimeRequest(string Reason, DateTimeOffset Started
 public sealed record ResolveDowntimeRequest(DateTimeOffset EndedAt, string? Notes = null);
 public sealed record DowntimeDto(Guid Id, Guid MachineId, string TenantKey, string Reason, string Status, Guid? ProductionBatchId, Guid? OperationExecutionId, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Notes, DateTimeOffset CreatedAt);
 public sealed record CreateProductionOrderRequest(string OrderNumber, string ProductSku, Guid RecipeId, decimal TargetQuantity, string OutputUom);
-public sealed record ProductionOrderDto(Guid Id, string TenantKey, string OrderNumber, string ProductSku, Guid RecipeId, int RecipeVersion, decimal TargetQuantity, string OutputUom, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt);
+public sealed record ProductionOrderDto(Guid Id, string TenantKey, string OrderNumber, string ProductSku, Guid RecipeId, int RecipeVersion, decimal TargetQuantity, string OutputUom, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record CreateProductionBatchRequest(Guid ProductionOrderId, string BatchNumber, decimal? PlannedQuantity = null, Guid? MachineId = null, IReadOnlyList<ProductionInputRequest>? Inputs = null);
 public sealed record ProductionInputRequest(Guid LotId, Guid ReservationId, decimal Quantity);
-public sealed record ProductionBatchDto(Guid Id, string TenantKey, Guid ProductionOrderId, string BatchNumber, string Status, decimal PlannedQuantity, decimal ActualOutputQuantity, Guid? MachineId, Guid? OutputLotId, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, IReadOnlyList<OperationExecutionDto> Operations, IReadOnlyList<ProductionInputDto> Inputs);
+public sealed record ProductionBatchDto(Guid Id, string TenantKey, Guid ProductionOrderId, string BatchNumber, string Status, decimal PlannedQuantity, decimal ActualOutputQuantity, Guid? MachineId, Guid? OutputLotId, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, IReadOnlyList<OperationExecutionDto> Operations, IReadOnlyList<ProductionInputDto> Inputs) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record ProductionInputDto(Guid LotId, Guid ReservationId, decimal Quantity);
 public sealed record RecordOperationRequest(int Sequence, string ProcessStep, string Operator, decimal InputQuantity, decimal OutputQuantity, bool Required = true, string QcStatus = ManufacturingContractDefaults.PendingQualityStatus, DateTimeOffset? StartedAt = null);
 public sealed record OperationExecutionDto(Guid Id, Guid ProductionBatchId, int Sequence, string ProcessStep, string Operator, decimal InputQuantity, decimal OutputQuantity, decimal LossQuantity, string Status, bool Required, string QcStatus, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt);
@@ -209,7 +252,10 @@ public sealed record SupplierDto(
     DateTimeOffset? ApprovedAt = null,
     DateTimeOffset? LastReviewedAt = null,
     string CreatedBy = "system",
-    DateTimeOffset? UpdatedAt = null);
+    DateTimeOffset? UpdatedAt = null) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record CreateSupplierCertificateRequest(string CertificateType, string CertificateNumber, string Issuer, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, string? EvidenceReference = null);
 public sealed record SupplierCertificateDto(Guid Id, string TenantKey, Guid SupplierId, string CertificateType, string CertificateNumber, string Issuer, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, string Status, string? EvidenceReference, DateTimeOffset CreatedAt, string CreatedBy);
 public sealed record CreateSupplierMaterialApprovalRequest(string MaterialSku, string ApprovedUom, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo = null, string? Notes = null);
@@ -241,14 +287,20 @@ public sealed record CreateSupplierQuotationRequest(Guid SupplierRfqId, Guid Sup
 public sealed record SupplierQuotationDto(Guid Id, string TenantKey, Guid SupplierRfqId, Guid SupplierId, decimal UnitPrice, string Currency, int LeadTimeDays, string Status, string? Notes, DateTimeOffset CreatedAt);
 public sealed record UpdateSupplierQuotationStatusRequest(string Status, string? Actor = null);
 public sealed record CreateCapaRequest(Guid? DeviationId, Guid? SupplierId, string Title, string ProblemDescription, string RootCause, string CorrectiveAction, string PreventiveAction, string Owner, DateTimeOffset? DueAt = null);
-public sealed record CapaDto(Guid Id, string TenantKey, Guid? DeviationId, Guid? SupplierId, string Title, string ProblemDescription, string RootCause, string CorrectiveAction, string PreventiveAction, string Owner, string Status, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
+public sealed record CapaDto(Guid Id, string TenantKey, Guid? DeviationId, Guid? SupplierId, string Title, string ProblemDescription, string RootCause, string CorrectiveAction, string PreventiveAction, string Owner, string Status, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt) : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record UpdateCapaStatusRequest(string Status, string Actor, string? Notes = null);
 public sealed record CreateSupplierEvaluationRequest(Guid SupplierId, int Score, string? QualityNotes = null, string? DeliveryNotes = null, string? Notes = null);
 public sealed record SupplierEvaluationDto(Guid Id, string TenantKey, Guid SupplierId, int Score, string? QualityNotes, string? DeliveryNotes, string? Notes, string EvaluatedBy, DateTimeOffset EvaluatedAt);
 public sealed record CreatePurchaseOrderRequest(string TenantKey, Guid SupplierId, string OrderNumber, string Currency, IReadOnlyList<PurchaseOrderLineRequest> Lines, string Status = "Draft", DateTimeOffset? OrderedAt = null, DateTimeOffset? ExpectedAt = null);
 public sealed record UpdatePurchaseOrderRequest(Guid SupplierId, string OrderNumber, string Currency, IReadOnlyList<PurchaseOrderLineRequest> Lines, DateTimeOffset? ExpectedAt = null);
 public sealed record PurchaseOrderLineRequest(string MaterialSku, decimal OrderedQuantity, string Uom, decimal UnitPrice);
-public sealed record PurchaseOrderDto(Guid Id, string TenantKey, string OrderNumber, Guid SupplierId, string SupplierCode, string Status, string Currency, DateTimeOffset OrderedAt, DateTimeOffset? ExpectedAt, IReadOnlyList<PurchaseOrderLineDto> Lines, string SupplierName = "");
+public sealed record PurchaseOrderDto(Guid Id, string TenantKey, string OrderNumber, Guid SupplierId, string SupplierCode, string Status, string Currency, DateTimeOffset OrderedAt, DateTimeOffset? ExpectedAt, IReadOnlyList<PurchaseOrderLineDto> Lines, string SupplierName = "") : IManufacturingRowVersioned
+{
+    public string? RowVersion { get; init; }
+}
 public sealed record PurchaseOrderLineDto(Guid Id, string MaterialSku, decimal OrderedQuantity, decimal ReceivedQuantity, string Uom, decimal UnitPrice);
 public sealed record ReceiveInboundLotRequest(
     Guid PurchaseOrderId,

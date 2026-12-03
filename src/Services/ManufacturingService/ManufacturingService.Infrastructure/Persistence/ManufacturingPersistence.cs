@@ -440,7 +440,8 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.MeasuredValue).HasPrecision(18, 6);
             entity.Property(x => x.LowerLimit).HasPrecision(18, 6);
             entity.Property(x => x.UpperLimit).HasPrecision(18, 6);
-            entity.HasIndex(x => new { x.QualityInspectionId, x.TestCode }).IsUnique();
+            // Plan 2.8: replaced results are soft-deleted, so uniqueness applies to live rows only.
+            entity.HasIndex(x => new { x.QualityInspectionId, x.TestCode }).IsUnique().HasFilter("is_deleted IS NOT TRUE");
             entity.HasOne<ManufacturingQualityInspectionEntity>().WithMany().HasForeignKey(x => x.QualityInspectionId).OnDelete(DeleteBehavior.Cascade);
             entity.ToTable(t => t.HasCheckConstraint("CK_manufacturing_quality_test_result_status", "\"Result\" IN ('Pass', 'Fail', 'NotApplicable')"));
         });
@@ -793,7 +794,13 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired(); entity.Property(x => x.EntityType).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Action).HasMaxLength(100).IsRequired(); entity.Property(x => x.Reason).HasMaxLength(2000).IsRequired(); entity.Property(x => x.EvidenceReference).HasMaxLength(1000);
             entity.Property(x => x.Actor).HasMaxLength(200).IsRequired(); entity.Property(x => x.SignatureMethod).HasMaxLength(40).IsRequired(); entity.Property(x => x.SignatureHash).HasMaxLength(64).IsRequired();
-            entity.HasIndex(x => new { x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Actor }).IsUnique(); entity.HasIndex(x => new { x.TenantKey, x.SignedAt });
+            entity.Property(x => x.Meaning).HasMaxLength(60); entity.Property(x => x.SignerSubject).HasMaxLength(200);
+            entity.Property(x => x.AuthenticationMethods).HasMaxLength(200); entity.Property(x => x.RecordHash).HasMaxLength(64);
+            // One manual business signature per actor and action. Electronic signatures of decision
+            // routes (Meaning set) repeat legitimately, e.g. a lot released, held and released again.
+            entity.HasIndex(x => new { x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Actor }).IsUnique().HasFilter("meaning IS NULL");
+            entity.HasIndex(x => new { x.TenantKey, x.SignedAt });
+            entity.HasIndex(x => new { x.TenantKey, x.EntityType, x.EntityId }).HasDatabaseName("ix_manufacturing_business_signatures_entity");
         });
 
         modelBuilder.Entity<ManufacturingSopArtifactAcknowledgmentEntity>(entity =>
@@ -813,13 +820,21 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             typeof(ManufacturingProductionBatchEntity), typeof(ManufacturingOperationExecutionEntity),
             typeof(ManufacturingQualityInspectionEntity), typeof(ManufacturingSupplierEntity),
             typeof(ManufacturingPurchaseOrderEntity), typeof(ManufacturingProductEntity),
-            typeof(ManufacturingMaterialEntity));
+            typeof(ManufacturingMaterialEntity),
+            // Plan 2.8: rows the application deletes are soft-deleted (retained, hidden from reads).
+            typeof(ManufacturingPurchaseOrderLineEntity), typeof(ManufacturingQualityTestResultEntity));
+
+        // Plan 2.6: after the conventions so the snake_case pass cannot rename xmin.
+        ManufacturingConcurrency.ConfigureRowVersions(modelBuilder);
+        ManufacturingListIndexes.Configure(modelBuilder);
     }
 }
 
 public sealed class ManufacturingLotEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public string Sku { get; set; } = "";
     public decimal Quantity { get; set; }
@@ -1010,13 +1025,13 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
     private static LotDto ToDto(ManufacturingLotEntity x) =>
         new(x.Id, x.TenantKey, x.Sku, x.Quantity, x.Uom, x.Disposition, x.BestBefore, x.CreatedAt,
             x.LotCode, x.LotType, x.OriginCountryCode, x.ManufacturedOn, x.ReceivedAt, x.FacilityCode,
-            x.StorageLocationCode, x.CertificateOfAnalysisReference, x.SourceLotCode, x.QualityStatus, x.CreatedBy, x.UpdatedAt);
+            x.StorageLocationCode, x.CertificateOfAnalysisReference, x.SourceLotCode, x.QualityStatus, x.CreatedBy, x.UpdatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static TransformationDto ToDto(ManufacturingTransformationEntity x, IReadOnlyList<TransformationInput> inputs, LotDto output) =>
         new(x.Id, x.TenantKey, x.ProcessStep, x.RecipeId, x.MachineId, inputs, output, x.InputQuantity, x.YieldPercent, x.LossQuantity, x.CreatedAt);
     private static RecipeDto ToDto(ManufacturingRecipeEntity x) =>
         new(x.Id, x.TenantKey, x.ProductSku, x.Version, x.ProcessStep, x.OutputUom, x.TargetYieldPercent, x.Active, x.Status,
             x.EffectiveFrom, x.EffectiveTo, x.ApprovedBy, x.ApprovedAt,
-            x.Components.Select(c => new RecipeComponentDto(c.IngredientSku, c.Quantity, c.Uom)).ToList(), x.CreatedAt, x.ProductSpecificationId);
+            x.Components.Select(c => new RecipeComponentDto(c.IngredientSku, c.Quantity, c.Uom)).ToList(), x.CreatedAt, x.ProductSpecificationId) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static MachineDto ToDto(ManufacturingMachineEntity x) =>
         new(x.Id, x.TenantKey, x.Code, x.Name, x.Status, x.LastMaintenanceAt, x.NextMaintenanceAt, x.Active, x.CreatedAt);
     private static MachineCalibrationDto ToDto(ManufacturingMachineCalibrationEntity x) =>
@@ -1026,7 +1041,7 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
     private static DowntimeDto ToDto(ManufacturingMachineDowntimeEntity x) =>
         new(x.Id, x.MachineId, x.TenantKey, x.Reason, x.Status, x.ProductionBatchId, x.OperationExecutionId, x.StartedAt, x.EndedAt, x.Notes, x.CreatedAt);
     private static MaintenanceWorkOrderDto ToDto(ManufacturingMaintenanceWorkOrderEntity x) =>
-        new(x.Id, x.MachineId, x.TenantKey, x.Status, x.MaintenanceType, x.DueAt, x.AssignedTo, x.Notes, x.Technician, x.CompletedAt, x.Evidence, x.CreatedAt);
+        new(x.Id, x.MachineId, x.TenantKey, x.Status, x.MaintenanceType, x.DueAt, x.AssignedTo, x.Notes, x.Technician, x.CompletedAt, x.Evidence, x.CreatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static MaintenancePlanDto ToDto(ManufacturingMaintenancePlanEntity x) =>
         new(x.Id, x.MachineId, x.TenantKey, x.PlanCode, x.MaintenanceType, x.FrequencyDays, x.NextDueAt, x.Checklist, x.AssignedTo, x.Active, x.LastGeneratedAt, x.CreatedBy, x.CreatedAt);
     private static QualityInspectionDto ToDto(ManufacturingQualityInspectionEntity x, IReadOnlyList<ManufacturingQualityTestResultEntity>? results = null) =>
@@ -1036,7 +1051,7 @@ public sealed partial class PostgresManufacturingStore(IDbContextFactory<Manufac
     private static InspectionPlanVersionDto ToDto(ManufacturingInspectionPlanVersionEntity x) =>
         new(x.Id, x.TenantKey, x.PlanCode, x.ProductSku, x.Version, x.SamplingMethod, x.SamplingFrequency, x.AcceptanceCriteria, x.Status, x.EffectiveFrom, x.EffectiveTo, x.ApprovedBy, x.ApprovedAt, x.CreatedBy, x.CreatedAt);
     private static QualitySampleDto ToDto(ManufacturingQualitySampleEntity x) =>
-        new(x.Id, x.InspectionId, x.LotId, x.TenantKey, x.SampleCode, x.CollectedBy, x.CollectedAt, x.Disposition, x.DispositionReason, x.DisposedBy, x.DisposedAt, x.Location, x.Notes, x.CreatedAt);
+        new(x.Id, x.InspectionId, x.LotId, x.TenantKey, x.SampleCode, x.CollectedBy, x.CollectedAt, x.Disposition, x.DispositionReason, x.DisposedBy, x.DisposedAt, x.Location, x.Notes, x.CreatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
 }
 
 public sealed class ManufacturingOutboxMessageEntity
@@ -1065,6 +1080,8 @@ public sealed class ManufacturingEventReceiptEntity
 public sealed class ManufacturingRecipeEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public string ProductSku { get; set; } = "";
     public int Version { get; set; }
@@ -1167,6 +1184,8 @@ public sealed class ManufacturingMachineDowntimeEntity
 public sealed class ManufacturingMaintenanceWorkOrderEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public Guid MachineId { get; set; }
     public string TenantKey { get; set; } = "";
     public string Status { get; set; } = "Open";
@@ -1200,6 +1219,8 @@ public sealed class ManufacturingMaintenancePlanEntity
 public sealed class ManufacturingQualitySampleEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public Guid InspectionId { get; set; }
     public Guid LotId { get; set; }
     public string TenantKey { get; set; } = "";
@@ -1268,6 +1289,8 @@ public sealed class ManufacturingQualityTestResultEntity
 public sealed class ManufacturingProductSpecificationEntity
 {
     public Guid Id { get; set; }
+    /// <summary>Plan 2.6: PostgreSQL xmin, the optimistic-concurrency token.</summary>
+    public uint RowVersion { get; set; }
     public string TenantKey { get; set; } = "";
     public string ProductSku { get; set; } = "";
     public decimal TargetMoisturePercent { get; set; }

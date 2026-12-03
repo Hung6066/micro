@@ -119,9 +119,12 @@ internal static class MasterDataEndpoints
                     var result = store.UpdateUomConversion(conversionId, request); return result.Error switch { "uom_conversion_not_found" => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), "uom_conversion_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!), _ => Results.Ok(result.Conversion) };
                 });
 
-                api.MapGet("/materials", (string? tenantKey, string? materialType, bool? active, int? limit, HttpContext context, IManufacturingMasterDataStore store) =>
+                api.MapGet("/materials", async (string? tenantKey, string? materialType, bool? active, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingMasterDataStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
-                    if (!TryResolveTenant(context, tenantKey, out _)) return Results.Forbid(); return Results.Ok(store.GetMaterials(materialType, active, limit ?? 500));
+                    if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetMaterials(materialType, active, limit ?? 500));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 500, 500);
+                    return ManufacturingListHttp.Respond(await lists.ListMaterialsAsync(scopedTenant, new MaterialListFilter(materialType, active), query, cancellationToken), query);
                 });
 
                 api.MapPost("/materials", (CreateMaterialRequest request, HttpContext context, IManufacturingMasterDataStore store) =>
@@ -135,9 +138,12 @@ internal static class MasterDataEndpoints
                     return result.Error switch { ManufacturingErrorCodes.MaterialNotFound or "uom_not_found" => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), _ => Results.Ok(result.Material) };
                 });
 
-                api.MapGet("/products", (string? tenantKey, bool? active, int? limit, HttpContext context, IManufacturingMasterDataStore store) =>
+                api.MapGet("/products", async (string? tenantKey, bool? active, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingMasterDataStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
-                    if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid(); return Results.Ok(store.GetProducts(scopedTenant, active, limit ?? 500));
+                    if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetProducts(scopedTenant, active, limit ?? 500));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 500, 500);
+                    return ManufacturingListHttp.Respond(await lists.ListProductsAsync(scopedTenant, new ActiveListFilter(active), query, cancellationToken), query);
                 });
 
                 api.MapPost("/products", (CreateProductRequest request, HttpContext context, IManufacturingMasterDataStore store) =>

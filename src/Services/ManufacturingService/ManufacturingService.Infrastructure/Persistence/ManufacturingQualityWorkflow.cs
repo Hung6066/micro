@@ -53,6 +53,7 @@ public sealed partial class PostgresManufacturingStore
             UpperLimit = x.UpperLimit, Method = x.Method?.Trim(), EvidenceReference = x.EvidenceReference?.Trim()
         }).ToList() ?? [];
         var existingTestResults = await db.QualityTestResults.Where(x => x.QualityInspectionId == entity.Id).ToListAsync(cancellationToken);
+        // Plan 2.8: soft delete; the replaced results stay in the table (is_deleted) and in the audit trail.
         if (existingTestResults.Count > 0) db.QualityTestResults.RemoveRange(existingTestResults);
         if (testResults.Count > 0) db.QualityTestResults.AddRange(testResults);
         lot.QualityStatus = normalizedStatus.Equals("Pass", StringComparison.OrdinalIgnoreCase) ? "Passed" :

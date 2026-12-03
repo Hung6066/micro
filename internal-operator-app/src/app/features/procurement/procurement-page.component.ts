@@ -50,11 +50,12 @@ import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-ho
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
+import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
@@ -76,7 +77,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         hhPageHeader
         [title]="'customerPortal.procurementTitle' | hhTranslate: 'Procurement'"
         [subtitle]="pageSubtitle"
-      />
+      /><op-export-csv path="purchase-orders.csv" permission="manufacturing.procurement.manage" />
       @if (activeTab === "purchase-orders") {
         <section class="workflow-reference" [attr.data-testid]="'procurement-workflow-reference'">
           <h2 class="workflow-reference__title">

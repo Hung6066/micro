@@ -24,6 +24,7 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<SoftDeleteInterceptor>();
         services.AddSingleton<ManufacturingAuditSaveChangesInterceptor>();
+        services.AddSingleton<ManufacturingConcurrencySaveChangesInterceptor>();
         // ADR 019 P1: TenantRls:Enabled adds the app.tenant_key connection interceptor; when it
         // is false (default) UseHisHopeTenantRls is a no-op and nothing changes at runtime.
         services.AddHisHopeTenantRls(configuration);
@@ -34,6 +35,7 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
             (sp, builder) => builder
                 .AddInterceptors(
                     sp.GetRequiredService<SoftDeleteInterceptor>(),
+                    sp.GetRequiredService<ManufacturingConcurrencySaveChangesInterceptor>(),
                     sp.GetRequiredService<ManufacturingAuditSaveChangesInterceptor>())
                 .UseHisHopeTenantRls(sp));
         // ADR 019: read-only cross-tenant login for fan-out discovery (TenantRls:CrossTenantVaultRole,
@@ -45,6 +47,7 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
             new ManufacturingDbContextFactoryBridge(sp.GetRequiredService<IHisHopeDbContextFactory<ManufacturingDbContext>>()));
         services.AddSingleton<PostgresManufacturingStore>();
         services.AddSingleton<ManufacturingMobileOperationReplayStore>();
+        services.AddSingleton<ManufacturingRowVersionStore>();
         services.AddSingleton<IManufacturingProductionStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingCapaStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingMaintenanceStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
@@ -57,6 +60,7 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddSingleton<IManufacturingRecipeWorkflowStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingComplianceStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<IManufacturingPlanningWorkflowStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
+        services.AddSingleton<IManufacturingListStore>(sp => sp.GetRequiredService<PostgresManufacturingStore>());
         services.AddSingleton<ManufacturingIntegrationStore>();
         services.AddSingleton<IManufacturingIntegrationStore>(sp => sp.GetRequiredService<ManufacturingIntegrationStore>());
         services.AddSingleton<IManufacturingAuditTrailStore, ManufacturingAuditTrailStore>();
@@ -88,6 +92,8 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddHostedService<CommerceOrderConsumer>();
         services.AddHostedService<ManufacturingOutboxDispatcher>();
         services.AddHostedService<ManufacturingLifecycleAutomationWorker>();
+        services.AddSingleton<ManufacturingRetentionPurge>();
+        services.AddHostedService<ManufacturingRetentionWorker>();
 
         return services;
     }

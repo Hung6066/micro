@@ -1,3 +1,4 @@
+using His.Hope.Persistence.Querying;
 using His.Hope.AspNetCore.Authentication;
 using His.Hope.AspNetCore.Tenancy;
 using His.Hope.ServiceDefaults;
@@ -18,10 +19,12 @@ internal static class ProcurementEndpoints
     public static RouteGroupBuilder MapProcurementEndpoints(this RouteGroupBuilder api)
     {
                 
-                api.MapGet("/suppliers", (string? tenantKey, bool? active, int? limit, HttpContext context, IManufacturingProcurementStore store) =>
+                api.MapGet("/suppliers", async (string? tenantKey, bool? active, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProcurementStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetSuppliers(scopedTenant, active, limit ?? 100));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetSuppliers(scopedTenant, active, limit ?? 100));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 100, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListSuppliersAsync(scopedTenant, new ActiveListFilter(active), query, cancellationToken), query);
                 });
 
                 api.MapPost("/suppliers", (CreateSupplierRequest request, HttpContext context, IManufacturingProcurementStore store) =>
@@ -36,10 +39,12 @@ internal static class ProcurementEndpoints
                     { return ManufacturingProblem(StatusCodes.Status400BadRequest, ex.Message); }
                 });
 
-                api.MapGet("/purchase-orders", (string? tenantKey, string? status, int? limit, HttpContext context, IManufacturingProcurementStore store) =>
+                api.MapGet("/purchase-orders", async (string? tenantKey, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProcurementStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(store.GetPurchaseOrders(scopedTenant, status, limit ?? 100));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetPurchaseOrders(scopedTenant, status, limit ?? 100));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 100, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListPurchaseOrdersAsync(scopedTenant, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapGet("/purchase-orders/{purchaseOrderId:guid}/status-history", (Guid purchaseOrderId, HttpContext context, IManufacturingProcurementStore store) =>
@@ -49,9 +54,13 @@ internal static class ProcurementEndpoints
                     return Results.Ok(store.GetPurchaseOrderStatusHistory(tenantKey, purchaseOrderId));
                 });
 
-                api.MapGet("/supplier-rfqs", (string? status, int? limit, HttpContext context, IManufacturingMasterDataStore store) =>
+                api.MapGet("/supplier-rfqs", async (string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingMasterDataStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
-                    var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid(); return Results.Ok(store.GetSupplierRfqs(tenantKey, status, limit ?? 200));
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetSupplierRfqs(tenantKey, status, limit ?? 200));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 200, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListSupplierRfqsAsync(tenantKey, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/supplier-rfqs", (CreateSupplierRfqRequest request, HttpContext context, IManufacturingMasterDataStore store) =>

@@ -79,6 +79,9 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
             });
         });
         client = factory.CreateClient();
+        // Plan 2.1: GMP decision routes need an electronic signature. The test user signed in just now
+        // (TestAuthHandler auth_time), so every request also carries a signature reason.
+        client.DefaultRequestHeaders.Add(SignatureReasonHeader, DefaultSignatureReason);
         using (HisHopeTenantScope.Begin("http-integration-tenant"))
         using (var scope = factory.Services.CreateScope())
         {
@@ -1248,6 +1251,12 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
         /// <summary>Request header replacing the permission list: comma-separated codes, or "none".</summary>
         public const string PermissionsHeader = "X-Test-Permissions";
 
+        /// <summary>
+        /// Request header replacing the session's auth_time (unix seconds), or "none" to omit it.
+        /// By default the test user signed in interactively just now.
+        /// </summary>
+        public const string AuthTimeHeader = "X-Test-AuthTime";
+
         private static readonly string[] DefaultPermissions =
         [
             HisHopePermissions.Manufacturing.ProductionExecute,
@@ -1286,7 +1295,14 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
                 new("tenant_membership", "http-integration-tenant"),
                 new("tenant_membership", "selector-tenant"),
                 new("portal_class", "operator"),
+                new("amr", "pwd"),
+                new("amr", "mfa"),
             };
+            var authTime = Request.Headers[AuthTimeHeader].FirstOrDefault();
+            if (authTime != "none")
+                claims.Add(new Claim("auth_time", authTime is { Length: > 0 }
+                    ? authTime
+                    : DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
             claims.AddRange(permissions.Select(code => new Claim("permissions", code)));
             var identity = new ClaimsIdentity(claims, TestScheme);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));

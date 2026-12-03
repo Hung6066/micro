@@ -92,5 +92,9 @@ lại** để token có quyền mới.
 | 2.2 | Xong phần backend và trang "Nhật ký thay đổi" (quyền `manufacturing.audit.read`, migration 20261203105501 và 20261203120000) |
 | 2.3 | Xong báo cáo thu hồi, CSV, diễn tập thu hồi và trang "Thu hồi sản phẩm" (migration 20261203105743). Chưa có PDF; chưa có số liệu "đã giao" vì Manufacturing chưa nhận dữ liệu giao hàng |
 | 2.7 | Xong (commit a33c27f9): ẩn nút theo quyền, hộp xác nhận cho 15 thao tác không hoàn tác được |
-| 2.1, 2.4, 2.5, 2.6, 2.8 | Chưa bắt đầu |
+| 2.1 | Xong: chữ ký điện tử cho 9 loại quyết định (lý do + ý nghĩa + đăng nhập trong 5 phút, hash bản ghi), hộp ký và đăng nhập lại trên operator. Chưa bắt buộc MFA; quyết định và chữ ký lưu hai bước |
+| 2.4 | Xong: CSV cho lô, lệnh/mẻ sản xuất, kiểm tra chất lượng, sai lệch, CAPA, đơn mua; mỗi lần xuất ghi vào nhật ký. Chưa có PDF |
+| 2.5 | Xong ở API cho 17 danh sách (`page`/`pageSize`/`q`); trên operator mới áp cho bảng Lô |
+| 2.6 | Xong ở API (`rowVersion`, `If-Match`, 409 `concurrency_conflict`); operator chưa gửi `If-Match`, chỉ hiện thông báo khi xung đột |
+| 2.8 | Xong cho manufacturing: xóa mềm dòng đơn mua và kết quả kiểm nghiệm, job dọn dẹp sau 7 năm, không xóa nhật ký. Commerce chưa làm |
 | 3 | Chưa bắt đầu |

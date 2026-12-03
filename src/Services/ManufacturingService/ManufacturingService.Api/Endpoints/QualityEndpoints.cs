@@ -19,10 +19,21 @@ internal static class QualityEndpoints
     public static RouteGroupBuilder MapQualityEndpoints(this RouteGroupBuilder api)
     {
                 
-                api.MapGet("/lots/{lotId:guid}/quality-inspections", async (Guid lotId, string? tenantKey, int? limit, int? page, HttpContext context, IManufacturingProductionStore store, CancellationToken cancellationToken) =>
+                api.MapGet("/lots/{lotId:guid}/quality-inspections", async (Guid lotId, string? tenantKey, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingProductionStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     if (!TryResolveTenant(context, tenantKey, out var scopedTenant)) return Results.Forbid();
-                    return Results.Ok(await store.GetQualityInspectionsAsync(lotId, scopedTenant, limit ?? HisHopePaginationDefaults.QualityDefaultPageSize, page ?? HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    if (ManufacturingListHttp.IsLegacy(page, q) && string.IsNullOrWhiteSpace(status)) return Results.Ok(await store.GetQualityInspectionsAsync(lotId, scopedTenant, limit ?? HisHopePaginationDefaults.QualityDefaultPageSize, HisHopePaginationDefaults.FirstPage, cancellationToken));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.QualityDefaultPageSize, HisHopePaginationDefaults.SmallMaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListQualityInspectionsAsync(scopedTenant, new QualityInspectionListFilter(lotId, status), query, cancellationToken), query);
+                });
+
+                // Plan 2.5: every inspection of the tenant, newest first, optionally for one lot or status.
+                api.MapGet("/quality-inspections", async (Guid? lotId, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingListStore lists, CancellationToken cancellationToken) =>
+                {
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, HisHopePaginationDefaults.QualityDefaultPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListQualityInspectionsAsync(tenantKey, new QualityInspectionListFilter(lotId, status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/quality-inspections", async (CreateQualityInspectionRequest request, HttpContext context, IManufacturingQualityWorkflowStore store) =>
@@ -47,11 +58,13 @@ internal static class QualityEndpoints
                     return Results.Ok(store.GetInspectionPlanVersions(tenantKey, productSku, status, limit ?? 50));
                 });
 
-                api.MapGet("/quality-samples", (Guid? inspectionId, string? disposition, int? limit, HttpContext context, IManufacturingQualityWorkflowStore store) =>
+                api.MapGet("/quality-samples", async (Guid? inspectionId, string? disposition, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingQualityWorkflowStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
                     if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
-                    return Results.Ok(store.GetQualitySamples(tenantKey, inspectionId, disposition, limit ?? 100));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetQualitySamples(tenantKey, inspectionId, disposition, limit ?? 100));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 100, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListQualitySamplesAsync(tenantKey, new QualitySampleListFilter(inspectionId, disposition), query, cancellationToken), query);
                 });
 
                 api.MapPost("/quality-samples", async (CreateQualitySampleRequest request, HttpContext context, IManufacturingQualityWorkflowStore store) =>
@@ -110,11 +123,13 @@ internal static class QualityEndpoints
                     };
                 });
 
-                api.MapGet("/product-specifications", (string? productSku, string? status, int? limit, HttpContext context, IManufacturingQualityWorkflowStore store) =>
+                api.MapGet("/product-specifications", async (string? productSku, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingQualityWorkflowStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
                     if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
-                    return Results.Ok(store.GetProductSpecifications(tenantKey, productSku, status, limit ?? 50));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(store.GetProductSpecifications(tenantKey, productSku, status, limit ?? 50));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 50, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListProductSpecificationsAsync(tenantKey, new ProductSpecificationListFilter(productSku, status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/product-specifications", async (CreateProductSpecificationRequest request, HttpContext context, IManufacturingQualityWorkflowStore store) =>
@@ -135,11 +150,13 @@ internal static class QualityEndpoints
                     await ChangeProductSpecification(specificationId, "Retired", request, context, store));
 
                 
-                api.MapGet("/deviations", async (Guid? productionBatchId, string? status, int? limit, HttpContext context, IManufacturingQualityWorkflowStore store) =>
+                api.MapGet("/deviations", async (Guid? productionBatchId, string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingQualityWorkflowStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
                     var tenantKey = TenantClaim(context);
                     if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
-                    return Results.Ok(await store.GetDeviationsAsync(tenantKey, productionBatchId, status, limit ?? 50, context.RequestAborted));
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(await store.GetDeviationsAsync(tenantKey, productionBatchId, status, limit ?? 50, context.RequestAborted));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 50, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListDeviationsAsync(tenantKey, new DeviationListFilter(productionBatchId, status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/production-batches/{batchId:guid}/deviations", async (Guid batchId, CreateDeviationRequest request, HttpContext context, IManufacturingQualityWorkflowStore store) =>
@@ -173,9 +190,13 @@ internal static class QualityEndpoints
                     return Results.Ok(await store.GetDeviationStatusHistoryAsync(tenantKey, deviationId, context.RequestAborted));
                 });
 
-                api.MapGet("/capas", async (string? status, int? limit, HttpContext context, IManufacturingCapaStore store) =>
+                api.MapGet("/capas", async (string? status, int? limit, int? page, int? pageSize, string? q, HttpContext context, IManufacturingCapaStore store, IManufacturingListStore lists, CancellationToken cancellationToken) =>
                 {
-                    var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid(); return Results.Ok(await store.GetCapasAsync(tenantKey, status, limit ?? 200, context.RequestAborted));
+                    var tenantKey = TenantClaim(context);
+                    if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+                    if (ManufacturingListHttp.IsLegacy(page, q)) return Results.Ok(await store.GetCapasAsync(tenantKey, status, limit ?? 200, context.RequestAborted));
+                    var query = ManufacturingListHttp.Query(page, pageSize, limit, q, 200, HisHopePaginationDefaults.MaxPageSize);
+                    return ManufacturingListHttp.Respond(await lists.ListCapasAsync(tenantKey, new StatusListFilter(status), query, cancellationToken), query);
                 });
 
                 api.MapPost("/capas", async (CreateCapaRequest request, HttpContext context, IManufacturingCapaStore store) =>

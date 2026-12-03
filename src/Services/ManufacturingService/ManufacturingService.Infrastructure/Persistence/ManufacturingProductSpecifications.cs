@@ -72,5 +72,5 @@ public sealed partial class PostgresManufacturingStore : IManufacturingQualityWo
 
     private static ProductSpecificationDto ToDto(ManufacturingProductSpecificationEntity x) => new(
         x.Id, x.TenantKey, x.ProductSku, x.TargetMoisturePercent, x.Packaging, x.ShelfLifeDays, x.QcSpec,
-        x.Status, x.ApprovedBy, x.ApprovedAt, x.CreatedAt);
+        x.Status, x.ApprovedBy, x.ApprovedAt, x.CreatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
 }

@@ -180,10 +180,13 @@ builder.Services.AddCors(options =>
                   HisHopeProtocolConstants.Headers.CsrfToken,
                   HisHopeProtocolConstants.Headers.RequestedWith,
                   HisHopeProtocolConstants.Headers.Timezone,
-                  HisHopeProtocolConstants.Headers.Currency)
+                  HisHopeProtocolConstants.Headers.Currency,
+                  // Manufacturing electronic signatures (plan 2.1): the reason in, the signature id out.
+                  "X-Signature-Reason")
               .WithExposedHeaders(HisHopeProtocolConstants.Headers.Authorization,
                   HisHopeProtocolConstants.Headers.EntityTag,
-                  HisHopeProtocolConstants.Headers.CorrelationId)
+                  HisHopeProtocolConstants.Headers.CorrelationId,
+                  "X-Signature-Id")
               .AllowCredentials();
     });
 });

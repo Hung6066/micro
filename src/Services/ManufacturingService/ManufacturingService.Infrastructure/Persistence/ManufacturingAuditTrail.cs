@@ -95,7 +95,9 @@ public static class ManufacturingAuditChain
             foreach (var property in entry.Properties)
             {
                 var name = property.Metadata.Name;
-                if (string.Equals(name, "UpdatedAt", StringComparison.Ordinal) || property.IsTemporary)
+                // RowVersion (xmin, plan 2.6) is a database-assigned concurrency token, not record content.
+                if (string.Equals(name, "UpdatedAt", StringComparison.Ordinal) || property.IsTemporary ||
+                    string.Equals(name, "RowVersion", StringComparison.Ordinal))
                     continue;
 
                 object? oldValue;
@@ -398,6 +400,41 @@ public sealed class ManufacturingAuditTrailStore(IDbContextFactory<Manufacturing
 {
     public const int MaxPageSize = 200;
     private const int VerifyBatchSize = 1000;
+
+    /// <summary>Entity type of plan 2.4 export rows; the entity id is a fresh id per export.</summary>
+    public const string ExportEntityType = "ManufacturingExport";
+    public const string ExportAction = "Export";
+
+    public async Task<Guid> RecordExportAsync(string tenantKey, string actor, ManufacturingExportAuditEntry entry, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
+        ArgumentNullException.ThrowIfNull(entry);
+        var details = JsonSerializer.Serialize(new
+        {
+            list = entry.List,
+            format = entry.Format,
+            filters = entry.Filters.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value),
+            rows = entry.RowCount,
+            truncated = entry.Truncated,
+        });
+        var audit = new ManufacturingAuditEventEntity
+        {
+            Id = Guid.NewGuid(),
+            TenantKey = tenantKey.Trim(),
+            EntityType = ExportEntityType,
+            EntityId = Guid.NewGuid(),
+            Action = ExportAction,
+            Actor = actor.Trim(),
+            Details = details,
+            OccurredAt = DateTimeOffset.UtcNow,
+        };
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        db.AuditEvents.Add(audit);
+        // The context's save takes the tenant's chain lock and the interceptor links the row.
+        await db.SaveChangesAsync(cancellationToken);
+        return audit.Id;
+    }
 
     public async Task<PagedResult<ManufacturingAuditEventDto>> GetAuditEventsAsync(string tenantKey, ManufacturingAuditEventQuery query, CancellationToken cancellationToken)
     {
