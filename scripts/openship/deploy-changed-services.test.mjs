@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   changedServices,
+  describeFailure,
   isProjectBusy,
   isUnder,
   orderForDeploy,
@@ -92,4 +93,12 @@ test("a Dockerfile without a csproj maps its COPY sources", () => {
   writeFileSync(dockerfile, "FROM x AS build\nCOPY --chown=1:1 web/ ./web/\nCOPY [\"pkg/a.json\", \"./\"]\nCOPY --from=build /out /out\n");
   // The temp dir is outside the repo, so roots are filtered; only the shape is checked here.
   assert.ok(Array.isArray(serviceRoots({ name: "x", context: dir, dockerfile })));
+});
+
+test("failures say whether Cloudflare or OpenShip refused, without the body's noise", () => {
+  const edge = { headers: new Headers({ "cf-ray": "abc" }) };
+  assert.equal(describeFailure(edge, null, "error code: 1010  "), " from Cloudflare: error code: 1010");
+  const api = { headers: new Headers({ "cf-ray": "abc" }) };
+  assert.equal(describeFailure(api, { error: "Forbidden" }, "{}"), ": Forbidden");
+  assert.equal(describeFailure({ headers: new Headers() }, null, ""), "");
 });

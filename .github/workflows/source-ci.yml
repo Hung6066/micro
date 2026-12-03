@@ -128,6 +128,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOB_NAME: Deploy changed services to OpenShip
           PUSH_BEFORE: ${{ github.event.before }}
+          # Commit already live before the first automated deploy (set once by hand).
+          SEED_BASE: ${{ vars.OPENSHIP_DEPLOY_BASE }}
         run: |
           set -euo pipefail
           base=""
@@ -137,6 +139,9 @@ jobs:
             ok=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == env.JOB_NAME and .conclusion == "success")] | length')
             if [ "$ok" != "0" ] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then base="$sha"; break; fi
           done
+          if [ -z "$base" ] && [ -n "${SEED_BASE:-}" ] && git cat-file -e "${SEED_BASE}^{commit}" && git merge-base --is-ancestor "$SEED_BASE" "$GITHUB_SHA"; then
+            base="$SEED_BASE"
+          fi
           if [ -z "$base" ]; then
             # First automated deploy: only this push's own changes.
             if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$PUSH_BEFORE^{commit}"; then

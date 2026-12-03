@@ -180,19 +180,34 @@ async function api(method, path, body) {
   if (!token) throw new Error("OPENSHIP_TOKEN is required.");
   const response = await fetch(`${apiBase()}/api/v1${path}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    // An explicit User-Agent: Cloudflare in front of the dashboard rejects some default
+    // client signatures (error 1010) before the request reaches OpenShip.
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "User-Agent": "micro-openship-deploy/1",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
+  const text = await response.text();
   let json = null;
-  try { json = await response.json(); } catch { /* empty body */ }
-  return { status: response.status, json };
+  try { json = JSON.parse(text); } catch { /* not JSON, e.g. an edge error page */ }
+  return { status: response.status, json, detail: describeFailure(response, json, text) };
+}
+
+/** A short, secret-free description of a failed response: who answered and why. */
+export function describeFailure(response, json, text) {
+  const edge = response.headers.get("cf-ray") && !json ? " from Cloudflare" : "";
+  const reason = json?.error?.message ?? json?.error ?? json?.message ?? text.replace(/\s+/gu, " ").trim();
+  return `${edge}${reason ? `: ${String(reason).slice(0, 200)}` : ""}`;
 }
 
 async function resolveProject(ref) {
   for (let page = 1; page < 50; page++) {
-    const { status, json } = await api("GET", `/projects?page=${page}&perPage=100`);
-    if (status !== 200 || !Array.isArray(json?.data)) throw new Error(`OpenShip project list failed (HTTP ${status}).`);
+    const { status, json, detail } = await api("GET", `/projects?page=${page}&perPage=100`);
+    if (status !== 200 || !Array.isArray(json?.data)) throw new Error(`OpenShip project list failed (HTTP ${status})${detail}.`);
     const match = json.data.filter((p) => p?.id === ref || p?.slug === ref || p?.name === ref);
     if (match.length === 1) return match[0];
     if (match.length > 1) throw new Error(`OpenShip project ${ref} is ambiguous.`);
@@ -202,8 +217,8 @@ async function resolveProject(ref) {
 }
 
 async function resolveServiceIds(project) {
-  const { status, json } = await api("GET", `/projects/${encodeURIComponent(project.id)}/services`);
-  if (status !== 200 || !Array.isArray(json?.services)) throw new Error(`OpenShip service list failed (HTTP ${status}).`);
+  const { status, json, detail } = await api("GET", `/projects/${encodeURIComponent(project.id)}/services`);
+  if (status !== 200 || !Array.isArray(json?.services)) throw new Error(`OpenShip service list failed (HTTP ${status})${detail}.`);
   return Object.fromEntries(json.services.filter((s) => typeof s?.name === "string" && typeof s?.id === "string").map((s) => [s.name, s.id]));
 }
 
