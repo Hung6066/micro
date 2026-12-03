@@ -26,9 +26,9 @@ const services = [
   { name: "internal-operator-app", context: REPO_ROOT, dockerfile: r("internal-operator-app/Dockerfile") },
 ];
 
-test("a shared .NET library change deploys every service that references it, identityservice last", () => {
+test("a shared .NET library change deploys every service that references it, identityservice first", () => {
   const changed = changedServices(["src/Shared/Contracts/His.Hope.Contracts/Events/OrderPlaced.cs"], services);
-  assert.deepEqual(changed, ["commerceservice", "contentservice", "manufacturingservice", "identityservice"]);
+  assert.deepEqual(changed, ["identityservice", "commerceservice", "contentservice", "manufacturingservice"]);
 });
 
 test("a service-only change deploys just that service", () => {
@@ -65,8 +65,8 @@ test("path matching is by directory boundary", () => {
   assert.equal(isUnder("src/Shared/Core/His.Hope.CoreExtras/A.cs", "src/Shared/Core/His.Hope.Core"), false);
 });
 
-test("deploy order is stable and puts identityservice last", () => {
-  assert.deepEqual(orderForDeploy(["identityservice", "admin-app", "commerceservice", "admin-app"]), ["admin-app", "commerceservice", "identityservice"]);
+test("deploy order is stable and puts identityservice first", () => {
+  assert.deepEqual(orderForDeploy(["identityservice", "admin-app", "commerceservice", "admin-app"]), ["identityservice", "admin-app", "commerceservice"]);
 });
 
 test("a held project lock is waited for, other rejections are not", () => {

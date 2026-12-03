@@ -13,7 +13,8 @@
 //   closure, plus its Dockerfile.
 // - Other services: every COPY source in its Dockerfile (relative to the build context).
 // Each changed service is deployed on its own (a failed multi-service K3s rollout reverts
-// all of them); identityservice goes last. The first failure stops the run.
+// all of them); identityservice goes first, since its migrations seed the permissions
+// other services' new endpoints check. The first failure stops the run.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
@@ -22,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const TERMINAL_OK = new Set(["ready"]);
 const TERMINAL_FAILED = new Set(["failed", "cancelled", "canceled", "rejected", "rolled_back"]);
-const DEPLOY_LAST = ["identityservice"];
+const DEPLOY_FIRST = ["identityservice"];
 const IGNORED_FILE = /(^|\/)(README|CHANGELOG)[^/]*$|\.md$/iu;
 
 const toPosix = (path) => path.split(sep).join("/");
@@ -147,7 +148,7 @@ export function isUnder(file, root) {
   return root === "" || root === "." || file === root || file.startsWith(`${root}/`);
 }
 
-/** Changed services in deploy order (DEPLOY_LAST at the end). */
+/** Changed services in deploy order (DEPLOY_FIRST at the start). */
 export function changedServices(changedFiles, services) {
   const files = changedFiles.map(toPosix).filter((file) => !IGNORED_FILE.test(posix.basename(file)));
   const changed = services
@@ -158,7 +159,7 @@ export function changedServices(changedFiles, services) {
 
 export function orderForDeploy(names) {
   const unique = [...new Set(names)];
-  return [...unique.filter((n) => !DEPLOY_LAST.includes(n)), ...DEPLOY_LAST.filter((n) => unique.includes(n))];
+  return [...DEPLOY_FIRST.filter((n) => unique.includes(n)), ...unique.filter((n) => !DEPLOY_FIRST.includes(n))];
 }
 
 function gitChangedFiles(base, head) {
