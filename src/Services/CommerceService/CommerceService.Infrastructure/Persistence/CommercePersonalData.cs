@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using His.Hope.CommerceService.Application.Organizations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -153,19 +154,56 @@ public sealed class CommercePersonalData(IDbContextFactory<CommerceDbContext> db
 }
 
 /// <summary>
-/// Daily retention run (Commerce:Retention): notifications older than NotificationDays (default 365) and carts not
-/// touched for CartDays (default 180) are deleted. Enabled=false turns it off.
+/// Retention settings (<c>Commerce:Retention</c>), shared by every step of <see cref="CommerceRetentionWorker"/>.
+/// </summary>
+public sealed class CommerceRetentionOptions
+{
+    public const string SectionName = "Commerce:Retention";
+
+    /// <summary>false turns the whole daily run off.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Notifications older than this are deleted (Decree 13/2023: keep personal data no longer than needed). 30-3650.</summary>
+    public int NotificationDays { get; set; } = 365;
+
+    /// <summary>Carts not touched for this long are deleted. 7-3650.</summary>
+    public int CartDays { get; set; } = 180;
+
+    /// <summary>
+    /// Plan 2.8: business records soft-deleted longer ago than this are purged by <see cref="CommerceRetentionPurge"/>.
+    /// 1-100. The receivables ledger follows <see cref="LedgerYears"/>; the audit trail is never purged.
+    /// </summary>
+    public int Years { get; set; } = CommerceRetentionPurge.DefaultRetentionYears;
+
+    /// <summary>
+    /// Receivables ledger rows (invoices, payments, credit notes, adjustments) are kept this many years from their
+    /// document date before <see cref="CommerceRetentionPurge"/> may remove them. Default and minimum 10 (Vietnamese
+    /// accounting law); a lower value is raised to 10.
+    /// </summary>
+    public int LedgerYears { get; set; } = CommerceRetentionPurge.DefaultLedgerYears;
+}
+
+/// <summary>
+/// Daily retention run (<see cref="CommerceRetentionOptions"/>): notifications older than NotificationDays (default 365)
+/// and carts not touched for CartDays (default 180) are deleted per tenant; then rows soft-deleted longer ago than
+/// Years (default 7), and ledger rows older than LedgerYears (default 10), are purged across tenants by
+/// <see cref="CommerceRetentionPurge"/> (plan 2.8).
+/// Enabled=false turns it off.
 /// </summary>
 public sealed class CommerceRetentionWorker(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
+    IOptions<CommerceRetentionOptions> options,
     ILogger<CommerceRetentionWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!configuration.GetValue("Commerce:Retention:Enabled", true)) return;
-        var notificationAge = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Commerce:Retention:NotificationDays", 365), 30, 3650));
-        var cartAge = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Commerce:Retention:CartDays", 180), 7, 3650));
+        var settings = options.Value;
+        if (!settings.Enabled) return;
+        var notificationAge = TimeSpan.FromDays(Math.Clamp(settings.NotificationDays, 30, 3650));
+        var cartAge = TimeSpan.FromDays(Math.Clamp(settings.CartDays, 7, 3650));
+        var retentionYears = Math.Clamp(settings.Years, 1, 100);
+        var ledgerYears = Math.Clamp(settings.LedgerYears, CommerceRetentionPurge.MinimumLedgerYears, 100);
         var tenants = configuration.GetSection("Commerce:Organizations:ApprovalExpiryTenants").Get<string[]>() is { Length: > 0 } configured
             ? configured
             : [configuration["Commerce:BuyerInvitations:BuyerTenantKey"] is { Length: > 0 } buyerTenant ? buyerTenant : "manufacturing"];
@@ -179,7 +217,7 @@ public sealed class CommerceRetentionWorker(
                 try
                 {
                     using var scope = scopeFactory.CreateScope();
-                    if (scope.ServiceProvider.GetService<CommercePersonalData>() is not { } personalData) return;
+                    if (scope.ServiceProvider.GetService<CommercePersonalData>() is not { } personalData) break;
                     var (notifications, carts) = await personalData.PurgeAsync(tenant, notificationAge, cartAge, stoppingToken);
                     if (notifications + carts > 0)
                         logger.LogInformation("Retention removed {Notifications} notification(s) and {Carts} cart(s) in tenant {Tenant}", notifications, carts, tenant);
@@ -188,6 +226,24 @@ public sealed class CommerceRetentionWorker(
                 {
                     logger.LogWarning(ex, "Retention run failed for tenant {Tenant}; retrying tomorrow", tenant);
                 }
+            }
+
+            // Plan 2.8: soft-deleted business records past retention. Discovers its own tenants (ADR 019).
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                if (scope.ServiceProvider.GetService<CommerceRetentionPurge>() is { } purge)
+                {
+                    var summary = await purge.PurgeAsync(DateTimeOffset.UtcNow, retentionYears, ledgerYears, stoppingToken);
+                    if (summary.Total > 0)
+                        logger.LogInformation(
+                            "Retention purged soft-deleted records older than {RetentionYears} years and ledger rows older than {LedgerYears} years: {@Summary}",
+                            retentionYears, ledgerYears, summary);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Soft-deleted record purge failed; retrying tomorrow");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

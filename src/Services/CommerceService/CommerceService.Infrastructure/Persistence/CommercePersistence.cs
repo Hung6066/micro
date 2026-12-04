@@ -40,6 +40,10 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceReceivableEntryEntity> ReceivableEntries => Set<CommerceReceivableEntryEntity>();
     public DbSet<CommerceComplaintEntity> Complaints => Set<CommerceComplaintEntity>();
 
+    /// <summary>Plan 2.8: every Commerce context soft-deletes business records and refuses to delete legal ones.</summary>
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.AddInterceptors(CommerceSoftDeleteInterceptor.Instance);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         CommerceOrganizationModel.Configure(modelBuilder);
@@ -233,6 +237,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.HasIndex(x => new { x.TenantKey, x.OrderId }).IsUnique();
             entity.HasIndex(x => new { x.TenantKey, x.IdempotencyKey }).IsUnique();
         });
+        CommerceRecordRetention.Configure(modelBuilder);
     }
 }
 
@@ -1426,10 +1431,22 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceReceivablesStore>();
         services.AddSingleton<CommerceBankStatementImport>();
         services.AddSingleton<CommercePersonalData>();
+        services.AddOptions<CommerceRetentionOptions>().Bind(configuration.GetSection(CommerceRetentionOptions.SectionName));
         services.AddSingleton<CommerceComplaintStore>();
         services.AddHostedService<CommerceRetentionWorker>();
         services.AddSingleton<CommerceAccountingExport>();
         services.AddHostedService<CommerceApprovalExpiryWorker>();
+        // Plan 2.8: read-only cross-tenant login for retention tenant discovery (TenantRls:CrossTenantVaultRole,
+        // or the static TenantRls:CrossTenantConnectionName); never used for tenant work.
+        services.AddHisHopeTenantRlsCrossTenantDbContextFactory<CommerceDbContext>(
+            "commerce",
+            npgsql => npgsql.MigrationsAssembly(typeof(CommerceDbContext).Assembly.GetName().Name));
+        services.AddSingleton(sp => new CommerceRetentionPurge(
+            sp.GetRequiredService<IHisHopeDbContextFactory<CommerceDbContext>>(),
+            sp.GetRequiredService<IOptions<TenantRlsOptions>>(),
+            sp.GetService<His.Hope.AspNetCore.Tenancy.ITenantPlacementRegistry>(),
+            sp.GetRequiredService<ILogger<CommerceRetentionPurge>>(),
+            sp.GetService<TenantRlsCrossTenantDbContextFactory<CommerceDbContext>>()));
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrderApprovalPersistence, PostgresCommerceOrderApprovalPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();
