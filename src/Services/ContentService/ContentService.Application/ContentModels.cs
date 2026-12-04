@@ -115,3 +115,5 @@ public sealed record CreatePartnershipInquiryRequest(
 public sealed record UpdateInquiryStatusRequest(string Status);
 
 public sealed record SubscribeNewsletterRequest(string Email);
+
+public sealed record UnsubscribeNewsletterRequest(string Email);

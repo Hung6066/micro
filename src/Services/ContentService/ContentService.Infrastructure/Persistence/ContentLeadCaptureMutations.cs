@@ -104,4 +104,20 @@ public sealed partial class PostgresContentStore
         db.SaveChanges();
         return new NewsletterSubscriptionDto(entity.Id, entity.TenantKey, entity.Email, entity.SubscribedAt);
     }
+
+    /// <summary>
+    /// Removes the e-mail from the tenant's newsletter list (consent withdrawn: the address is not
+    /// kept). Idempotent: an address that is not subscribed is a no-op. Callers must not reveal
+    /// which case happened.
+    /// </summary>
+    public void UnsubscribeNewsletter(string tenantKey, string email)
+    {
+        tenantKey = ContentTenantGuard.Require(tenantKey);
+        using var db = dbFactory.CreateDbContext();
+        var normalized = email.Trim().ToLowerInvariant();
+        var existing = db.NewsletterSubscriptions.FirstOrDefault(x => x.TenantKey == tenantKey && x.Email == normalized);
+        if (existing is null) return;
+        db.NewsletterSubscriptions.Remove(existing);
+        db.SaveChanges();
+    }
 }

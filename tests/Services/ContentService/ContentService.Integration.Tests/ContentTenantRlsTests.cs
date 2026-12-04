@@ -175,6 +175,35 @@ public sealed class ContentTenantRlsTests(ContentTenantRlsFixture fixture) : ICl
         Assert.All(store.ListArticles(TenantA, publishedOnly: false, locale: null), article => Assert.Equal(TenantA, article.TenantKey));
     }
 
+    [Fact]
+    public void Newsletter_unsubscribe_removes_the_address_only_in_the_callers_tenant()
+    {
+        var store = new PostgresContentStore(Db.Factory(Db.OwnerConnectionString));
+        var email = $"both-{Guid.NewGuid():N}@example.test";
+        foreach (var tenant in new[] { TenantA, TenantB })
+        {
+            using var scope = HisHopeTenantScope.Begin(tenant);
+            store.SubscribeNewsletter(tenant, email);
+        }
+
+        using (HisHopeTenantScope.Begin(TenantA))
+        {
+            store.UnsubscribeNewsletter(TenantA, email);
+            store.UnsubscribeNewsletter(TenantA, email);
+        }
+
+        using (HisHopeTenantScope.Begin(TenantA))
+        {
+            using var db = Db.CreateContext(Db.OwnerConnectionString);
+            Assert.False(db.NewsletterSubscriptions.Any(x => x.Email == email));
+        }
+        using (HisHopeTenantScope.Begin(TenantB))
+        {
+            using var db = Db.CreateContext(Db.OwnerConnectionString);
+            Assert.True(db.NewsletterSubscriptions.Any(x => x.TenantKey == TenantB && x.Email == email));
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("  ")]

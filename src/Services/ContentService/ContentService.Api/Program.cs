@@ -172,6 +172,21 @@ contentPublic.MapPost("/newsletter/subscriptions", (
     return Results.Ok(store.SubscribeNewsletter(tenantKey, request.Email));
 });
 
+// Withdrawal of newsletter consent by e-mail. Anonymous like subscribe (and behind the same gateway
+// rate limit); always 204 whether or not the address was subscribed, so it cannot probe the list.
+contentPublic.MapPost("/newsletter/unsubscriptions", (
+    HttpContext context,
+    PostgresContentStore store,
+    [FromBody] UnsubscribeNewsletterRequest request) =>
+{
+    if (ContentPolicies.ValidateNewsletterEmail(request.Email) is not null)
+        return ContentProblem(StatusCodes.Status400BadRequest, "validation_failed");
+
+    var tenantKey = ContentHttpExtensions.ResolvePublicTenant(context);
+    store.UnsubscribeNewsletter(tenantKey, request.Email);
+    return Results.NoContent();
+});
+
 app.MapGet("/api/v1/content/sitemap.xml", (HttpContext context, PostgresContentStore store) =>
 {
     var tenantKey = ContentHttpExtensions.ResolvePublicTenant(context);

@@ -101,6 +101,47 @@ public sealed class ContentPublicApiTests : IClassFixture<WebApplicationFactory<
     }
 
     [Fact]
+    public async Task Newsletter_unsubscribe_answers_the_same_whether_or_not_the_email_is_subscribed()
+    {
+        var client = _factory.CreateClient();
+        var email = $"reader-{Guid.NewGuid():N}@example.test";
+        const string tenant = "?tenantKey=customer-factory-x";
+
+        var subscribed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/subscriptions{tenant}", new SubscribeNewsletterRequest(email));
+        Assert.Equal(HttpStatusCode.OK, subscribed.StatusCode);
+        var first = await subscribed.Content.ReadFromJsonAsync<NewsletterSubscriptionDto>();
+
+        // Mixed case and spaces still match the stored (normalized) address.
+        var removed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/unsubscriptions{tenant}", new UnsubscribeNewsletterRequest($"  {email.ToUpperInvariant()} "));
+        var unknown = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/unsubscriptions{tenant}", new UnsubscribeNewsletterRequest($"nobody-{Guid.NewGuid():N}@example.test"));
+        var again = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/unsubscriptions{tenant}", new UnsubscribeNewsletterRequest(email));
+
+        foreach (var response in new[] { removed, unknown, again })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Equal("", await response.Content.ReadAsStringAsync());
+        }
+
+        // The address was deleted: subscribing again creates a new subscription.
+        var resubscribed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/subscriptions{tenant}", new SubscribeNewsletterRequest(email));
+        var second = await resubscribed.Content.ReadFromJsonAsync<NewsletterSubscriptionDto>();
+        Assert.NotEqual(first!.Id, second!.Id);
+    }
+
+    [Fact]
+    public async Task Newsletter_unsubscribe_rejects_an_invalid_email()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/content/public/newsletter/unsubscriptions?tenantKey=customer-factory-x",
+            new UnsubscribeNewsletterRequest("not-an-email"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("validation_failed", problem.GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
     public async Task Sitemap_xml_is_available()
     {
         var client = _factory.CreateClient();
