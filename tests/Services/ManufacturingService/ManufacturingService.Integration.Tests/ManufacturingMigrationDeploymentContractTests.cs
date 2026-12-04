@@ -5,8 +5,12 @@ namespace ManufacturingService.Integration.Tests;
 
 public sealed class ManufacturingMigrationDeploymentContractTests
 {
+    /// <summary>
+    /// Plan 3.7: production migrations run once, as an OpenShip preDeploy Job, before any
+    /// new replica starts; replicas never migrate at startup.
+    /// </summary>
     [Fact]
-    public void ProductionManufacturingRunsMigrationsAtServiceStartupWithoutOpenShipHook()
+    public void ProductionManufacturingMigratesInAnOpenShipPreDeployJobNotAtStartup()
     {
         var repositoryRoot = FindRepositoryRoot();
         var compose = File.ReadAllText(Path.Combine(repositoryRoot, "docker", "docker-compose.openship.yml"));
@@ -15,7 +19,7 @@ public sealed class ManufacturingMigrationDeploymentContractTests
             @"(?ms)^  manufacturingservice:\r?\n(?<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\z)");
         Assert.True(service.Success, "Compose must declare manufacturingservice.");
         Assert.Matches(
-            @"(?m)^\s+Persistence__RunMigrationsOnStartup:\s*['""]?true['""]?\s*$",
+            @"(?m)^\s+Persistence__RunMigrationsOnStartup:\s*['""]?false['""]?\s*$",
             service.Groups["body"].Value);
 
         var openShip = File.ReadAllText(Path.Combine(repositoryRoot, "openship.yaml"));
@@ -23,7 +27,13 @@ public sealed class ManufacturingMigrationDeploymentContractTests
             openShip,
             @"(?ms)^preDeploy:\r?\n(?<body>.*?)(?=^[A-Za-z][A-Za-z0-9_-]*:\s*$|\z)");
         Assert.True(preDeploy.Success, "OpenShip must declare its preDeploy configuration.");
-        Assert.DoesNotMatch(@"(?m)^\s+service:\s*manufacturingservice\s*$", preDeploy.Groups["body"].Value);
+        var job = Regex.Split(preDeploy.Groups["body"].Value, @"(?m)^\s+-\s+(?=kind:)")
+            .SingleOrDefault(item => Regex.IsMatch(item, @"(?m)^\s*service:\s*manufacturingservice\s*$"));
+        Assert.True(job is not null, "OpenShip must run a manufacturingservice preDeploy Job.");
+        Assert.Matches(@"(?m)^kind:\s*database-migration\s*$", job!);
+        Assert.Matches(
+            @"argv:\s*\[dotnet,\s*ManufacturingService\.Api\.dll,\s*--Persistence:MigrationOnly=true\]",
+            job);
     }
 
     private static string FindRepositoryRoot()

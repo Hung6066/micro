@@ -72,6 +72,7 @@ jobs:
           npm run build:shared
           npm --workspace @his-hope/frontend-foundation run test -- --watch=false --browsers=ChromeHeadless
           npm --prefix admin-app run test -- --watch=false --browsers=ChromeHeadless
+          npm --workspace internal-operator-app run test -- --watch=false --browsers=ChromeHeadless
 
   source-security:
     name: Source security scan
@@ -91,11 +92,70 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
+  integration:
+    name: Integration tests for changed services
+    # Only where a deploy can follow; each service selected for deploy must pass its
+    # Testcontainers suite (Postgres, RabbitMQ, Redis) first.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/developer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    # ContentService suites use a server, not Testcontainers (DATABASE_CONTENT_URL).
+    services:
+      postgres:
+        image: postgres:16.14
+        env:
+          POSTGRES_PASSWORD: integration-test-only
+          POSTGRES_USER: postgres
+          POSTGRES_DB: contentdb
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d contentdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.404'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.14.0'
+      - name: Find the last deployed commit
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SEED_BASE: ${{ vars.OPENSHIP_DEPLOY_BASE }}
+        run: |
+          base="$(bash scripts/openship/find-deploy-base.sh)"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Run the integration tests of the services that will deploy
+        env:
+          VSTEST_CONNECTION_TIMEOUT: '300'
+          DATABASE_CONTENT_URL: Host=localhost;Port=5433;Database=contentdb;Username=postgres;Password=integration-test-only
+          CONTENT_TEST_POSTGRES_CONNECTION: Host=localhost;Port=5433;Database=contentdb;Username=postgres;Password=integration-test-only
+        run: |
+          set -euo pipefail
+          node scripts/openship/deploy-changed-services.mjs --base "${{ steps.base.outputs.base }}" --head "$GITHUB_SHA" --integration-tests > "$RUNNER_TEMP/integration-projects.txt"
+          if [ ! -s "$RUNNER_TEMP/integration-projects.txt" ]; then echo "No deploying service has an integration suite."; exit 0; fi
+          while read -r project; do
+            echo "::group::$project"
+            dotnet test "$project" --configuration Release --logger "console;verbosity=minimal" -warnAsError:NU1903 -warnAsError:NU1904
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/integration-projects.txt"
+
   deploy:
     name: Deploy changed services to OpenShip
     # Only after every gate above passed, only for pushes to developer, and only when
     # the repository variable OPENSHIP_AUTO_DEPLOY is "true" (off by default).
-    needs: [backend, frontend, source-security]
+    needs: [backend, frontend, source-security, integration]
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/developer' &&
@@ -126,34 +186,11 @@ jobs:
         id: base
         env:
           GH_TOKEN: ${{ github.token }}
-          JOB_NAME: Deploy changed services to OpenShip
           PUSH_BEFORE: ${{ github.event.before }}
-          # Commit already live before the first automated deploy (set once by hand).
           SEED_BASE: ${{ vars.OPENSHIP_DEPLOY_BASE }}
         run: |
-          set -euo pipefail
-          base=""
-          # GitHub API reads are retried: a transient 5xx must not fail the deploy.
-          gh_retry() { for i in 1 2 3 4 5; do gh "$@" && return 0; sleep $((i * 10)); done; return 1; }
-          # Newest completed push run on developer whose deploy job succeeded.
-          for run in $(gh_retry api "repos/${GITHUB_REPOSITORY}/actions/workflows/source-ci.yml/runs?branch=developer&event=push&status=completed&per_page=50"                 --jq '.workflow_runs[] | select(.id != '"${GITHUB_RUN_ID}"') | "\(.id):\(.head_sha)"'); do
-            id="${run%%:*}"; sha="${run#*:}"
-            ok=$(gh_retry api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --jq '[.jobs[] | select(.name == env.JOB_NAME and .conclusion == "success")] | length')
-            if [ "$ok" != "0" ] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then base="$sha"; break; fi
-          done
-          if [ -z "$base" ] && [ -n "${SEED_BASE:-}" ] && git cat-file -e "${SEED_BASE}^{commit}" && git merge-base --is-ancestor "$SEED_BASE" "$GITHUB_SHA"; then
-            base="$SEED_BASE"
-          fi
-          if [ -z "$base" ]; then
-            # First automated deploy: only this push's own changes.
-            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$PUSH_BEFORE^{commit}"; then
-              base="$PUSH_BEFORE"
-            else
-              base="$(git rev-parse "${GITHUB_SHA}^")"
-            fi
-          fi
+          base="$(bash scripts/openship/find-deploy-base.sh)"
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          echo "Deploying changes ${base:0:12}..${GITHUB_SHA:0:12}"
       - name: Deploy changed services at the tested commit
         env:
           OPENSHIP_TOKEN: ${{ secrets.OPENSHIP_TOKEN }}

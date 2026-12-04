@@ -24,6 +24,13 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const TERMINAL_OK = new Set(["ready"]);
 const TERMINAL_FAILED = new Set(["failed", "cancelled", "canceled", "rejected", "rolled_back"]);
 const DEPLOY_FIRST = ["identityservice"];
+/** Integration test project that must pass before each service deploys (CI job "integration"). */
+export const INTEGRATION_TESTS = {
+  identityservice: "tests/IdentityService/IdentityService.IntegrationTests/IdentityService.IntegrationTests.csproj",
+  commerceservice: "tests/Services/CommerceService/CommerceService.Integration.Tests/CommerceService.Integration.Tests.csproj",
+  contentservice: "tests/Services/ContentService/ContentService.Integration.Tests/ContentService.Integration.Tests.csproj",
+  manufacturingservice: "tests/Services/ManufacturingService/ManufacturingService.Integration.Tests/ManufacturingService.Integration.Tests.csproj",
+};
 const IGNORED_FILE = /(^|\/)(README|CHANGELOG)[^/]*$|\.md$/iu;
 
 const toPosix = (path) => path.split(sep).join("/");
@@ -45,6 +52,7 @@ export function parseArgs(argv) {
     else if (arg === "--services") opts.services = next().split(",").map((s) => s.trim()).filter(Boolean);
     else if (arg === "--compose-json") opts.composeJson = next();
     else if (arg === "--dry-run") opts.dryRun = true;
+    else if (arg === "--integration-tests") opts.integrationTests = true;
     else throw new Error(`Unknown argument ${arg}.`);
   }
   for (const key of ["base", "head"]) {
@@ -149,6 +157,27 @@ export function isUnder(file, root) {
 }
 
 /** Changed services in deploy order (DEPLOY_FIRST at the start). */
+/** preDeploy entries of openship.yaml, keyed by service: the text of each `- kind:` item. */
+export function preDeployEntries(yamlText) {
+  const entries = new Map();
+  const section = /^preDeploy:\s*$([\s\S]*?)(?=^\S|(?![\s\S]))/mu.exec(yamlText ?? "")?.[1] ?? "";
+  for (const item of section.split(/^\s*-\s+(?=kind:)/mu).slice(1)) {
+    const service = /^\s*service:\s*(\S+)\s*$/mu.exec(item)?.[1];
+    if (service) entries.set(service, [...(entries.get(service) ?? []), item.trim().replace(/\s+/gu, " ")]);
+  }
+  return entries;
+}
+
+/** Services whose preDeploy jobs were added or changed: their next deploy must run them. */
+export function preDeployChangedServices(beforeYaml, afterYaml) {
+  const before = preDeployEntries(beforeYaml);
+  return [...preDeployEntries(afterYaml)].filter(([name, items]) => JSON.stringify(items) !== JSON.stringify(before.get(name))).map(([name]) => name);
+}
+
+function gitShow(rev, path) {
+  try { return execFileSync("git", ["show", `${rev}:${path}`], { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; }
+}
+
 export function changedServices(changedFiles, services) {
   const files = changedFiles.map(toPosix).filter((file) => !IGNORED_FILE.test(posix.basename(file)));
   const changed = services
@@ -324,7 +353,16 @@ async function main() {
     if (unknown.length) throw new Error(`Unknown service(s): ${unknown.join(", ")}.`);
     targets = orderForDeploy(opts.services);
   } else {
-    targets = changedServices(gitChangedFiles(opts.base, opts.head), services);
+    const changedFiles = gitChangedFiles(opts.base, opts.head);
+    const preDeploy = changedFiles.includes("openship.yaml")
+      ? preDeployChangedServices(gitShow(opts.base, "openship.yaml"), gitShow(opts.head, "openship.yaml"))
+      : [];
+    targets = orderForDeploy([...changedServices(changedFiles, services), ...preDeploy.filter((name) => services.some((s) => s.name === name))]);
+  }
+  if (opts.integrationTests) {
+    // One project path per line on stdout, for the CI integration job.
+    for (const name of targets) if (INTEGRATION_TESTS[name]) console.log(INTEGRATION_TESTS[name]);
+    return;
   }
   console.log(`services to deploy (${targets.length}): ${targets.join(", ") || "none"}`);
   if (opts.dryRun || targets.length === 0) return;

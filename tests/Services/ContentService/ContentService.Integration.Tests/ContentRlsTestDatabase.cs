@@ -68,6 +68,9 @@ public sealed class ContentRlsTestDatabase
             await ExecuteAsync(connection, $"""
                 DO $roles$
                 BEGIN
+                    -- Suites create these shared roles in parallel; serialize the check-then-create
+                    -- (otherwise: 23505 on pg_authid_rolname_index).
+                    PERFORM pg_advisory_xact_lock(hashtext('content-rls-test-roles'));
                     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{OwnerRole}') THEN
                         CREATE ROLE {OwnerRole} LOGIN PASSWORD '{Password}' NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
                     END IF;

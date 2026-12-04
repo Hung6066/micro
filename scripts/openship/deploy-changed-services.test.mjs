@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import {
   busyDeploymentId,
   changedServices,
+  INTEGRATION_TESTS,
   describeFailure,
   isProjectBusy,
   isSameDeploy,
   isUnder,
   orderForDeploy,
+  preDeployChangedServices,
   parseArgs,
   serviceRoots,
 } from "./deploy-changed-services.mjs";
@@ -114,4 +116,30 @@ test("a deploy whose start request timed out is adopted, not started twice", () 
   assert.equal(isSameDeploy({ ...dep, commitSha: "c".repeat(40) }, "svc_gw", head), false);
   assert.equal(isSameDeploy({ ...dep, meta: { targetServiceIds: ["svc_gw", "svc_x"] } }, "svc_gw", head), false);
   assert.equal(isSameDeploy({ ...dep, status: "failed" }, "svc_gw", head), false);
+});
+
+test("a service whose preDeploy job was added or changed is redeployed so the job runs", () => {
+  const before = [
+    "composePath: x",
+    "preDeploy:",
+    "  - kind: database-migration",
+    "    service: identityservice",
+    "    argv: [dotnet, I.dll, --Persistence:MigrationOnly=true]",
+    "    timeoutSeconds: 1800",
+    "",
+  ].join("\n");
+  const after = before + [
+    "  - kind: database-migration",
+    "    service: contentservice",
+    "    argv: [dotnet, C.dll, --Persistence:MigrationOnly=true]",
+    "    timeoutSeconds: 1800",
+    "",
+  ].join("\n");
+  assert.deepEqual(preDeployChangedServices(before, after), ["contentservice"]);
+  assert.deepEqual(preDeployChangedServices(after, after.replace("timeoutSeconds: 1800\n  - kind", "timeoutSeconds: 900\n  - kind")), ["identityservice"]);
+  assert.deepEqual(preDeployChangedServices(after, after + "\n# comment\n"), []);
+});
+
+test("every integration test project the CI job runs exists", () => {
+  for (const [service, project] of Object.entries(INTEGRATION_TESTS)) assert.ok(existsSync(r(project)), `${service}: ${project}`);
 });

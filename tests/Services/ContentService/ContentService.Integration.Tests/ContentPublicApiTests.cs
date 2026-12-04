@@ -24,6 +24,8 @@ public sealed class ContentPublicApiTests : IClassFixture<WebApplicationFactory<
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:ContentDb", ContentTestDatabase.ConnectionString);
+            // The suite owns its database: migrate it when the test host starts.
+            builder.UseSetting("Persistence:RunMigrationsOnStartup", "true");
             builder.UseSetting("TenantRls:Enabled", ContentTestDatabase.TenantRlsEnabled ? "true" : "false");
         });
 
@@ -117,6 +119,8 @@ public sealed class ContentManageApiTests : IClassFixture<WebApplicationFactory<
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:ContentDb", ContentTestDatabase.ConnectionString);
+            // The suite owns its database: migrate it when the test host starts.
+            builder.UseSetting("Persistence:RunMigrationsOnStartup", "true");
             builder.UseSetting("TenantRls:Enabled", ContentTestDatabase.TenantRlsEnabled ? "true" : "false");
             builder.ConfigureServices(services =>
             {
