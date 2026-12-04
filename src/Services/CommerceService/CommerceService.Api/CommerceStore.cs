@@ -18,7 +18,8 @@ public sealed record ProductDto(
     string ImageUrl = "",
     IReadOnlyList<string>? GalleryImageUrls = null,
     bool IsActive = true,
-    string SalesUomCode = "");
+    string SalesUomCode = "",
+    uint Version = 0);
 
 public sealed record ProductCatalogItemDto(
     Guid Id,
@@ -116,7 +117,8 @@ public sealed record RfqDto(
     DateTimeOffset? RespondedAt,
     IReadOnlyList<RfqLineDto> Lines,
     DateTimeOffset? ValidUntil = null,
-    DateTimeOffset? BuyerDecidedAt = null);
+    DateTimeOffset? BuyerDecidedAt = null,
+    uint Version = 0);
 
 public sealed record CreateRfqRequest(string Message, IReadOnlyList<RfqLineDto> Lines);
 

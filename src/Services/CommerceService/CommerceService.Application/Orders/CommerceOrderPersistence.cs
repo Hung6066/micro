@@ -70,7 +70,8 @@ public sealed record CommerceProductSnapshot(
     string ImageUrl = "",
     IReadOnlyList<string>? GalleryImageUrls = null,
     bool IsActive = true,
-    string SalesUomCode = "");
+    string SalesUomCode = "",
+    uint Version = 0);
 
 /// <summary>Read-only copy of a Manufacturing product master row (source of truth: ManufacturingService).</summary>
 public sealed record CommerceManufacturingProductSnapshot(
@@ -122,7 +123,8 @@ public sealed record CommerceRfqSnapshot(
     IReadOnlyList<CommerceRfqLineSnapshot> Lines,
     DateTimeOffset? ValidUntil = null,
     DateTimeOffset? BuyerDecidedAt = null,
-    Guid? OrganizationId = null);
+    Guid? OrganizationId = null,
+    uint Version = 0);
 
 public sealed record CommerceRfqLineSnapshot(Guid ProductId, int Quantity, string? Notes);
 
@@ -145,12 +147,26 @@ public sealed record CommerceOrderView(
     int RequiredApprovals = 0,
     string ApprovalStatus = "not_required");
 
+/// <summary>What placing an order changes besides the order itself: the buyer's cart is emptied and they are notified.</summary>
+public sealed record CommerceOrderPlacementEffects(string CartOwnerKey, CommerceNotificationSnapshot? Notification);
+
 public interface ICommerceOrderPersistence
 {
     Task SaveOrderAndOutboxAsync(
         CommerceOrderSnapshot order,
         CommerceOrderPlacedV1 @event,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves a new order and applies <paramref name="effects"/> in the same transaction, so an order is never
+    /// placed while its cart stays full (a second checkout would order it again). Applied only when the order is new.
+    /// </summary>
+    Task SaveOrderAndOutboxAsync(
+        CommerceOrderSnapshot order,
+        CommerceOrderPlacedV1 @event,
+        CommerceOrderPlacementEffects effects,
+        CancellationToken cancellationToken = default) =>
+        SaveOrderAndOutboxAsync(order, @event, cancellationToken);
 
     Task<IReadOnlyList<CommerceOrderView>> GetOrdersAsync(
         string tenantKey,

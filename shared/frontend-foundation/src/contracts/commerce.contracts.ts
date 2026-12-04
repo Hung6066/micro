@@ -78,6 +78,8 @@ export interface HisHopeCommerceRfqDto {
   /** Until when the buyer can accept the quote. */
   validUntil?: string | null;
   buyerDecidedAt?: string | null;
+  /** Row version for If-Match on the operator's reply. */
+  version?: number | null;
 }
 
 export interface HisHopeCommerceRfqListResponse {

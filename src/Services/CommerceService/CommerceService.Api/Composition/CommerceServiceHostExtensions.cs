@@ -67,6 +67,7 @@ internal static class CommerceServiceHostExtensions
         app.UseDpopAccessTokenValidation();
         app.UseAuthorization();
         app.UseCommerceSecurity();
+        app.UseMiddleware<His.Hope.CommerceService.Api.Middleware.CommerceConcurrencyMiddleware>();
         app.UseHisHopeTenantScope();
         return app;
     }

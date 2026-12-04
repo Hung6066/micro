@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { HttpClient, HttpParams } from "@angular/common/http";
+import { HttpClient, HttpHeaders, HttpParams } from "@angular/common/http";
 import {
   HisHopeCommerceRfqDto,
   HisHopeCommerceRfqListResponse,
@@ -26,6 +26,8 @@ export interface CommerceProduct {
   galleryImageUrls?: string[] | null;
   isActive: boolean;
   salesUomCode?: string | null;
+  /** Row version; sent back as If-Match so a stale form cannot overwrite someone else's change. */
+  version?: number;
 }
 
 /** A selling product joined with the factory master row it is linked to by SKU. */
@@ -198,8 +200,9 @@ export class CommerceApiService {
     return this.http.get<HisHopeCommerceOrderListResponse>(`${this.base}/orders`);
   }
 
-  respondToRfq(rfqId: string, body: HisHopeRespondCommerceRfqRequest) {
-    return this.http.patch<HisHopeCommerceRfqDto>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/respond`, body);
+  respondToRfq(rfqId: string, body: HisHopeRespondCommerceRfqRequest, version?: number) {
+    return this.http.patch<HisHopeCommerceRfqDto>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/respond`, body,
+      { headers: ifMatch(version) });
   }
 
   getCustomers(search: string, page: number, pageSize = 50) {
@@ -296,7 +299,14 @@ export class CommerceApiService {
     return this.http.post<CommerceProduct>(`${this.base}/admin/products`, body);
   }
 
-  updateProduct(productId: string, body: UpsertCommerceProductRequest) {
-    return this.http.put<CommerceProduct>(`${this.base}/admin/products/${productId}`, body);
+  updateProduct(productId: string, body: UpsertCommerceProductRequest, version?: number) {
+    return this.http.put<CommerceProduct>(`${this.base}/admin/products/${productId}`, body, { headers: ifMatch(version) });
   }
+}
+
+/** If-Match for optimistic concurrency; no header when the version is unknown (the API then keeps the old behaviour). */
+function ifMatch(version?: number): HttpHeaders {
+  return typeof version === "number" && version > 0
+    ? new HttpHeaders({ "If-Match": `"${version}"` })
+    : new HttpHeaders();
 }

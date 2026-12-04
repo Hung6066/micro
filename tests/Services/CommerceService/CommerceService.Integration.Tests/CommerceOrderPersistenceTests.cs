@@ -40,6 +40,35 @@ public sealed class CommerceOrderPersistenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Placing_an_order_empties_the_cart_and_notifies_in_the_same_transaction()
+    {
+        var factory = new TestCommerceDbContextFactory(container.GetConnectionString());
+        var carts = new PostgresCommerceCartPersistence(factory);
+        var productId = Guid.NewGuid();
+        await carts.SaveCartAsync(new CommerceCartSnapshot("tenant-a", "buyer-c", [new CommerceCartLineSnapshot(productId, 3)]));
+
+        var orderId = Guid.NewGuid();
+        var order = new CommerceOrderSnapshot(orderId, "tenant-a", "buyer-c", "pending", 30m, DateTimeOffset.UtcNow,
+            [new CommerceOrderLineSnapshot(productId, "FG-A", "A", 3, 10m)]);
+        var @event = new CommerceOrderPlacedV1(Guid.NewGuid(), 1, order.CreatedAt, orderId, "tenant-a", "buyer-c", 30m,
+            [new CommerceOrderLineV1(productId.ToString(), "FG-A", 3, 10m)]);
+        var notice = new CommerceNotificationSnapshot(Guid.NewGuid(), "tenant-a", "buyer-c", "Order placed", "placed", DateTimeOffset.UtcNow, false);
+        ICommerceOrderPersistence orders = persistence;
+
+        await orders.SaveOrderAndOutboxAsync(order, @event, new CommerceOrderPlacementEffects("buyer-c", notice));
+        (await carts.GetCartAsync("tenant-a", "buyer-c")).Lines.Should().BeEmpty();
+        (await db.Notifications.CountAsync(x => x.Id == notice.Id)).Should().Be(1);
+        (await db.OutboxMessages.CountAsync(x => x.Type == "Saga.Payment.AuthorizationRequested.v1" || x.Content.Contains(orderId.ToString()))).Should().BeGreaterThan(0);
+
+        // A replay of the same order must not empty a cart the buyer has filled again since.
+        await carts.SaveCartAsync(new CommerceCartSnapshot("tenant-a", "buyer-c", [new CommerceCartLineSnapshot(productId, 1)]));
+        await orders.SaveOrderAndOutboxAsync(order, @event, new CommerceOrderPlacementEffects("buyer-c", notice));
+        (await carts.GetCartAsync("tenant-a", "buyer-c")).Lines.Should().ContainSingle();
+        (await db.Notifications.CountAsync(x => x.Id == notice.Id)).Should().Be(1);
+        (await db.OutboxMessages.CountAsync(x => x.Content.Contains(orderId.ToString()) && x.Type != "Commerce.OrderPlaced.v1")).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Saves_order_and_outbox_atomically_and_deduplicates_replay()
     {
         var orderId = Guid.NewGuid();

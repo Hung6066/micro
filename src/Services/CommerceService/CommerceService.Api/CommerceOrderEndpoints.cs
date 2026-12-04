@@ -134,7 +134,6 @@ internal static class CommerceOrderEndpoints
             ICommerceOrderPersistence orderPersistence,
             ICommerceCartPersistence cartPersistence,
             ICommerceProfilePersistence profilePersistence,
-            ICommerceNotificationPersistence notificationPersistence,
             ICommerceCatalogPersistence catalogPersistence,
             His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing,
             CommerceBuyerContextResolver buyers,
@@ -260,9 +259,16 @@ internal static class CommerceOrderEndpoints
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
             var @event = CommerceOrderEventFactory.Create(order, correlationId);
+            // The cart is emptied and the buyer notified in the order's own transaction.
+            var placedNotice = new CommerceNotificationSnapshot(
+                CommerceIdempotency.DeriveId("order-placed-notice", tenantKey, userId, order.Id.ToString("D")),
+                tenantKey, userId, "Order placed",
+                $"Order {order.Id.ToString()[..8]} submitted — total {order.TotalAmount:N0} {orderSnapshot.Currency}.",
+                DateTimeOffset.UtcNow, false);
             try
             {
-                await orderPersistence.SaveOrderAndOutboxAsync(orderSnapshot, @event, context.RequestAborted);
+                await orderPersistence.SaveOrderAndOutboxAsync(orderSnapshot, @event,
+                    new CommerceOrderPlacementEffects(buyer.CartOwnerKey, placedNotice), context.RequestAborted);
             }
             catch (Exception) when (orderId is not null)
             {
@@ -276,13 +282,7 @@ internal static class CommerceOrderEndpoints
                 return Results.Ok(winner);
             }
             CommerceMetrics.RecordOrderPlaced(orderSnapshot.Currency, orderSnapshot.TotalAmount);
-            var notification = store.CompleteOrder(order);
-            await notificationPersistence.SaveNotificationAsync(
-                new CommerceNotificationSnapshot(notification.Id, notification.TenantKey, notification.UserId, notification.Title, notification.Message, notification.CreatedAt, notification.IsRead),
-                context.RequestAborted);
-            await cartPersistence.SaveCartAsync(
-                new CommerceCartSnapshot(order.TenantKey, buyer.CartOwnerKey, []),
-                context.RequestAborted);
+            store.CompleteOrder(order);
             // The order may have stopped at a credit review inside the save transaction: answer with the stored state.
             if (await orderPersistence.GetOrderAsync(order.Id, order.TenantKey, context.RequestAborted) is { } stored && stored.Status != order.Status)
                 order = order with { Status = stored.Status };

@@ -1,3 +1,4 @@
+using His.Hope.CommerceService.Application;
 using His.Hope.Authorization;
 using His.Hope.CommerceService.Application.Orders;
 using His.Hope.SharedKernel.Authorization;
@@ -40,7 +41,7 @@ internal static class CommerceCatalogMapping
         new(product.Id, product.Sku, product.Name, product.Description, product.UnitPrice, product.WholesaleUnitPrice,
             product.MinOrderQty, product.SupportsPrivateLabel, product.SupportsExport, product.TenantKey,
             product.Category, product.PackSize, product.ImageUrl, product.GalleryImageUrls ?? [], product.IsActive,
-            product.SalesUomCode);
+            product.SalesUomCode, product.Version);
 }
 
 /// <summary>
@@ -148,11 +149,16 @@ internal static class CommerceCatalogAdminEndpoints
             var error = Validate(request);
             if (error is not null)
                 return Problem(StatusCodes.Status400BadRequest, error);
+            if (!CommerceExpectedVersion.TryParseIfMatch(context.Request.Headers.IfMatch.FirstOrDefault(), out var expectedVersion))
+                return Problem(StatusCodes.Status400BadRequest, "invalid_if_match");
 
             var existing = await catalog.GetAllProductsAsync(tenantKey, context.RequestAborted);
             var current = existing.FirstOrDefault(product => product.Id == productId);
             if (current is null)
                 return Problem(StatusCodes.Status404NotFound, "not_found");
+            // Stale form: refuse before any other check, with the version the client should reload.
+            if (expectedVersion is { } stale && stale != current.Version)
+                return Problem(StatusCodes.Status409Conflict, "concurrency_conflict");
             // SKU is the join key for manufacturing, order lines and buyer links: it cannot change.
             if (!string.Equals(current.Sku, request.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
                 return Problem(StatusCodes.Status409Conflict, "sku_immutable");
@@ -172,8 +178,11 @@ internal static class CommerceCatalogAdminEndpoints
                     ? current.SalesUomCode
                     : master.FirstOrDefault(x => string.Equals(x.Sku, current.Sku, StringComparison.OrdinalIgnoreCase))?.BaseUomCode ?? "";
             var snapshot = ToSnapshot(productId, tenantKey, request) with { Sku = current.Sku, SalesUomCode = salesUom };
-            await catalog.SaveProductsAsync([snapshot], context.RequestAborted);
-            return Results.Ok(CommerceCatalogMapping.ToDto(snapshot));
+            using (CommerceExpectedVersion.Begin(productId, expectedVersion ?? current.Version))
+                await catalog.SaveProductsAsync([snapshot], context.RequestAborted);
+            var saved = (await catalog.GetAllProductsAsync(tenantKey, context.RequestAborted)).FirstOrDefault(product => product.Id == productId) ?? snapshot;
+            context.Response.Headers.ETag = CommerceExpectedVersion.ETag(saved.Version);
+            return Results.Ok(CommerceCatalogMapping.ToDto(saved));
         })
         .RequireAuthorization(
             CommerceAuthorizationPolicies.OperatorFulfill,

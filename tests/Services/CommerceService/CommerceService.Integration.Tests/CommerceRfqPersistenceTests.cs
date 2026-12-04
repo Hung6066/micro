@@ -41,7 +41,7 @@ public sealed class CommerceRfqPersistenceTests : IAsyncLifetime
 
         await persistence.SaveRfqAsync(rfq);
         (await persistence.GetRfqsAsync("tenant-a", "buyer-a"))
-            .Should().ContainSingle().Which.Should().BeEquivalentTo(rfq, options => options.Excluding(x => x.CreatedAt));
+            .Should().ContainSingle().Which.Should().BeEquivalentTo(rfq, options => options.Excluding(x => x.CreatedAt).Excluding(x => x.Version));
         (await persistence.GetRfqsAsync("other-tenant", "buyer-a")).Should().BeEmpty();
 
         var updated = await persistence.UpdateRfqAsync(id, "tenant-a", "quoted", 1250m, "Available in 10 days");

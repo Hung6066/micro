@@ -121,7 +121,7 @@ export class RfqsPageComponent implements OnInit {
         status: draft.status,
         // End of the chosen day, local time; empty lets the API use its 14-day default.
         validUntil: draft.validUntil ? new Date(`${draft.validUntil}T23:59:59`).toISOString() : null,
-      })
+      }, rfq.version ?? undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {

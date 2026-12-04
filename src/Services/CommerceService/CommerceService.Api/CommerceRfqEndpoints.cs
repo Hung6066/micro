@@ -130,9 +130,16 @@ internal static class CommerceRfqEndpoints
 
             if (request.ValidUntil is { } requestedUntil && requestedUntil <= DateTimeOffset.UtcNow)
                 return Problem(StatusCodes.Status400BadRequest, "valid_until_in_past");
-            var rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, request.ValidUntil, context.RequestAborted);
+            if (!CommerceExpectedVersion.TryParseIfMatch(context.Request.Headers.IfMatch.FirstOrDefault(), out var expectedVersion))
+                return Problem(StatusCodes.Status400BadRequest, "invalid_if_match");
+            CommerceRfqSnapshot? rfq;
+            using (expectedVersion is { } version ? CommerceExpectedVersion.Begin(rfqId, version) : null)
+                rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, request.ValidUntil, context.RequestAborted);
             if (rfq is null)
                 return Problem(StatusCodes.Status404NotFound, "not_found");
+            // Setting the validity wrote the row again: answer with its current version.
+            rfq = await workflow.GetAsync(rfqId, tenantKey, context.RequestAborted) ?? rfq;
+            context.Response.Headers.ETag = CommerceExpectedVersion.ETag(rfq.Version);
             His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordRfqResponded(rfq.Status);
             return Results.Ok(ToRfqDto(rfq));
         })
@@ -183,5 +190,5 @@ internal static class CommerceRfqEndpoints
     private static RfqDto ToRfqDto(CommerceRfqSnapshot rfq) =>
         new(rfq.Id, rfq.TenantKey, rfq.BuyerUserId, rfq.Status, rfq.Message, rfq.QuotedTotal, rfq.OperatorNotes,
             rfq.CreatedAt, rfq.RespondedAt, rfq.Lines.Select(line => new RfqLineDto(line.ProductId, line.Quantity, line.Notes)).ToArray(),
-            rfq.ValidUntil, rfq.BuyerDecidedAt);
+            rfq.ValidUntil, rfq.BuyerDecidedAt, rfq.Version);
 }

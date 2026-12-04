@@ -28,7 +28,7 @@ const KNOWN_ERRORS = new Set([
   "invalid_sku", "invalid_name", "invalid_description", "invalid_price", "invalid_min_order_qty",
   "invalid_category_or_pack_size", "invalid_sales_uom", "invalid_image_url", "invalid_gallery",
   "sku_exists", "sku_immutable", "not_found", "manufacturing_catalog_not_synced",
-  "sku_not_in_manufacturing", "sku_inactive_in_manufacturing",
+  "sku_not_in_manufacturing", "sku_inactive_in_manufacturing", "concurrency_conflict",
 ]);
 
 type StatusFilter = "all" | "active" | "inactive" | "attention";
@@ -140,9 +140,13 @@ export class ProductsPageComponent implements OnInit {
     this.editorOpen.set(true);
   }
 
+  /** Version of the product when the editor opened (If-Match on save). */
+  private editingVersion: number | undefined;
+
   edit(row: CommerceAdminProduct): void {
     const p = row.product;
     this.editingId.set(p.id);
+    this.editingVersion = p.version;
     this.draft = {
       sku: p.sku, name: p.name, description: p.description ?? "", unitPrice: p.unitPrice,
       wholesaleUnitPrice: p.wholesaleUnitPrice, minOrderQty: p.minOrderQty,
@@ -231,7 +235,7 @@ export class ProductsPageComponent implements OnInit {
     const id = this.editingId();
     this.saving.set(true);
     this.formError.set("");
-    (id ? this.api.updateProduct(id, body) : this.api.createProduct(body))
+    (id ? this.api.updateProduct(id, body, this.editingVersion) : this.api.createProduct(body))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using His.Hope.CommerceService.Application;
 using His.Hope.CommerceService.Application.Customer;
 using His.Hope.CommerceService.Application.Orders;
 using His.Hope.Contracts.Commerce;
@@ -80,6 +81,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
         {
             entity.ToTable("commerce_products");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.Version).IsRowVersion(); // Postgres xmin: optimistic concurrency, no column
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(500).IsRequired();
@@ -175,6 +177,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
         {
             entity.ToTable("commerce_rfqs");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.Version).IsRowVersion();
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.BuyerUserId).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
@@ -257,6 +260,9 @@ public sealed class CommerceOrderEntity
 
 public sealed class CommerceProductEntity
 {
+    /// <summary>Postgres xmin, mapped as the concurrency token.</summary>
+    public uint Version { get; set; }
+
     public Guid Id { get; set; }
     public string TenantKey { get; set; } = "";
     public string Sku { get; set; } = "";
@@ -344,6 +350,9 @@ public sealed class CommerceNotificationEntity
 
 public sealed class CommerceRfqEntity
 {
+    /// <summary>Postgres xmin, mapped as the concurrency token.</summary>
+    public uint Version { get; set; }
+
     public Guid Id { get; set; }
     public string TenantKey { get; set; } = "";
     public string BuyerUserId { get; set; } = "";
@@ -389,9 +398,16 @@ public sealed class CommerceOutboxMessageEntity
 public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceDbContext> dbFactory)
     : ICommerceOrderPersistence
 {
+    public Task SaveOrderAndOutboxAsync(
+        CommerceOrderSnapshot order,
+        CommerceOrderPlacedV1 @event,
+        CancellationToken cancellationToken = default) =>
+        SaveOrderAndOutboxAsync(order, @event, null, cancellationToken);
+
     public async Task SaveOrderAndOutboxAsync(
         CommerceOrderSnapshot order,
         CommerceOrderPlacedV1 @event,
+        CommerceOrderPlacementEffects? effects,
         CancellationToken cancellationToken = default)
     {
         var tenantKey = CommerceTenantGuard.Require(order.TenantKey, nameof(order));
@@ -413,6 +429,8 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
 
             if (!await db.Orders.AnyAsync(x => x.Id == order.Id && x.TenantKey == tenantKey, cancellationToken))
             {
+                if (effects is not null)
+                    await ApplyPlacementEffectsAsync(db, tenantKey, effects, cancellationToken);
                 await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", order.Id.ToString("D"), "order.placed",
                     CommerceAuditWriter.Diff(null, new Dictionary<string, object?>
                     {
@@ -465,25 +483,53 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                 await AddPlacementOutboxAsync(db, @event, order.Currency, cancellationToken);
 
             // Tell the company's approvers there is an order waiting for them.
-            if (order.RequiredApprovals > 0 && order.OrganizationId is { } approvingOrganizationId &&
-                !await db.Notifications.AnyAsync(x => x.TenantKey == tenantKey && x.Message.Contains(order.Id.ToString("D")), cancellationToken))
+            if (order.RequiredApprovals > 0 && order.OrganizationId is { } approvingOrganizationId)
             {
                 var approvers = await db.BuyerMembers.AsNoTracking()
                     .Where(x => x.TenantKey == tenantKey && x.OrganizationId == approvingOrganizationId && x.Status == "active" &&
                                 (x.Role == "admin" || x.Role == "approver") && x.UserId != order.BuyerUserId)
                     .Select(x => x.UserId).ToListAsync(cancellationToken);
                 foreach (var approver in approvers)
+                {
+                    // One notice per (order, approver): a retried save finds it by primary key instead of scanning messages.
+                    var noticeId = CommerceIdempotency.DeriveId("approval-notice", tenantKey, approver, order.Id.ToString("D"));
+                    if (await db.Notifications.AnyAsync(x => x.Id == noticeId, cancellationToken)) continue;
                     db.Notifications.Add(new CommerceNotificationEntity
                     {
-                        Id = Guid.NewGuid(), TenantKey = tenantKey, UserId = approver, Title = "Đơn chờ bạn duyệt",
+                        Id = noticeId, TenantKey = tenantKey, UserId = approver, Title = "Đơn chờ bạn duyệt",
                         Message = $"Đơn {order.Id:D} ({order.TotalAmount:N0} {order.Currency}) cần bạn duyệt trong 7 ngày.",
                         CreatedAt = DateTimeOffset.UtcNow,
                     });
+                }
             }
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
+    }
+
+    internal static Guid PaymentRequestEventId(string tenantKey, Guid orderId) =>
+        CommerceIdempotency.DeriveId("payment-request", tenantKey, "order", orderId.ToString("D"));
+
+    /// <summary>Empties the cart the order was placed from and stores the buyer's notice (inside the order transaction).</summary>
+    private static async Task ApplyPlacementEffectsAsync(CommerceDbContext db, string tenantKey, CommerceOrderPlacementEffects effects, CancellationToken cancellationToken)
+    {
+        var cart = await db.Carts.Include(x => x.Lines)
+            .SingleOrDefaultAsync(x => x.TenantKey == tenantKey && x.UserId == effects.CartOwnerKey, cancellationToken);
+        if (cart is not null)
+        {
+            db.CartLines.RemoveRange(cart.Lines);
+            cart.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        if (effects.Notification is { } notice &&
+            !await db.Notifications.AnyAsync(x => x.Id == notice.Id, cancellationToken))
+        {
+            db.Notifications.Add(new CommerceNotificationEntity
+            {
+                Id = notice.Id, TenantKey = tenantKey, UserId = notice.UserId, Title = notice.Title,
+                Message = notice.Message, CreatedAt = notice.CreatedAt, IsRead = false,
+            });
+        }
     }
 
     /// <summary>Writes Commerce.OrderPlaced.v1 and the payment request for an accepted order (idempotent).</summary>
@@ -504,8 +550,9 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             // Payment authorization is a separate bounded context. Publish the
             // request atomically with order acceptance; Billing owns the payment
             // state and must deduplicate by the order idempotency key.
+            // Event id derived from the order: the duplicate check is a primary-key lookup, not a scan of every message body.
             var paymentRequest = new PaymentAuthorizationRequestedV1(
-                Guid.NewGuid(),
+                PaymentRequestEventId(@event.TenantKey, @event.OrderId),
                 SagaMessagingContract.CurrentSchemaVersion,
                 @event.OccurredAt,
                 @event.OrderId,
@@ -515,10 +562,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                 $"commerce-order:{@event.OrderId:D}",
                 @event.CorrelationId,
                 @event.CausationId);
-            if (!await db.OutboxMessages.AnyAsync(
-                    x => x.Type == SagaMessagingContract.PaymentAuthorizationRequested &&
-                         x.Content.Contains(@event.OrderId.ToString("D")),
-                    cancellationToken))
+            if (!await db.OutboxMessages.AnyAsync(x => x.Id == paymentRequest.EventId, cancellationToken))
             {
                 db.OutboxMessages.Add(new CommerceOutboxMessageEntity
                 {
@@ -760,6 +804,8 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
             // never loaded and re-keyed; it can only collide on insert (primary key).
             var tenantKey = CommerceTenantGuard.Require(product.TenantKey, nameof(products));
             var entity = await db.Products.SingleOrDefaultAsync(x => x.Id == product.Id && x.TenantKey == tenantKey, cancellationToken);
+            if (entity is not null && CommerceExpectedVersion.For(entity.Id) is { } expectedVersion)
+                db.Entry(entity).Property(x => x.Version).OriginalValue = expectedVersion;
             var before = entity is null ? null : AuditValues(entity);
             if (entity is null)
             {
@@ -811,7 +857,7 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
 
     private static CommerceProductSnapshot ToSnapshot(CommerceProductEntity x) => new(
         x.Id, x.TenantKey, x.Sku, x.Name, x.Description, x.UnitPrice, x.WholesaleUnitPrice, x.MinOrderQty,
-        x.SupportsPrivateLabel, x.SupportsExport, x.Category, x.PackSize, x.ImageUrl, x.GalleryImageUrls, x.IsActive, x.SalesUomCode);
+        x.SupportsPrivateLabel, x.SupportsExport, x.Category, x.PackSize, x.ImageUrl, x.GalleryImageUrls, x.IsActive, x.SalesUomCode, x.Version);
 }
 
 public sealed class PostgresCommerceCartPersistence(IDbContextFactory<CommerceDbContext> dbFactory)
@@ -1094,6 +1140,8 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var item = await db.Rfqs.Include(x => x.Lines).SingleOrDefaultAsync(x => x.Id == id && x.TenantKey == tenantKey, cancellationToken);
             if (item is null) return null;
+            if (CommerceExpectedVersion.For(item.Id) is { } expectedVersion)
+                db.Entry(item).Property(x => x.Version).OriginalValue = expectedVersion;
             if (!CommerceRfqStatusPolicy.CanTransition(item.Status, normalized)) return null;
             var before = new Dictionary<string, object?> { ["status"] = item.Status, ["quotedTotal"] = item.QuotedTotal, ["operatorNotes"] = item.OperatorNotes };
             item.Status = normalized; item.QuotedTotal = quotedTotal; item.OperatorNotes = operatorNotes.Trim(); item.RespondedAt = DateTimeOffset.UtcNow;
@@ -1142,7 +1190,7 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         });
     }
 
-    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt, x.OrganizationId);
+    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt, x.OrganizationId, x.Version);
 
     public async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default)
     {
