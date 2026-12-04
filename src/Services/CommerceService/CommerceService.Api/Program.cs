@@ -162,6 +162,7 @@ commerce.MapCommerceCustomerEndpoints();
 
 commerce.MapCommerceRfqEndpoints();
 commerce.MapCommerceQuoteOrderEndpoints();
+commerce.MapCommercePersonalDataEndpoints();
 commerce.MapCommerceAuditEndpoints();
 commerce.MapCommerceOrganizationAdminEndpoints();
 commerce.MapCommerceBuyerOrganizationEndpoints();

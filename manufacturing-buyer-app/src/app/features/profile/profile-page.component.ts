@@ -42,6 +42,11 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
               {{ saving ? ('buyer.saving' | hhTranslate) : ('buyer.profile.save' | hhTranslate) }}
             </button>
           </form>
+          <section class="privacy fx-card">
+            <h2>{{ 'buyer.profile.privacyTitle' | hhTranslate }}</h2>
+            <p>{{ 'buyer.profile.privacyText' | hhTranslate }}</p>
+            <button type="button" class="fx-btn-secondary" [disabled]="downloading" (click)="downloadData()">{{ 'buyer.profile.downloadData' | hhTranslate }}</button>
+          </section>
         }
       </div>
     </section>
@@ -57,6 +62,9 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
       input:disabled { background: var(--surface-muted); color: var(--text-secondary); }
       input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
       .state { padding: 2rem; text-align: center; color: var(--text-secondary); }
+      .privacy { padding: 1.25rem; margin-top: 1rem; max-width: 520px; }
+      .privacy h2 { margin: 0 0 0.5rem; font-size: var(--font-size-body); }
+      .privacy p { margin: 0 0 0.75rem; color: var(--text-secondary); }
     `,
   ],
 })
@@ -84,6 +92,33 @@ export class ProfilePageComponent implements OnInit {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  downloading = false;
+
+  /** Downloads what Commerce stores about this person; erasure is asked of Nacoms (it keeps orders as accounting records). */
+  downloadData(): void {
+    this.downloading = true;
+    this.api
+      .downloadMyPersonalData()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "du-lieu-ca-nhan-nacoms.json";
+          link.click();
+          URL.revokeObjectURL(url);
+          this.downloading = false;
+          this.cdr.markForCheck();
+        },
+        error: (error) => {
+          this.error = this.errors.message(error, "buyer.profile.downloadError");
+          this.downloading = false;
+          this.cdr.markForCheck();
+        },
+      });
   }
 
   save(): void {

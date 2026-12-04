@@ -228,6 +228,11 @@ export class CommerceApiService {
     return this.http.get<BuyerCompanyContext>(`${this.base}/organization`);
   }
 
+  /** Everything Commerce stores about the signed-in person (Decree 13/2023), as a JSON file. */
+  downloadMyPersonalData() {
+    return this.http.get(`${this.base}/me/personal-data`, { responseType: "blob" });
+  }
+
   getProfile() {
     return this.http.get<Profile>(`${this.base}/profile`);
   }

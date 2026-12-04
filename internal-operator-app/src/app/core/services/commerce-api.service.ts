@@ -294,6 +294,17 @@ export class CommerceApiService {
     return this.http.post<ReceivableEntry>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/receivables`, body);
   }
 
+  /** Everything Commerce stores about a buyer (Decree 13/2023 access request), as a JSON file. */
+  exportCustomerPersonalData(userId: string) {
+    return this.http.get(`${this.base}/admin/customers/${encodeURIComponent(userId)}/personal-data`, { responseType: "blob" });
+  }
+
+  /** Erases a buyer's personal data; orders and quotes stay as accounting records. */
+  eraseCustomerPersonalData(userId: string, reason: string) {
+    return this.http.post<{ profileAnonymized: boolean; cartsDeleted: number; notificationsDeleted: number; membershipsRemoved: number; ordersKept: number; rfqsKept: number }>(
+      `${this.base}/admin/customers/${encodeURIComponent(userId)}/erase`, { reason });
+  }
+
   /** Bank statement lines → payments; dryRun only reports the matches. */
   importBankStatement(lines: BankStatementLineInput[], dryRun: boolean) {
     return this.http.post<BankStatementImportReport>(`${this.base}/admin/receivables/bank-statement`, { lines, dryRun });

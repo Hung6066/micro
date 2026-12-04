@@ -67,6 +67,7 @@ const PRICE_TIERS = ["standard", "wholesale", "distributor"] as const;
                 <th scope="col">{{ 'operator.customers.buyer' | hhTranslate: 'Buyer' }}</th>
                 <th scope="col">{{ 'operator.customers.company' | hhTranslate: 'Company' }}</th>
                 <th scope="col">{{ 'operator.customers.tier' | hhTranslate: 'Price tier' }}</th>
+                <th scope="col">{{ 'operator.customers.personalData' | hhTranslate: 'Personal data' }}</th>
               </tr>
             </thead>
             <tbody>
@@ -88,6 +89,10 @@ const PRICE_TIERS = ["standard", "wholesale", "distributor"] as const;
                         <option [value]="tier">{{ 'operator.customers.tier.' + tier | hhTranslate: tier }}</option>
                       }
                     </select>
+                  </td>
+                  <td class="personal-data">
+                    <hh-action-button kind="row" icon="download" (pressed)="exportData(customer)" [label]="'operator.customers.exportData' | hhTranslate: 'Export'" [disabled]="saving() === customer.userId" />
+                    <hh-action-button kind="row" icon="delete" (pressed)="eraseData(customer)" [label]="'operator.customers.eraseData' | hhTranslate: 'Erase'" [disabled]="saving() === customer.userId" />
                   </td>
                 </tr>
               }
@@ -176,6 +181,46 @@ export class CustomersPageComponent implements OnInit {
           this.replace(customer);
           this.saving.set(null);
         },
+      });
+  }
+
+  exportData(customer: CommerceCustomer): void {
+    this.saving.set(customer.userId);
+    this.api.exportCustomerPersonalData(customer.userId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `du-lieu-ca-nhan-${customer.userId}.json`;
+          link.click();
+          URL.revokeObjectURL(url);
+          this.saving.set(null);
+        },
+        error: (e) => { this.error.set(this.errors.message(e, "operator.customers.exportFailed")); this.saving.set(null); },
+      });
+  }
+
+  async eraseData(customer: CommerceCustomer): Promise<void> {
+    const result = await this.confirm.ask({
+      title: this.i18n.t("operator.customers.eraseTitle", "Erase this buyer's personal data?"),
+      message: this.i18n.t(
+        "operator.customers.eraseMessage",
+        "{{buyer}}: name, e-mail, phone and address are removed, carts and notifications deleted and company memberships ended. Orders and quotes are kept as accounting records. This cannot be undone.",
+        { buyer: customer.displayName || customer.email || customer.userId },
+      ),
+      confirmLabel: this.i18n.t("operator.customers.eraseConfirm", "Erase"),
+      danger: true,
+      reason: "required",
+    });
+    if (!result.confirmed) return;
+    this.saving.set(customer.userId);
+    this.api.eraseCustomerPersonalData(customer.userId, result.reason)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => { this.saving.set(null); this.load(this.page()?.page ?? 1); },
+        error: (e) => { this.error.set(this.errors.message(e, "operator.customers.eraseFailed")); this.saving.set(null); },
       });
   }
 
