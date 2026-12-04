@@ -83,7 +83,7 @@ public sealed partial class PostgresManufacturingStore : IManufacturingComplianc
         {
             Id = Guid.NewGuid(), TenantKey = tenantKey, EntityType = normalizedType, EntityId = request.EntityId, Action = normalizedAction,
             Reason = request.Reason.Trim(), EvidenceReference = request.EvidenceReference?.Trim(), Actor = normalizedActor,
-            SignatureMethod = request.SignatureMethod, SignatureHash = hash, SignedAt = signedAt
+            SignatureMethod = request.SignatureMethod, SignatureHash = hash, SignedAt = signedAt, FinalizedAt = signedAt
         };
         db.BusinessSignatures.Add(entity);
         await db.SaveChangesAsync(cancellationToken);
@@ -99,35 +99,125 @@ public sealed partial class PostgresManufacturingStore : IManufacturingComplianc
         return (await query.OrderByDescending(x => x.SignedAt).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken)).Select(ToDto).ToList();
     }
 
-    public async Task<BusinessSignatureDto> RecordElectronicSignatureAsync(ElectronicSignatureRecord signature, CancellationToken cancellationToken)
+    public async Task<BusinessSignatureDto> BeginElectronicSignatureAsync(ElectronicSignatureRecord signature, CancellationToken cancellationToken)
     {
         var methods = signature.AuthenticationMethods
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var amr = Truncate(string.Join(',', methods), 200);
-        var actor = Truncate(signature.SignerName.Trim(), 200);
-        var subject = Truncate(signature.SignerSubject.Trim(), 200);
-        var reason = signature.Reason.Trim();
-        // The signature hash binds the signer, the meaning, the reason and the time to the record hash
-        // (21 CFR Part 11 §11.70): changing any of them, or the signed record, breaks the link.
-        var hash = Checksum(string.Join('|',
-            signature.TenantKey, signature.EntityType, signature.EntityId.ToString("D"), signature.Action, signature.Meaning,
-            subject, actor, signature.SignedAt.ToString("O"), signature.AuthenticatedAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
-            amr, reason, signature.RecordHash));
+        // Stored at PostgreSQL (microsecond) precision so the signature hash recomputed from the row matches.
+        var signedAt = ManufacturingAuditChain.NormalizeTimestamp(signature.SignedAt);
         var entity = new ManufacturingBusinessSignatureEntity
         {
             Id = Guid.NewGuid(), TenantKey = signature.TenantKey, EntityType = signature.EntityType, EntityId = signature.EntityId,
-            Action = signature.Action, Meaning = signature.Meaning, Reason = reason, Actor = actor, SignerSubject = subject,
-            SignatureMethod = SignatureMethodOf(methods), AuthenticationMethods = amr, AuthenticatedAt = signature.AuthenticatedAt,
-            RecordHash = signature.RecordHash, SignatureHash = hash, SignedAt = signature.SignedAt
+            Action = signature.Action, Meaning = signature.Meaning, Reason = signature.Reason.Trim(),
+            Actor = Truncate(signature.SignerName.Trim(), 200), SignerSubject = Truncate(signature.SignerSubject.Trim(), 200),
+            SignatureMethod = SignatureMethodOf(methods), AuthenticationMethods = Truncate(string.Join(',', methods), 200),
+            AuthenticatedAt = signature.AuthenticatedAt, SignedAt = signedAt,
+            Status = ElectronicSignatureStatus.Pending
         };
+        entity.SignatureHash = ElectronicSignatureHash(entity, recordHash: "");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         db.BusinessSignatures.Add(entity);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(entity);
     }
+
+    public async Task<BusinessSignatureDto?> CompleteElectronicSignatureAsync(Guid signatureId, string tenantKey, string recordHash, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var entity = await db.BusinessSignatures.SingleOrDefaultAsync(x => x.Id == signatureId && x.TenantKey == tenantKey, cancellationToken);
+        if (entity is null || entity.Status == ElectronicSignatureStatus.Abandoned) return null;
+        // A retry after a commit whose acknowledgement was lost finds the row already Signed.
+        if (entity.Status == ElectronicSignatureStatus.Signed) return ToDto(entity);
+        FinalizeSigned(entity, recordHash, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToDto(entity);
+    }
+
+    public async Task<BusinessSignatureDto?> AbandonElectronicSignatureAsync(Guid signatureId, string tenantKey, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var entity = await db.BusinessSignatures.SingleOrDefaultAsync(x => x.Id == signatureId && x.TenantKey == tenantKey, cancellationToken);
+        if (entity is null) return null;
+        if (entity.Status != ElectronicSignatureStatus.Pending) return ToDto(entity);
+        entity.Status = ElectronicSignatureStatus.Abandoned;
+        entity.FinalizedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return ToDto(entity);
+    }
+
+    /// <summary>Pending rows younger than this may still belong to a running request; the sweep leaves them alone.</summary>
+    public static readonly TimeSpan PendingSignatureReconcileAfter = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Plan 2.1 reconciliation, run by lifecycle automation per tenant inside its transaction: finalizes
+    /// electronic signatures left Pending for longer than <see cref="PendingSignatureReconcileAfter"/>
+    /// (the decision ran but the second phase never landed: process crash, database outage). The evidence
+    /// is the audit trail: if the signed entity has an audit event by the signer between the attempt and
+    /// the next signature attempt on that entity (at most <see cref="PendingSignatureReconcileAfter"/>
+    /// later), the decision committed, so the row becomes Signed and its record hash is that audit event's
+    /// chain hash (EvidenceReference names the event). Otherwise nothing changed and the row is Abandoned.
+    /// Changes are tracked, so each finalization is itself audited. Returns how many rows became Signed and Abandoned.
+    /// </summary>
+    internal static async Task<(int Signed, int Abandoned)> ReconcileStalePendingSignaturesAsync(
+        ManufacturingDbContext db, string tenantKey, DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    {
+        var cutoff = now - PendingSignatureReconcileAfter;
+        var pending = await db.BusinessSignatures
+            .Where(x => x.TenantKey == tenantKey && x.Status == ElectronicSignatureStatus.Pending && x.CreatedAt != null && x.CreatedAt <= cutoff)
+            .OrderBy(x => x.CreatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        var abandoned = 0;
+        foreach (var row in pending)
+        {
+            var from = row.CreatedAt!.Value;
+            var nextAttempt = await db.BusinessSignatures.AsNoTracking()
+                .Where(x => x.TenantKey == tenantKey && x.EntityId == row.EntityId && x.Id != row.Id && x.CreatedAt != null && x.CreatedAt > from)
+                .MinAsync(x => x.CreatedAt, cancellationToken);
+            var until = nextAttempt is { } next && next < from + PendingSignatureReconcileAfter ? next : from + PendingSignatureReconcileAfter;
+            var change = await db.AuditEvents.AsNoTracking()
+                .Where(x => x.TenantKey == tenantKey && x.EntityId == row.EntityId &&
+                            x.EntityType != nameof(ManufacturingBusinessSignatureEntity) &&
+                            x.Actor == row.SignerSubject && x.OccurredAt >= from && x.OccurredAt < until)
+                .OrderBy(x => x.OccurredAt).ThenBy(x => x.ChainSequence)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (change is null)
+            {
+                row.Status = ElectronicSignatureStatus.Abandoned;
+                row.FinalizedAt = now;
+                abandoned++;
+                continue;
+            }
+
+            row.EvidenceReference = $"reconciled-from-audit-event:{change.Id:D}";
+            FinalizeSigned(row, change.Hash ?? Checksum(change.Changes ?? change.Details), now);
+        }
+
+        return (pending.Count - abandoned, abandoned);
+    }
+
+    private static void FinalizeSigned(ManufacturingBusinessSignatureEntity entity, string recordHash, DateTimeOffset finalizedAt)
+    {
+        entity.RecordHash = recordHash;
+        entity.SignatureHash = ElectronicSignatureHash(entity, recordHash);
+        entity.Status = ElectronicSignatureStatus.Signed;
+        entity.FinalizedAt = finalizedAt;
+    }
+
+    /// <summary>
+    /// The signature hash binds the signer, the meaning, the reason and the time to the record hash
+    /// (21 CFR Part 11 §11.70): changing any of them, or the signed record, breaks the link. A Pending or
+    /// Abandoned row is hashed with an empty record hash.
+    /// </summary>
+    private static string ElectronicSignatureHash(ManufacturingBusinessSignatureEntity x, string recordHash) =>
+        Checksum(string.Join('|',
+            x.TenantKey, x.EntityType, x.EntityId.ToString("D"), x.Action, x.Meaning,
+            x.SignerSubject, x.Actor, x.SignedAt.ToString("O"),
+            (x.AuthenticatedAt ?? x.SignedAt).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            x.AuthenticationMethods, x.Reason, recordHash));
 
     /// <summary>The strongest factor of the session, in the vocabulary of POST /business-signatures.</summary>
     private static string SignatureMethodOf(IReadOnlyCollection<string> amr)
@@ -145,7 +235,7 @@ public sealed partial class PostgresManufacturingStore : IManufacturingComplianc
     private static SopArtifactDto ToDto(ManufacturingSopArtifactEntity x) => new(x.Id, x.TenantKey, x.ArtifactKey, x.Title, x.Version, x.Content, x.ContentType, x.Status, x.Checksum, x.EffectiveFrom, x.EffectiveTo, x.ApprovedBy, x.ApprovedAt, x.CreatedBy, x.CreatedAt);
     private static BusinessSignatureDto ToDto(ManufacturingBusinessSignatureEntity x) => new(
         x.Id, x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Reason, x.EvidenceReference, x.Actor, x.SignatureMethod, x.SignatureHash, x.SignedAt,
-        x.Meaning, x.SignerSubject, x.AuthenticatedAt, x.AuthenticationMethods, x.RecordHash);
+        x.Meaning, x.SignerSubject, x.AuthenticatedAt, x.AuthenticationMethods, x.RecordHash, x.Status, x.FinalizedAt);
 }
 
 public sealed class ManufacturingSopArtifactEntity
@@ -194,6 +284,19 @@ public sealed class ManufacturingBusinessSignatureEntity
     public string? AuthenticationMethods { get; set; }
     /// <summary>SHA-256 of the signed record's state after the change (the response body of the decision).</summary>
     public string? RecordHash { get; set; }
+
+    /// <summary>
+    /// Plan 2.1 two-phase record: <see cref="ElectronicSignatureStatus.Pending"/> before the decision runs,
+    /// then Signed or Abandoned. Manual signatures and rows written before the two-phase record are Signed.
+    /// </summary>
+    public string Status { get; set; } = ElectronicSignatureStatus.Signed;
+    /// <summary>
+    /// When the row was inserted (the Pending insert of an electronic signature). Maps the shared lifecycle
+    /// column created_at, which the data conventions already add to every table and set on insert.
+    /// </summary>
+    public DateTimeOffset? CreatedAt { get; set; }
+    /// <summary>When the row left Pending (Signed or Abandoned).</summary>
+    public DateTimeOffset? FinalizedAt { get; set; }
 }
 
 public sealed class ManufacturingSopArtifactAcknowledgmentEntity

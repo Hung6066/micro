@@ -92,7 +92,7 @@ lại** để token có quyền mới.
 | 2.2 | Xong phần backend và trang "Nhật ký thay đổi" (quyền `manufacturing.audit.read`, migration 20261203105501 và 20261203120000) |
 | 2.3 | Xong báo cáo thu hồi, CSV, diễn tập thu hồi và trang "Thu hồi sản phẩm" (migration 20261203105743). Chưa có PDF; chưa có số liệu "đã giao" vì Manufacturing chưa nhận dữ liệu giao hàng |
 | 2.7 | Xong (commit a33c27f9): ẩn nút theo quyền, hộp xác nhận cho 15 thao tác không hoàn tác được |
-| 2.1 | Xong: chữ ký điện tử cho 9 loại quyết định (lý do + ý nghĩa + đăng nhập trong 5 phút, hash bản ghi), hộp ký và đăng nhập lại trên operator. Chưa bắt buộc MFA; quyết định và chữ ký lưu hai bước |
+| 2.1 | Xong: chữ ký điện tử cho 9 loại quyết định (lý do + ý nghĩa + đăng nhập trong 5 phút, hash bản ghi), hộp ký và đăng nhập lại trên operator. Chữ ký lưu hai pha (Pending trước quyết định → Signed/Abandoned, job tự động đối soát dòng Pending quá 10 phút theo nhật ký thay đổi; migration 20261204022943). MFA khi ký là tùy chọn `Manufacturing:Signatures:RequireMfa` (mặc định tắt, bật thì trả 428 `signature_mfa_required`) vì 21 CFR 11.200(a) chỉ đòi hai thành phần định danh (tên đăng nhập + mật khẩu), lần đăng nhập lại mới đã đáp ứng |
 | 2.4 | Xong: CSV cho lô, lệnh/mẻ sản xuất, kiểm tra chất lượng, sai lệch, CAPA, đơn mua; mỗi lần xuất ghi vào nhật ký. Chưa có PDF |
 | 2.5 | Xong ở API cho 17 danh sách (`page`/`pageSize`/`q`); trên operator mới áp cho bảng Lô |
 | 2.6 | Xong ở API (`rowVersion`, `If-Match`, 409 `concurrency_conflict`); operator chưa gửi `If-Match`, chỉ hiện thông báo khi xung đột |

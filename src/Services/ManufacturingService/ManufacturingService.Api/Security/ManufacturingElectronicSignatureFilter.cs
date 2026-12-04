@@ -15,10 +15,20 @@ using Microsoft.Extensions.Options;
 /// (a) have authenticated interactively within <c>Manufacturing:Signatures:MaxAuthAgeMinutes</c> (default 5),
 ///     read from the session token's <c>auth_time</c>;
 /// (b) give a reason in the <see cref="ReasonHeader"/> header;
+/// (c) when <c>Manufacturing:Signatures:RequireMfa</c> is true (default false), have signed in with a second
+///     factor or passkey (<see cref="MfaMethods"/> in amr);
 /// and the meaning comes from the table. Otherwise the request is refused with 428 problem+json before the
-/// handler runs. When the handler succeeds, the signature is stored in the business-signature store with
-/// the SHA-256 of the response body (the record's state after the decision) and its id is returned in
-/// <see cref="SignatureIdHeader"/>.
+/// handler runs.
+/// <para>
+/// The signature is stored in two phases so the decision and its signature never diverge: a Pending row
+/// (signer, meaning, reason, auth_time, amr) is inserted before the handler runs; a 2xx result turns it
+/// Signed with the SHA-256 of the response body (the record's state after the decision), any other result
+/// or an exception turns it Abandoned (kept as evidence of the attempt). If that second write fails after
+/// a successful decision, it is retried; when it still fails the Pending row remains, the failure is logged
+/// at Critical and counted, and lifecycle automation reconciles the row from the audit trail
+/// (<see cref="PostgresManufacturingStore.ReconcileStalePendingSignaturesAsync"/>). The row id is returned
+/// in <see cref="SignatureIdHeader"/> and its status in <see cref="SignatureStatusHeader"/>.
+/// </para>
 /// </summary>
 internal sealed class ManufacturingElectronicSignatureFilter(
     IConfiguration configuration,
@@ -30,12 +40,25 @@ internal sealed class ManufacturingElectronicSignatureFilter(
     internal const string ReasonHeader = "X-Signature-Reason";
     /// <summary>Response header carrying the id of the stored signature.</summary>
     internal const string SignatureIdHeader = "X-Signature-Id";
+    /// <summary>Response header carrying the status of the stored signature (Signed, or Pending if finalizing failed).</summary>
+    internal const string SignatureStatusHeader = "X-Signature-Status";
     internal const string ReauthenticationRequired = "signature_reauthentication_required";
     internal const string ReasonRequired = "signature_reason_required";
     internal const string ReasonTooLong = "signature_reason_too_long";
+    internal const string MfaRequired = "signature_mfa_required";
     internal const int DefaultMaxAuthAgeMinutes = 5;
     internal const int MaxReasonLength = 2000;
     private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan[] FinalizeRetryDelays = [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(800), TimeSpan.FromSeconds(2)];
+
+    /// <summary>
+    /// amr values that prove a second factor or a passkey at sign-in. IdentityService emits pwd, otp, mfa
+    /// (also on device-approval sign-ins) and passkey; totp, webauthn and the RFC 8176 key methods hwk/swk
+    /// are accepted from other issuers. pwd, recovery_code and pop (proof of possession of a token key,
+    /// not of a user factor) do not count.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> MfaMethods =
+        new HashSet<string>(["mfa", "otp", "totp", "passkey", "webauthn", "hwk", "swk"], StringComparer.OrdinalIgnoreCase);
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -65,6 +88,11 @@ internal sealed class ManufacturingElectronicSignatureFilter(
                     : $"Signing needs a sign-in within the last {maxAge.TotalMinutes:0} minutes. Sign in again, then retry.");
         }
 
+        var methods = AuthenticationMethods(user);
+        if (configuration.GetValue("Manufacturing:Signatures:RequireMfa", false) && !methods.Any(MfaMethods.Contains))
+            return Refuse(StatusCodes.Status428PreconditionRequired, MfaRequired, requirement, meaning, maxAge, authenticatedAt,
+                "Signing needs a sign-in with a second factor or passkey. Set up MFA and sign in with it, then retry.");
+
         var reason = Reason(http.Request);
         if (string.IsNullOrWhiteSpace(reason))
             return Refuse(StatusCodes.Status428PreconditionRequired, ReasonRequired, requirement, meaning, maxAge, authenticatedAt,
@@ -73,23 +101,97 @@ internal sealed class ManufacturingElectronicSignatureFilter(
             return Refuse(StatusCodes.Status400BadRequest, ReasonTooLong, requirement, meaning, maxAge, authenticatedAt,
                 $"The signature reason is limited to {MaxReasonLength} characters.");
 
-        var result = await next(context);
-        if (!Succeeded(result)) return result;
-
         if (!Guid.TryParse(http.Request.RouteValues[requirement.EntityRouteParameter]?.ToString(), out var entityId))
             throw new InvalidOperationException($"Signed route {requirement.Action} has no entity id in '{requirement.EntityRouteParameter}'.");
         var tenantKey = ManufacturingEndpointHelpers.TenantClaim(http);
         if (string.IsNullOrWhiteSpace(tenantKey))
-            throw new InvalidOperationException($"Signed route {requirement.Action} succeeded without a tenant.");
+            return Results.Forbid(); // as the decision handlers do; nothing can be signed without a tenant
 
-        var signature = await store.RecordElectronicSignatureAsync(new ElectronicSignatureRecord(
+        // Phase 1: the attempt is on record before the decision runs. If this fails the decision does not run.
+        var pending = await store.BeginElectronicSignatureAsync(new ElectronicSignatureRecord(
             tenantKey, requirement.EntityType, entityId, requirement.Action, meaning, reason,
             subject!, ManufacturingActorIdentityFilter.ResolveActor(user) ?? subject!, now, authenticatedAt!.Value,
-            AuthenticationMethods(user), RecordHash(result, http, entityId, body)), http.RequestAborted);
-        logger.LogInformation("Electronic signature {SignatureId}: {Action} {EntityType} {EntityId} signed as {Meaning} by {Subject}.",
-            signature.Id, requirement.Action, requirement.EntityType, entityId, meaning, subject);
-        http.Response.Headers[SignatureIdHeader] = signature.Id.ToString("D");
+            methods), http.RequestAborted);
+
+        object? result;
+        try
+        {
+            result = await next(context);
+        }
+        catch
+        {
+            await AbandonAsync(pending.Id, tenantKey, requirement, entityId);
+            throw;
+        }
+
+        if (!Succeeded(result))
+        {
+            await AbandonAsync(pending.Id, tenantKey, requirement, entityId);
+            return result;
+        }
+
+        // Phase 2: bind the record hash. The decision is committed, so this must not depend on the client staying.
+        var recordHash = RecordHash(result, http, entityId, body);
+        var status = ElectronicSignatureStatus.Pending;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var signed = await store.CompleteElectronicSignatureAsync(pending.Id, tenantKey, recordHash, CancellationToken.None);
+                status = signed?.Status ?? ElectronicSignatureStatus.Pending;
+                break;
+            }
+            catch (Exception exception) when (attempt < FinalizeRetryDelays.Length)
+            {
+                logger.LogWarning(exception, "Finalizing electronic signature {SignatureId} failed (attempt {Attempt}); retrying.",
+                    pending.Id, attempt + 1);
+                await Task.Delay(FinalizeRetryDelays[attempt], CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                ManufacturingMetrics.RecordSignatureFinalizeFailure(ElectronicSignatureStatus.Signed);
+                logger.LogCritical(exception,
+                    "Electronic signature {SignatureId} stays Pending: {Action} {EntityType} {EntityId} succeeded as {Meaning} by {Subject} " +
+                    "but the record hash {RecordHash} could not be stored after {Attempts} attempts. Lifecycle automation will reconcile it.",
+                    pending.Id, requirement.Action, requirement.EntityType, entityId, meaning, subject, recordHash, attempt + 1);
+                break;
+            }
+        }
+
+        if (status == ElectronicSignatureStatus.Signed)
+            logger.LogInformation("Electronic signature {SignatureId}: {Action} {EntityType} {EntityId} signed as {Meaning} by {Subject}.",
+                pending.Id, requirement.Action, requirement.EntityType, entityId, meaning, subject);
+        http.Response.Headers[SignatureIdHeader] = pending.Id.ToString("D");
+        http.Response.Headers[SignatureStatusHeader] = status;
         return result;
+    }
+
+    /// <summary>Marks the attempt Abandoned, with retries; a failure leaves it Pending for reconciliation.</summary>
+    private async Task AbandonAsync(Guid signatureId, string tenantKey, ManufacturingSignatureRequirement requirement, Guid entityId)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await store.AbandonElectronicSignatureAsync(signatureId, tenantKey, CancellationToken.None);
+                return;
+            }
+            catch (Exception exception) when (attempt < FinalizeRetryDelays.Length)
+            {
+                logger.LogWarning(exception, "Abandoning electronic signature {SignatureId} failed (attempt {Attempt}); retrying.",
+                    signatureId, attempt + 1);
+                await Task.Delay(FinalizeRetryDelays[attempt], CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                ManufacturingMetrics.RecordSignatureFinalizeFailure(ElectronicSignatureStatus.Abandoned);
+                logger.LogCritical(exception,
+                    "Electronic signature {SignatureId} of failed decision {Action} {EntityType} {EntityId} stays Pending after {Attempts} attempts; " +
+                    "lifecycle automation will reconcile it.",
+                    signatureId, requirement.Action, requirement.EntityType, entityId, attempt + 1);
+                return;
+            }
+        }
     }
 
     /// <summary>The session's interactive sign-in time. Tokens without auth_time cannot sign (no fallback to iat:

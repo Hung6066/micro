@@ -115,6 +115,24 @@ describe("electronicSignatureInterceptor", () => {
     expect(target.searchParams.get("returnUrl")).toContain("/auth/login?returnUrl=");
   }));
 
+  it("explains MFA and sends the user through a fresh sign-in when the signature needs MFA", fakeAsync(() => {
+    ask.and.resolveTo({ confirmed: true, reason: "" });
+    const outcome = post();
+    reject428({ errorCode: "signature_mfa_required", maxAuthAgeMinutes: 5 });
+    flushMicrotasks();
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    const question = ask.calls.mostRecent().args[0];
+    expect(question.title).toContain("MFA");
+    expect(question.message).toContain("MFA");
+    expect(question.reason).toBeUndefined();
+    expect(outcome.error?.status).toBe(428);
+    backend.expectNone((req) => req.headers.has(SIGNATURE_REASON_HEADER));
+
+    backend.expectOne("/api/v1/auth/login-requests").flush({ loginRequest: "abcdefghijklmnop_1234" });
+    expect(navigate).toHaveBeenCalledOnceWith(`${window.location.origin}/Account/Login?prompt=login&login_request=abcdefghijklmnop_1234`);
+  }));
+
   it("stays on the page when the user declines to sign in again", fakeAsync(() => {
     ask.and.resolveTo({ confirmed: false, reason: "" });
     const outcome = post();

@@ -181,7 +181,7 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime?>("CreatedAt")
+                    b.Property<DateTimeOffset?>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
@@ -212,6 +212,9 @@ namespace ManufacturingService.Api.Migrations
                     b.Property<string>("EvidenceReference")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -249,6 +252,13 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Signed");
+
                     b.Property<string>("TenantKey")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -264,6 +274,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnName("updated_by");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantKey", "CreatedAt")
+                        .HasDatabaseName("ix_manufacturing_business_signatures_pending")
+                        .HasFilter("status = 'Pending'");
 
                     b.HasIndex("TenantKey", "SignedAt");
 
@@ -291,6 +305,9 @@ namespace ManufacturingService.Api.Migrations
                             t.Property("AuthenticationMethods")
                                 .HasColumnName("authentication_methods");
 
+                            t.Property("CreatedAt")
+                                .HasColumnName("created_at");
+
                             t.Property("EntityId")
                                 .HasColumnName("entity_id");
 
@@ -299,6 +316,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("EvidenceReference")
                                 .HasColumnName("evidence_reference");
+
+                            t.Property("FinalizedAt")
+                                .HasColumnName("finalized_at");
 
                             t.Property("Meaning")
                                 .HasColumnName("meaning");
@@ -320,6 +340,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("SignerSubject")
                                 .HasColumnName("signer_subject");
+
+                            t.Property("Status")
+                                .HasColumnName("status");
 
                             t.Property("TenantKey")
                                 .HasColumnName("tenant_key");

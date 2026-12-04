@@ -26,7 +26,9 @@ interface SignatureProblem {
  * answer 428 until they carry a reason and the user signed in within the last few minutes:
  * - signature_reason_required: ask for the reason (with the meaning of the signature) and resend;
  * - signature_reauthentication_required: explain, then send the user through a fresh sign-in
- *   (Account/Login?prompt=login). Back in the app they repeat the action within the time window.
+ *   (Account/Login?prompt=login). Back in the app they repeat the action within the time window;
+ * - signature_mfa_required (Manufacturing:Signatures:RequireMfa): the same fresh sign-in, explaining that
+ *   it must use a second factor or passkey, which has to be set up first.
  */
 export const electronicSignatureInterceptor: HttpInterceptorFn = (req, next) => {
   const confirm = inject(OperatorConfirmService);
@@ -58,13 +60,21 @@ export const electronicSignatureInterceptor: HttpInterceptorFn = (req, next) => 
           );
         }
 
-        if (problem.errorCode === "signature_reauthentication_required") {
+        if (problem.errorCode === "signature_reauthentication_required" || problem.errorCode === "signature_mfa_required") {
           const minutes = problem.maxAuthAgeMinutes ?? 5;
+          const mfa = problem.errorCode === "signature_mfa_required";
           return from(confirm.ask({
-            title: i18n.t("operator.signature.reauthTitle", "Sign in again to sign"),
-            message: i18n
-              .t("operator.signature.reauthMessage", "A signature needs a sign-in from the last {{minutes}} minutes. After signing in, repeat the action.")
-              .replace("{{minutes}}", String(minutes)),
+            title: mfa
+              ? i18n.t("operator.signature.mfaTitle", "Sign in with MFA to sign")
+              : i18n.t("operator.signature.reauthTitle", "Sign in again to sign"),
+            message: mfa
+              ? i18n.t(
+                "operator.signature.mfaMessage",
+                "A signature needs a sign-in with a second factor (authenticator code or passkey). Set up MFA in your account if you have not, sign in again using it, then repeat the action.",
+              )
+              : i18n
+                .t("operator.signature.reauthMessage", "A signature needs a sign-in from the last {{minutes}} minutes. After signing in, repeat the action.")
+                .replace("{{minutes}}", String(minutes)),
             confirmLabel: i18n.t("operator.signature.reauthConfirm", "Sign in again"),
           })).pipe(
             switchMap((answer) => {

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using His.Hope.AspNetCore.Tenancy;
+using His.Hope.ManufacturingService.Application.Ports;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using His.Hope.ManufacturingService.Infrastructure.Persistence;
 using His.Hope.Persistence.Tenancy;
 using His.Hope.Persistence.Tenancy.Rls;
@@ -14,7 +16,8 @@ public sealed record ManufacturingAutomationRunSummary(
     int ExpiredMaterialApprovals,
     int RetiredRecipes,
     int RetiredInspectionPlans,
-    int GeneratedMaintenanceWorkOrders)
+    int GeneratedMaintenanceWorkOrders,
+    int ReconciledSignatures = 0)
 {
     public static ManufacturingAutomationRunSummary Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
 
@@ -25,12 +28,14 @@ public sealed record ManufacturingAutomationRunSummary(
         ExpiredMaterialApprovals + other.ExpiredMaterialApprovals,
         RetiredRecipes + other.RetiredRecipes,
         RetiredInspectionPlans + other.RetiredInspectionPlans,
-        GeneratedMaintenanceWorkOrders + other.GeneratedMaintenanceWorkOrders);
+        GeneratedMaintenanceWorkOrders + other.GeneratedMaintenanceWorkOrders,
+        ReconciledSignatures + other.ReconciledSignatures);
 }
 
 /// <summary>
 /// Lifecycle automation (reservation expiry, lot holds, certificate/approval expiry, recipe and
-/// inspection-plan retirement, maintenance work orders).
+/// inspection-plan retirement, maintenance work orders) and the reconciliation of electronic
+/// signatures left Pending (plan 2.1, <see cref="PostgresManufacturingStore.ReconcileStalePendingSignaturesAsync"/>).
 /// </summary>
 /// <remarks>
 /// ADR 019 §6: a run first discovers the tenants that have due work on a connection (one
@@ -141,12 +146,19 @@ public sealed class ManufacturingLifecycleAutomation
             var retiredRecipes = await RetireExpiredRecipesAsync(db, tenantKey, now, limit, cancellationToken);
             var retiredInspectionPlans = await RetireExpiredInspectionPlansAsync(db, tenantKey, now, limit, cancellationToken);
             var workOrders = await GenerateDueMaintenanceWorkOrdersAsync(db, tenantKey, now, limit, cancellationToken);
+            var signatures = await PostgresManufacturingStore.ReconcileStalePendingSignaturesAsync(db, tenantKey, now, limit, cancellationToken);
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            ManufacturingMetrics.RecordSignaturesReconciled(ElectronicSignatureStatus.Signed, signatures.Signed);
+            ManufacturingMetrics.RecordSignaturesReconciled(ElectronicSignatureStatus.Abandoned, signatures.Abandoned);
+            if (signatures.Signed + signatures.Abandoned > 0)
+                _logger.LogWarning(
+                    "Reconciled stale Pending electronic signatures for tenant {TenantKey}: {Signed} Signed, {Abandoned} Abandoned",
+                    tenantKey, signatures.Signed, signatures.Abandoned);
             return new ManufacturingAutomationRunSummary(
                 expiredReservations, heldLots, expiredCertificates, expiredApprovals,
-                retiredRecipes, retiredInspectionPlans, workOrders);
+                retiredRecipes, retiredInspectionPlans, workOrders, signatures.Signed + signatures.Abandoned);
         });
     }
 
@@ -201,6 +213,8 @@ public sealed class ManufacturingLifecycleAutomation
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var approved = ManufacturingStatusCodes.Approved;
         var released = ManufacturingStatusCodes.Released;
+        var pendingSignature = ElectronicSignatureStatus.Pending;
+        var staleSignature = now - PostgresManufacturingStore.PendingSignatureReconcileAfter;
         var tenants = await db.LotReservations.AsNoTracking()
                 .Where(x => x.Status == "Reserved" && x.ExpiresAt != null && x.ExpiresAt <= now).Select(x => x.TenantKey)
             .Union(db.Lots.AsNoTracking()
@@ -217,6 +231,8 @@ public sealed class ManufacturingLifecycleAutomation
                 .Where(x => x.Active && x.NextDueAt <= now).Select(x => x.TenantKey))
             .Union(db.Machines.AsNoTracking()
                 .Where(x => x.Active && x.NextMaintenanceAt != null && x.NextMaintenanceAt <= now).Select(x => x.TenantKey))
+            .Union(db.BusinessSignatures.AsNoTracking()
+                .Where(x => x.Status == pendingSignature && x.CreatedAt != null && x.CreatedAt <= staleSignature).Select(x => x.TenantKey))
             .ToListAsync(cancellationToken);
         return tenants
             .Where(tenant => !string.IsNullOrWhiteSpace(tenant))

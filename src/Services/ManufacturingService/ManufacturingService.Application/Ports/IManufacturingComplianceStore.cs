@@ -11,13 +11,37 @@ public interface IManufacturingComplianceStore
     Task<(BusinessSignatureDto? Signature, string? Error)> CreateBusinessSignatureAsync(string tenantKey, string actor, CreateBusinessSignatureRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<BusinessSignatureDto>> GetBusinessSignaturesAsync(string tenantKey, string? entityType, Guid? entityId, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Stores the electronic signature of a GMP decision that has just succeeded (plan 2.1).</summary>
-    Task<BusinessSignatureDto> RecordElectronicSignatureAsync(ElectronicSignatureRecord signature, CancellationToken cancellationToken);
+    /// <summary>
+    /// Phase 1 of an electronic signature (plan 2.1): stores the attempt as <see cref="ElectronicSignatureStatus.Pending"/>
+    /// before the decision runs, so who signed, what it means and why is on record whatever happens next.
+    /// </summary>
+    Task<BusinessSignatureDto> BeginElectronicSignatureAsync(ElectronicSignatureRecord signature, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Phase 2 after the decision succeeded: Pending becomes <see cref="ElectronicSignatureStatus.Signed"/> with the
+    /// SHA-256 of the record's state. Returns null when the row is not Pending (already finalized).
+    /// </summary>
+    Task<BusinessSignatureDto?> CompleteElectronicSignatureAsync(Guid signatureId, string tenantKey, string recordHash, CancellationToken cancellationToken);
+
+    /// <summary>Phase 2 after the decision failed: Pending becomes <see cref="ElectronicSignatureStatus.Abandoned"/> (kept as evidence of the attempt).</summary>
+    Task<BusinessSignatureDto?> AbandonElectronicSignatureAsync(Guid signatureId, string tenantKey, CancellationToken cancellationToken);
+}
+
+/// <summary>Lifecycle of an electronic signature row (plan 2.1). Manual business signatures are always Signed.</summary>
+public static class ElectronicSignatureStatus
+{
+    /// <summary>Stored before the decision ran; the decision's outcome is not yet recorded.</summary>
+    public const string Pending = "Pending";
+    /// <summary>The decision succeeded and the record hash is bound to the signature.</summary>
+    public const string Signed = "Signed";
+    /// <summary>The decision failed or threw; the attempt is kept as audit evidence and signs nothing.</summary>
+    public const string Abandoned = "Abandoned";
 }
 
 /// <summary>
 /// An electronic signature (21 CFR Part 11 §11.50): who signed (subject and name), when, what it means,
-/// why (reason), how the signer authenticated (auth_time, amr) and the SHA-256 of the signed record.
+/// why (reason) and how the signer authenticated (auth_time, amr). The SHA-256 of the signed record is
+/// added when the decision succeeded (<see cref="IManufacturingComplianceStore.CompleteElectronicSignatureAsync"/>).
 /// </summary>
 public sealed record ElectronicSignatureRecord(
     string TenantKey,
@@ -30,5 +54,4 @@ public sealed record ElectronicSignatureRecord(
     string SignerName,
     DateTimeOffset SignedAt,
     DateTimeOffset AuthenticatedAt,
-    IReadOnlyList<string> AuthenticationMethods,
-    string RecordHash);
+    IReadOnlyList<string> AuthenticationMethods);

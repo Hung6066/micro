@@ -796,6 +796,10 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.Actor).HasMaxLength(200).IsRequired(); entity.Property(x => x.SignatureMethod).HasMaxLength(40).IsRequired(); entity.Property(x => x.SignatureHash).HasMaxLength(64).IsRequired();
             entity.Property(x => x.Meaning).HasMaxLength(60); entity.Property(x => x.SignerSubject).HasMaxLength(200);
             entity.Property(x => x.AuthenticationMethods).HasMaxLength(200); entity.Property(x => x.RecordHash).HasMaxLength(64);
+            // Plan 2.1 two-phase record: Pending before the decision, then Signed or Abandoned. Existing rows are Signed.
+            entity.Property(x => x.Status).HasMaxLength(20).IsRequired().HasDefaultValue(ElectronicSignatureStatus.Signed);
+            entity.HasIndex(x => new { x.TenantKey, x.CreatedAt }).HasFilter("status = 'Pending'")
+                .HasDatabaseName("ix_manufacturing_business_signatures_pending");
             // One manual business signature per actor and action. Electronic signatures of decision
             // routes (Meaning set) repeat legitimately, e.g. a lot released, held and released again.
             entity.HasIndex(x => new { x.TenantKey, x.EntityType, x.EntityId, x.Action, x.Actor }).IsUnique().HasFilter("meaning IS NULL");
