@@ -86,6 +86,10 @@ public sealed partial class PaymentCapturedShipmentConsumer(
                 {
                     var shipment = await workflow.CreateAsync(request, stoppingToken);
                     await workflow.DispatchAsync(request with { ShipmentId = shipment.ProviderShipmentId ?? string.Empty }, stoppingToken);
+                    // Company orders: the captured payment credits the company's receivables ledger.
+                    var receivables = scope.ServiceProvider.GetService<His.Hope.CommerceService.Infrastructure.Persistence.CommerceReceivablesStore>();
+                    if (receivables is not null)
+                        await receivables.RecordCapturedPaymentAsync(tenantKey, payment.OrderId, payment.PaymentId, payment.Amount, stoppingToken);
                 }
                 await delivery.CompleteAsync(stoppingToken);
                 channel.BasicAck(args.DeliveryTag, multiple: false);

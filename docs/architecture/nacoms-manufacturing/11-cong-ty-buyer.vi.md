@@ -1,6 +1,6 @@
 # Công ty buyer (BuyerOrganization) — thiết kế
 
-Trạng thái: **đang triển khai** — bước 1, 2, 4, 5 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
+Trạng thái: **đang triển khai** — bước 1, 2, 4, 5, 6 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
 
 ## 1. Vấn đề
 
@@ -355,7 +355,7 @@ Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn
 | 3. Endpoint Identity cấp tài khoản + lời mời | Chưa làm | — (hiện operator thêm thành viên bằng mã tài khoản đã có) |
 | 4. Ngữ cảnh công ty cho buyer | **Xong, sau cờ** `Commerce:Organizations:Enabled` | `Api/CommerceBuyerContext.cs` (header `X-Buyer-Organization`, cache thành viên `MembershipCacheSeconds`, mặc định 30 giây), `Api/CommerceBuyerOrganizationEndpoints.cs` (`GET /me/organizations`, `GET /organization`); đơn/RFQ/giỏ/giá theo công ty; buyer app: bộ chọn công ty, interceptor, chọn địa chỉ từ sổ địa chỉ |
 | 5. Phê duyệt | **Xong** (khi cờ bật) | `Application/Organizations/CommerceOrderApprovals.cs` (quy tắc số người duyệt), `Infrastructure/Persistence/CommerceOrderApprovalPersistence.cs`, migration `AddOrderApprovals`, `Api/CommerceOrderApprovalEndpoints.cs` (`GET /approvals`, `POST /orders/{id}/approval`); buyer app trang "Chờ duyệt"; operator chỉ được hủy, không duyệt hộ đơn `pending_approval` |
-| 6. Sổ công nợ + duyệt tín dụng | Chưa làm | |
+| 6. Sổ công nợ + duyệt tín dụng | **Xong** | `Infrastructure/Persistence/CommerceReceivables.cs` (bảng `commerce_receivable_entries` chỉ thêm, có trigger; `CommerceCreditGate` khóa theo công ty), migration `AddReceivablesLedger`, `Api/CommerceCreditEndpoints.cs`; hóa đơn ghi khi đơn chuyển `shipped`, thanh toán ghi từ `PaymentCaptured` và operator; operator: phần Công nợ + hàng đợi Duyệt tín dụng trên trang Công ty B2B |
 | 7. MISA AMIS / meInvoice | Chưa làm | |
 
 Ghi chú triển khai bước 4:
@@ -367,4 +367,9 @@ Ghi chú triển khai bước 4:
 Ghi chú triển khai bước 5:
 - Đơn cần duyệt lưu trạng thái `pending_approval`, **không** ghi `OrderPlaced`/yêu cầu thanh toán; lần duyệt cuối ghi cả hai trong cùng transaction (khóa dòng đơn để hai người duyệt cùng lúc không phát hai lần).
 - Hết hạn 7 ngày được xử lý khi có người bấm duyệt (đơn bị hủy, trả `approval_expired`). **Chưa có** job nền tự hủy đơn quá hạn và chưa gửi thông báo cho người duyệt — việc tiếp theo.
+
+Ghi chú triển khai bước 6:
+- Cổng tín dụng chạy trong transaction lưu đơn (và ở lần duyệt cuối của buyer), dưới khóa advisory theo công ty: chỉ công ty trả sau (`net15/30/60`); vượt hạn mức hoặc có nợ quá hạn → `credit_review`, không phát `OrderPlaced`.
+- Quyền duyệt tín dụng và ghi công nợ tạm dùng `commerce.orders.update`; các quyền riêng `commerce.credit.approve`, `commerce.receivables.record` cần seed qua migration IdentityService (làm cùng bước 3).
+- Saga thanh toán hiện vẫn chạy cho mọi đơn khi đơn được đặt; với công ty trả sau, nên tắt bước thu tiền ngay — việc cần làm khi nối Billing thật.
 

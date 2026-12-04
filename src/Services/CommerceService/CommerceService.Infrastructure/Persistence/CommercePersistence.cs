@@ -36,10 +36,12 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceBuyerAddressEntity> BuyerAddresses => Set<CommerceBuyerAddressEntity>();
     public DbSet<CommerceBuyerMemberEntity> BuyerMembers => Set<CommerceBuyerMemberEntity>();
     public DbSet<CommerceOrderApprovalEntity> OrderApprovals => Set<CommerceOrderApprovalEntity>();
+    public DbSet<CommerceReceivableEntryEntity> ReceivableEntries => Set<CommerceReceivableEntryEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         CommerceOrganizationModel.Configure(modelBuilder);
+        CommerceReceivablesModel.Configure(modelBuilder);
         modelBuilder.Entity<CommerceManufacturingProductEntity>(entity =>
         {
             entity.ToTable("commerce_manufacturing_products");
@@ -402,6 +404,13 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
+            // Company on deferred terms over its credit limit (or overdue): the order waits for a credit review.
+            var creditReview = order.OrganizationId is { } creditOrganizationId && order.RequiredApprovals == 0 &&
+                               order.Status == "pending" &&
+                               await CommerceCreditGate.NeedsReviewAsync(db, tenantKey, creditOrganizationId, order.TotalAmount, order.Id, DateTimeOffset.UtcNow, cancellationToken);
+            if (creditReview)
+                order = order with { Status = "credit_review" };
+
             if (!await db.Orders.AnyAsync(x => x.Id == order.Id && x.TenantKey == tenantKey, cancellationToken))
             {
                 await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", order.Id.ToString("D"), "order.placed",
@@ -452,7 +461,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
 
             // An order waiting for the buyer company's approvers is not placed yet: no OrderPlaced,
             // no payment request, no stock reservation until the last approval (CommerceOrderApprovals).
-            if (order.RequiredApprovals == 0)
+            if (order.RequiredApprovals == 0 && !creditReview)
                 await AddPlacementOutboxAsync(db, @event, order.Currency, cancellationToken);
 
             await db.SaveChangesAsync(cancellationToken);
@@ -608,6 +617,13 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
 
             await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", orderId.ToString("D"), "order.status_changed",
                 [new CommerceAuditChange("status", expected, normalized)], cancellationToken);
+
+            // A shipped company order becomes an invoice in the company's receivables ledger.
+            if (normalized == "shipped")
+            {
+                var shipped = await db.Orders.AsNoTracking().SingleAsync(x => x.Id == orderId && x.TenantKey == tenantKey, cancellationToken);
+                await CommerceCreditGate.AddInvoiceForShippedOrderAsync(db, shipped, DateTimeOffset.UtcNow, cancellationToken);
+            }
 
             if (publishCancellation)
             {
@@ -1184,6 +1200,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceAuditReader>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
         services.AddSingleton<CommerceOrganizationBackfill>();
+        services.AddSingleton<CommerceReceivablesStore>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrderApprovalPersistence, PostgresCommerceOrderApprovalPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();

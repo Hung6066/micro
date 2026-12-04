@@ -69,10 +69,13 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
                   <span>{{ order.createdAt | date: "medium" }}</span>
                 </div>
                 <hh-select [ngModel]="order.status" (ngModelChange)="updateStatus(order, $event)">
+                  @if (order.status === "credit_review") {
+                    <option value="credit_review" disabled>{{ "customerPortal.orderStatusCredit_review" | hhTranslate: "credit review" }}</option>
+                  }
                   @if (order.status === "pending_approval") {
                     <option value="pending_approval" disabled>{{ "customerPortal.orderStatusPending_approval" | hhTranslate: "waiting for buyer approval" }}</option>
                   }
-                  <option value="pending" [disabled]="order.status === 'pending_approval'">{{ "customerPortal.orderStatusPending" | hhTranslate: "pending" }}</option>
+                  <option value="pending" [disabled]="order.status === 'pending_approval' || order.status === 'credit_review'">{{ "customerPortal.orderStatusPending" | hhTranslate: "pending" }}</option>
                   <option value="confirmed">{{ "customerPortal.orderStatusConfirmed" | hhTranslate: "confirmed" }}</option>
                   <option value="shipped">{{ "customerPortal.orderStatusShipped" | hhTranslate: "shipped" }}</option>
                   <option value="cancelled">{{ "customerPortal.orderStatusCancelled" | hhTranslate: "cancelled" }}</option>

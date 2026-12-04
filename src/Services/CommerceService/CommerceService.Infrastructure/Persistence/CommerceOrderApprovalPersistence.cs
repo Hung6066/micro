@@ -84,7 +84,17 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
                     x => x.TenantKey == tenantKey && x.OrderId == orderId && x.Decision == CommerceApprovalStatuses.Approved, cancellationToken);
                 await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", orderId.ToString("D"), "order.approval_given",
                     [new CommerceAuditChange("approvals", approvals - 1, approvals), new CommerceAuditChange("comment", null, comment.Trim())], cancellationToken);
-                if (approvals >= order.RequiredApprovals)
+                if (approvals >= order.RequiredApprovals &&
+                    await CommerceCreditGate.NeedsReviewAsync(db, tenantKey, organizationId, order.TotalAmount, order.Id, now, cancellationToken))
+                {
+                    // Approved by the buyer, but over the credit limit: Nacoms reviews it next.
+                    order.Status = "credit_review";
+                    order.ApprovalStatus = CommerceApprovalStatuses.Approved;
+                    await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", orderId.ToString("D"), "order.status_changed",
+                        [new CommerceAuditChange("status", "pending_approval", "credit_review")], cancellationToken);
+                    outcome = CommerceApprovalOutcome.Placed;
+                }
+                else if (approvals >= order.RequiredApprovals)
                 {
                     order.Status = "pending";
                     order.ApprovalStatus = CommerceApprovalStatuses.Approved;
@@ -110,6 +120,43 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
             var view = await new PostgresCommerceOrderPersistence(dbFactory).GetOrderAsync(orderId, tenantKey, cancellationToken);
             return (outcome, view);
         });
+    }
+
+    /// <summary>
+    /// Nacoms operator decides on an order in "credit_review": approve places it (OrderPlaced + payment request),
+    /// refuse cancels it. Returns null when the order is not in credit review.
+    /// </summary>
+    public async Task<CommerceOrderView?> DecideCreditReviewAsync(Guid orderId, string tenantKey, bool approve, string reason, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+        var decided = await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM commerce_orders WHERE \"Id\" = {orderId} AND \"TenantKey\" = {tenantKey} FOR UPDATE", cancellationToken);
+            var order = await db.Orders.Include(x => x.Lines).SingleOrDefaultAsync(x => x.Id == orderId && x.TenantKey == tenantKey, cancellationToken);
+            if (order is null || order.Status != "credit_review") return false;
+            order.Status = approve ? "pending" : "cancelled";
+            await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", orderId.ToString("D"), approve ? "order.credit_approved" : "order.credit_refused",
+                [new CommerceAuditChange("status", "credit_review", order.Status), new CommerceAuditChange("reason", null, reason.Trim())], cancellationToken);
+            if (approve)
+            {
+                var placed = new CommerceOrderPlacedV1(
+                    Guid.NewGuid(), 1, now, order.Id, tenantKey, order.BuyerUserId, order.TotalAmount,
+                    order.Lines.Select(line => new CommerceOrderLineV1(line.ProductId.ToString(), line.Sku, line.Quantity, line.UnitPrice,
+                        string.IsNullOrEmpty(line.Uom) ? null : line.Uom)).ToArray(),
+                    CorrelationId: CommerceAuditContext.CorrelationId,
+                    Currency: order.Currency);
+                await PostgresCommerceOrderPersistence.AddPlacementOutboxAsync(db, placed, order.Currency, cancellationToken);
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        });
+        return decided ? await new PostgresCommerceOrderPersistence(dbFactory).GetOrderAsync(orderId, tenantKey, cancellationToken) : null;
     }
 
     public async Task<IReadOnlyList<CommerceApprovalDecision>> GetDecisionsAsync(Guid orderId, string tenantKey, CancellationToken cancellationToken = default)

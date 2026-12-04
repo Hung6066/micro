@@ -19,6 +19,9 @@ import {
   BuyerOrganizationDetail,
   BuyerOrganizationInput,
   CommerceApiService,
+  CreditPosition,
+  CreditReviewItem,
+  ReceivableEntry,
 } from "../../core/services/commerce-api.service";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
@@ -48,6 +51,31 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
         [subtitle]="'operator.org.subtitle' | hhTranslate: 'Buyer companies: tax code, price tier, payment terms, members and addresses.'" />
 
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      @if (creditReviews().length) {
+        <section class="panel reviews">
+          <h2>{{ 'operator.credit.reviews' | hhTranslate: 'Orders waiting for a credit review' }}</h2>
+          <table>
+            <tbody>
+              @for (r of creditReviews(); track r.id) {
+                <tr>
+                  <td><strong>#{{ r.id.slice(0, 8) }}</strong>{{ r.poNumber ? ' · ' + r.poNumber : '' }}<small>{{ orgName(r.organizationId) }}</small></td>
+                  <td>{{ r.totalAmount | number: '1.0-0' }} {{ r.currency }}</td>
+                  <td>
+                    @if (r.position; as p) {
+                      <small>{{ 'operator.credit.exposure' | hhTranslate: 'Exposure' }} {{ p.exposure | number: '1.0-0' }} / {{ p.creditLimit === null ? '—' : (p.creditLimit | number: '1.0-0') }}{{ p.overdue > 0 ? ' · ' + ('operator.credit.overdue' | hhTranslate: 'Overdue') + ' ' + (p.overdue | number: '1.0-0') : '' }}</small>
+                    }
+                  </td>
+                  <td class="actions">
+                    <hh-action-button kind="primary" icon="check" (pressed)="decideCredit(r, 'approve')" [label]="'operator.credit.approve' | hhTranslate: 'Approve'" [disabled]="busy()" />
+                    <hh-action-button kind="secondary" icon="block" (pressed)="decideCredit(r, 'refuse')" [label]="'operator.credit.refuse' | hhTranslate: 'Refuse'" [disabled]="busy()" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
 
       <div class="layout">
         <section class="panel list">
@@ -128,6 +156,40 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
                 }
               }
             </div>
+
+            @if (credit(); as c) {
+              <h3>{{ 'operator.credit.title' | hhTranslate: 'Receivables' }}</h3>
+              <dl class="facts">
+                <dt>{{ 'operator.credit.balance' | hhTranslate: 'Balance (owed)' }}</dt><dd>{{ c.position.balance | number: '1.0-0' }}</dd>
+                <dt>{{ 'operator.credit.uninvoiced' | hhTranslate: 'Orders not yet invoiced' }}</dt><dd>{{ c.position.uninvoicedOrders | number: '1.0-0' }}</dd>
+                <dt>{{ 'operator.credit.exposure' | hhTranslate: 'Exposure' }}</dt><dd>{{ c.position.exposure | number: '1.0-0' }}{{ c.available === null ? '' : ' · ' + ('operator.credit.available' | hhTranslate: 'available') + ' ' + (c.available | number: '1.0-0') }}</dd>
+                <dt>{{ 'operator.credit.overdue' | hhTranslate: 'Overdue' }}</dt><dd [class.danger]="c.position.overdue > 0">{{ c.position.overdue | number: '1.0-0' }}</dd>
+                <dt>{{ 'operator.credit.aging' | hhTranslate: 'Aging' }}</dt><dd>0: {{ c.position.aging['current'] | number: '1.0-0' }} · 1–30: {{ c.position.aging['1-30'] | number: '1.0-0' }} · 31–60: {{ c.position.aging['31-60'] | number: '1.0-0' }} · &gt;60: {{ c.position.aging['>60'] | number: '1.0-0' }}</dd>
+              </dl>
+              <form class="inline" (ngSubmit)="recordReceivable(d.organization.id)">
+                <select name="recKind" [(ngModel)]="receivable.kind" [attr.aria-label]="'operator.credit.kind' | hhTranslate: 'Kind'">
+                  <option value="payment">{{ 'operator.credit.kind.payment' | hhTranslate: 'Payment' }}</option>
+                  <option value="credit_note">{{ 'operator.credit.kind.credit_note' | hhTranslate: 'Credit note' }}</option>
+                  <option value="adjustment">{{ 'operator.credit.kind.adjustment' | hhTranslate: 'Adjustment' }}</option>
+                </select>
+                <input name="recAmount" type="number" [(ngModel)]="receivable.amount" [placeholder]="'operator.credit.amount' | hhTranslate: 'Amount'" [attr.aria-label]="'operator.credit.amount' | hhTranslate: 'Amount'" />
+                <input name="recReference" [(ngModel)]="receivable.reference" maxlength="200" [placeholder]="'operator.credit.reference' | hhTranslate: 'Bank / MISA reference'" [attr.aria-label]="'operator.credit.reference' | hhTranslate: 'Bank / MISA reference'" />
+                <input name="recNote" [(ngModel)]="receivable.note" maxlength="500" [placeholder]="'operator.credit.note' | hhTranslate: 'Note'" [attr.aria-label]="'operator.credit.note' | hhTranslate: 'Note'" />
+                <hh-action-button kind="secondary" icon="add" type="submit" [label]="'operator.credit.record' | hhTranslate: 'Record'" [disabled]="busy() || !receivable.amount" />
+              </form>
+              <table class="ledger">
+                <tbody>
+                  @for (e of c.entries; track e.id) {
+                    <tr>
+                      <td>{{ e.occurredAt.slice(0, 10) }}</td>
+                      <td>{{ 'operator.credit.kind.' + e.kind | hhTranslate: e.kind }}</td>
+                      <td>{{ e.reference }}<small>{{ e.note }}</small></td>
+                      <td class="num">{{ e.amount | number: '1.0-0' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
 
             <h3>{{ 'operator.org.members' | hhTranslate: 'Members' }}</h3>
             <table>
@@ -213,6 +275,10 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
     .link { border: 0; background: none; color: var(--color-primary); cursor: pointer; font: inherit; }
     .pager { display: flex; gap: var(--space-sm); align-items: center; justify-content: flex-end; margin-top: var(--space-sm); }
     .error { color: var(--color-danger); }
+    .reviews { margin-bottom: var(--space-md); }
+    .danger { color: var(--color-danger); }
+    .num { text-align: right; white-space: nowrap; }
+    .ledger small { display: block; color: var(--text-secondary); }
   `],
 })
 export class OrganizationsPageComponent implements OnInit {
@@ -236,6 +302,9 @@ export class OrganizationsPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal("");
   readonly customerIds = signal<{ userId: string; label: string }[]>([]);
+  readonly creditReviews = signal<CreditReviewItem[]>([]);
+  readonly credit = signal<{ position: CreditPosition; available: number | null; entries: ReceivableEntry[] } | null>(null);
+  receivable = { kind: "payment", amount: 0, reference: "", note: "" };
 
   search = "";
   statusFilter = "";
@@ -250,6 +319,7 @@ export class OrganizationsPageComponent implements OnInit {
     this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.selected.set(null);
       this.load(1);
+      this.loadCreditReviews();
       this.api.getCustomers("", 1, 500).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (page) => this.customerIds.set(page.items.map((c) => ({ userId: c.userId, label: [c.displayName, c.email, c.companyName].filter(Boolean).join(" · ") }))),
       });
@@ -267,7 +337,9 @@ export class OrganizationsPageComponent implements OnInit {
   open(id: string): void {
     this.editing.set(false);
     this.address = { ...EMPTY_ADDRESS };
+    this.credit.set(null);
     this.run(this.api.getOrganization(id), (detail) => this.selected.set(detail));
+    this.api.getOrganizationCredit(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (c) => this.credit.set(c) });
   }
 
   startCreate(): void {
@@ -342,6 +414,35 @@ export class OrganizationsPageComponent implements OnInit {
       this.address = { ...EMPTY_ADDRESS };
       this.open(id);
     });
+  }
+
+  orgName(id: string | null): string {
+    return this.items().find((o) => o.id === id)?.legalName ?? id ?? "";
+  }
+
+  recordReceivable(id: string): void {
+    this.run(this.api.recordReceivable(id, { ...this.receivable }), () => {
+      this.receivable = { kind: "payment", amount: 0, reference: "", note: "" };
+      this.open(id);
+    });
+  }
+
+  async decideCredit(item: CreditReviewItem, decision: "approve" | "refuse"): Promise<void> {
+    const result = await this.confirm.ask({
+      title: this.i18n.t(decision === "approve" ? "operator.credit.confirmApproveTitle" : "operator.credit.confirmRefuseTitle",
+        decision === "approve" ? "Release this order despite the credit limit?" : "Refuse this order?"),
+      message: this.i18n.t(decision === "approve" ? "operator.credit.confirmApproveMessage" : "operator.credit.confirmRefuseMessage",
+        decision === "approve" ? "The order goes to the factory and reserves stock. The decision and your reason are recorded." : "The order is cancelled and the buyer is told. The decision and your reason are recorded."),
+      confirmLabel: this.i18n.t(decision === "approve" ? "operator.credit.approve" : "operator.credit.refuse", decision === "approve" ? "Approve" : "Refuse"),
+      danger: true,
+      reason: "required",
+    });
+    if (!result.confirmed) return;
+    this.run(this.api.decideCreditReview(item.id, decision, result.reason), () => this.loadCreditReviews());
+  }
+
+  private loadCreditReviews(): void {
+    this.api.getCreditReviews().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (r) => this.creditReviews.set(r.items) });
   }
 
   private run<T>(request: import("rxjs").Observable<T>, next: (value: T) => void): void {

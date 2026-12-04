@@ -144,6 +144,41 @@ export interface BuyerAddress {
   active: boolean;
 }
 
+export interface CreditPosition {
+  balance: number;
+  overdue: number;
+  uninvoicedOrders: number;
+  exposure: number;
+  creditLimit: number | null;
+  paymentTerms: string;
+  aging: Record<string, number>;
+}
+
+export interface ReceivableEntry {
+  id: string;
+  kind: string;
+  orderId: string | null;
+  reference: string;
+  amount: number;
+  currency: string;
+  occurredAt: string;
+  dueAt: string | null;
+  recordedBy: string;
+  source: string;
+  note: string;
+}
+
+export interface CreditReviewItem {
+  id: string;
+  organizationId: string | null;
+  buyerUserId: string;
+  totalAmount: number;
+  currency: string;
+  createdAt: string;
+  poNumber: string;
+  position: CreditPosition | null;
+}
+
 export interface BuyerOrganizationDetail {
   organization: BuyerOrganization;
   members: BuyerMember[];
@@ -211,6 +246,23 @@ export class CommerceApiService {
     return addressId
       ? this.http.put<BuyerAddress>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/addresses/${encodeURIComponent(addressId)}`, body)
       : this.http.post<BuyerAddress>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/addresses`, body);
+  }
+
+  getOrganizationCredit(id: string) {
+    return this.http.get<{ position: CreditPosition; available: number | null; entries: ReceivableEntry[] }>(
+      `${this.base}/admin/organizations/${encodeURIComponent(id)}/credit`);
+  }
+
+  recordReceivable(id: string, body: { kind: string; amount: number; reference: string; note: string }) {
+    return this.http.post<ReceivableEntry>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/receivables`, body);
+  }
+
+  getCreditReviews() {
+    return this.http.get<{ items: CreditReviewItem[] }>(`${this.base}/admin/credit-reviews`);
+  }
+
+  decideCreditReview(orderId: string, decision: "approve" | "refuse", reason: string) {
+    return this.http.post<{ id: string; status: string }>(`${this.base}/admin/orders/${encodeURIComponent(orderId)}/credit-review`, { decision, reason });
   }
 
   /** Changes which unit price a buyer pays; recorded in the commerce audit trail. */

@@ -283,6 +283,9 @@ internal static class CommerceOrderEndpoints
             await cartPersistence.SaveCartAsync(
                 new CommerceCartSnapshot(order.TenantKey, buyer.CartOwnerKey, []),
                 context.RequestAborted);
+            // The order may have stopped at a credit review inside the save transaction: answer with the stored state.
+            if (await orderPersistence.GetOrderAsync(order.Id, order.TenantKey, context.RequestAborted) is { } stored && stored.Status != order.Status)
+                order = order with { Status = stored.Status };
             return Results.Created($"/api/v1/commerce/orders/{order.Id}", order);
         })
         .RequireAuthorization(

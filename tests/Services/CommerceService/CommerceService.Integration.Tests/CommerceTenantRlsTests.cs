@@ -56,7 +56,7 @@ public sealed class CommerceTenantRlsTests(CommerceTenantRlsFixture fixture, ITe
     {
         fixture.ScopedTables.Select(x => x.Table).Should().BeEquivalentTo(
             "commerce_audit_events", "commerce_buyer_addresses", "commerce_buyer_members", "commerce_buyer_organizations", "commerce_cart_lines", "commerce_carts", "commerce_manufacturing_products", "commerce_notifications",
-            "commerce_order_approvals", "commerce_order_lines", "commerce_orders", "commerce_products", "commerce_profiles",
+            "commerce_order_approvals", "commerce_order_lines", "commerce_orders", "commerce_products", "commerce_profiles", "commerce_receivable_entries",
             "commerce_rfq_lines", "commerce_rfqs", "commerce_shipments");
         fixture.ScopedTables.Should().OnlyContain(table => table.TenantColumn == "TenantKey");
 
@@ -270,6 +270,11 @@ public static class CommerceRlsGraph
 
         await using (var db = factory.CreateDbContext())
         {
+            db.ReceivableEntries.Add(new CommerceReceivableEntryEntity
+            {
+                Id = Guid.NewGuid(), TenantKey = tenant, OrganizationId = organization.Id, Kind = "adjustment", Reference = "rls-" + tenant,
+                Amount = 1m, OccurredAt = DateTimeOffset.UtcNow, RecordedBy = "test", Source = "operator",
+            });
             db.OrderApprovals.Add(new CommerceOrderApprovalEntity
             {
                 Id = Guid.NewGuid(), TenantKey = tenant, OrderId = orderId, ApproverUserId = "approver-rls",

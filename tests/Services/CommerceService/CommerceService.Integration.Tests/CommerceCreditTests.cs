@@ -1,0 +1,122 @@
+using FluentAssertions;
+using His.Hope.CommerceService.Application.Orders;
+using His.Hope.CommerceService.Application.Organizations;
+using His.Hope.CommerceService.Infrastructure.Persistence;
+using His.Hope.Contracts.Commerce;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+namespace CommerceService.Integration.Tests;
+
+public sealed class CommerceCreditTests : IAsyncLifetime
+{
+    private const string Tenant = "tenant-cr";
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder()
+        .WithImage("postgres:16-alpine").WithDatabase("commercecredit").WithUsername("testuser").WithPassword("testpass123!").WithCleanUp(true).Build();
+
+    private Factory factory = null!;
+    private PostgresCommerceOrderPersistence orders = null!;
+    private PostgresCommerceOrganizationPersistence organizations = null!;
+    private CommerceReceivablesStore receivables = null!;
+    private PostgresCommerceOrderApprovalPersistence approvals = null!;
+
+    public async Task InitializeAsync()
+    {
+        await container.StartAsync();
+        factory = new Factory(container.GetConnectionString());
+        await using (var db = factory.CreateDbContext()) await db.Database.MigrateAsync();
+        orders = new PostgresCommerceOrderPersistence(factory);
+        organizations = new PostgresCommerceOrganizationPersistence(factory);
+        receivables = new CommerceReceivablesStore(factory);
+        approvals = new PostgresCommerceOrderApprovalPersistence(factory);
+    }
+
+    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+
+    private async Task<Guid> OrganizationAsync(string terms, decimal? limit) =>
+        (await organizations.CreateAsync(new BuyerOrganizationSnapshot(Guid.Empty, Tenant, "KH-" + Guid.NewGuid().ToString("N")[..8], "Credit Co", "",
+            "active", "standard", terms, limit, "VND", null, null, "", default, default)))!.Id;
+
+    private async Task<CommerceOrderView> PlaceAsync(Guid organizationId, decimal total)
+    {
+        var id = Guid.NewGuid();
+        var order = new CommerceOrderSnapshot(id, Tenant, "buyer-1", "pending", total, DateTimeOffset.UtcNow,
+            [new CommerceOrderLineSnapshot(Guid.NewGuid(), "SKU", "P", 1, total)], OrganizationId: organizationId);
+        await orders.SaveOrderAndOutboxAsync(order, new CommerceOrderPlacedV1(Guid.NewGuid(), 1, order.CreatedAt, id, Tenant, "buyer-1", total,
+            [new CommerceOrderLineV1("SKU", "SKU", 1, total)]));
+        return (await orders.GetOrderAsync(id, Tenant))!;
+    }
+
+    private async Task<int> PlacedEventsAsync(Guid orderId)
+    {
+        await using var db = factory.CreateDbContext();
+        return await db.OutboxMessages.CountAsync(x => x.Type == CommerceMessagingContract.OrderPlacedRoutingKey && x.Content.Contains(orderId.ToString("D")));
+    }
+
+    [Fact]
+    public async Task Orders_over_the_limit_wait_for_a_credit_review_and_payments_restore_credit()
+    {
+        var org = await OrganizationAsync("net30", 10_000m);
+
+        var first = await PlaceAsync(org, 6_000m);
+        first.Status.Should().Be("pending");
+        (await orders.UpdateOrderStatusAsync(first.Id, Tenant, "confirmed", "pending")).Should().NotBeNull();
+        (await orders.UpdateOrderStatusAsync(first.Id, Tenant, "shipped", "confirmed")).Should().NotBeNull();
+        var position = (await receivables.PositionAsync(Tenant, org))!;
+        position.Balance.Should().Be(6_000m, "the shipped order became an invoice");
+        position.UninvoicedOrders.Should().Be(0);
+
+        var second = await PlaceAsync(org, 5_000m);
+        second.Status.Should().Be("credit_review", "6,000 owed + 5,000 > 10,000");
+        (await PlacedEventsAsync(second.Id)).Should().Be(0);
+
+        await receivables.RecordAsync(Tenant, org, CommerceReceivableKinds.Payment, -6_000m, "UNC-0001", "chuyển khoản", "operator", DateTimeOffset.UtcNow);
+        await receivables.RecordAsync(Tenant, org, CommerceReceivableKinds.Payment, -6_000m, "UNC-0001", "lặp lại", "operator", DateTimeOffset.UtcNow);
+        position = (await receivables.PositionAsync(Tenant, org))!;
+        position.Balance.Should().Be(0m, "the same bank reference is recorded once");
+        position.Exposure.Should().Be(5_000m, "the order under review still counts");
+
+        var approved = await approvals.DecideCreditReviewAsync(second.Id, Tenant, approve: true, "đã thanh toán", DateTimeOffset.UtcNow);
+        approved!.Status.Should().Be("pending");
+        (await PlacedEventsAsync(second.Id)).Should().Be(1);
+        (await approvals.DecideCreditReviewAsync(second.Id, Tenant, approve: true, "again", DateTimeOffset.UtcNow)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Anything_overdue_sends_new_orders_to_review_and_prepaid_companies_are_never_held()
+    {
+        var net = await OrganizationAsync("net15", 1_000_000m);
+        await using (var db = factory.CreateDbContext())
+        {
+            db.ReceivableEntries.Add(new CommerceReceivableEntryEntity
+            {
+                Id = Guid.NewGuid(), TenantKey = Tenant, OrganizationId = net, Kind = CommerceReceivableKinds.Adjustment, Reference = "MISA-opening",
+                Amount = 100m, OccurredAt = DateTimeOffset.UtcNow.AddDays(-40), DueAt = DateTimeOffset.UtcNow.AddDays(-25), Source = "accounting_sync",
+            });
+            await db.SaveChangesAsync();
+        }
+        (await receivables.PositionAsync(Tenant, net))!.Aging["1-30"].Should().Be(100m);
+        (await PlaceAsync(net, 10m)).Status.Should().Be("credit_review");
+
+        var prepaid = await OrganizationAsync("prepaid", null);
+        (await PlaceAsync(prepaid, 50_000_000m)).Status.Should().Be("pending");
+    }
+
+    [Fact]
+    public async Task The_ledger_is_append_only()
+    {
+        var org = await OrganizationAsync("net30", 5_000m);
+        await receivables.RecordAsync(Tenant, org, CommerceReceivableKinds.Adjustment, 10m, "", "opening", "operator", DateTimeOffset.UtcNow);
+        await using var db = factory.CreateDbContext();
+        var rewrite = () => db.Database.ExecuteSqlRawAsync("UPDATE commerce_receivable_entries SET \"Amount\" = 0");
+        (await rewrite.Should().ThrowAsync<PostgresException>()).Which.MessageText.Should().Contain("append-only");
+    }
+
+    private sealed class Factory(string connectionString) : IDbContextFactory<CommerceDbContext>
+    {
+        public CommerceDbContext CreateDbContext() => new(new DbContextOptionsBuilder<CommerceDbContext>().UseNpgsql(connectionString).Options);
+        public Task<CommerceDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
+    }
+}

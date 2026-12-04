@@ -10,7 +10,9 @@ public static class CommerceOrderStatusPolicy
         return current switch
         {
             // Waiting for the buyer company's approvers: approved → pending, rejected/expired → cancelled.
-            "pending_approval" => requested is "pending_approval" or "pending" or "cancelled",
+            "pending_approval" => requested is "pending_approval" or "pending" or "credit_review" or "cancelled",
+            // Over the credit limit (or overdue): a Nacoms operator approves (pending) or refuses (cancelled).
+            "credit_review" => requested is "credit_review" or "pending" or "cancelled",
             "pending" => requested is "pending" or "confirmed" or "cancelled",
             "confirmed" => requested is "confirmed" or "shipped" or "cancelled",
             "shipped" => requested == "shipped",
@@ -25,7 +27,7 @@ public static class CommerceOrderStatusPolicy
     /// </summary>
     public static bool CanOperatorTransition(string currentStatus, string requestedStatus) =>
         CanTransition(currentStatus, requestedStatus) &&
-        !(Normalize(currentStatus) == "pending_approval" && Normalize(requestedStatus) == "pending");
+        !(Normalize(currentStatus) is "pending_approval" or "credit_review" && Normalize(requestedStatus) is "pending" or "credit_review");
 
     public static string Normalize(string status) => status.Trim().ToLowerInvariant();
 }
