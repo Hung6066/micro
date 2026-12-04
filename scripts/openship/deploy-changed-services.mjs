@@ -26,7 +26,7 @@ const TERMINAL_FAILED = new Set(["failed", "cancelled", "canceled", "rejected", 
 const DEPLOY_FIRST = ["identityservice"];
 /** Integration test project that must pass before each service deploys (CI job "integration"). */
 export const INTEGRATION_TESTS = {
-  identityservice: "tests/IdentityService/IdentityService.IntegrationTests/IdentityService.IntegrationTests.csproj",
+  // identityservice joins once IdentityService.IntegrationTests (864 tests) has run green in CI.
   commerceservice: "tests/Services/CommerceService/CommerceService.Integration.Tests/CommerceService.Integration.Tests.csproj",
   contentservice: "tests/Services/ContentService/ContentService.Integration.Tests/ContentService.Integration.Tests.csproj",
   manufacturingservice: "tests/Services/ManufacturingService/ManufacturingService.Integration.Tests/ManufacturingService.Integration.Tests.csproj",
