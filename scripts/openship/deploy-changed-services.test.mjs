@@ -146,10 +146,20 @@ test("every integration test project the CI job runs exists", () => {
   for (const [service, project] of Object.entries(INTEGRATION_TESTS)) assert.ok(existsSync(r(project)), `${service}: ${project}`);
 });
 
-test("prebuild is on by default and --no-prebuild turns it off", () => {
+test("prebuild is on by default; --no-prebuild or OPENSHIP_PREBUILD=false turns it off", () => {
   const sha = "a".repeat(40);
-  assert.equal(parseArgs(["--base", sha, "--head", sha]).prebuild, true);
-  assert.equal(parseArgs(["--base", sha, "--head", sha, "--no-prebuild"]).prebuild, false);
+  const saved = process.env.OPENSHIP_PREBUILD;
+  try {
+    delete process.env.OPENSHIP_PREBUILD;
+    assert.equal(parseArgs(["--base", sha, "--head", sha]).prebuild, true);
+    process.env.OPENSHIP_PREBUILD = "";
+    assert.equal(parseArgs(["--base", sha, "--head", sha]).prebuild, true);
+    assert.equal(parseArgs(["--base", sha, "--head", sha, "--no-prebuild"]).prebuild, false);
+    process.env.OPENSHIP_PREBUILD = "false";
+    assert.equal(parseArgs(["--base", sha, "--head", sha]).prebuild, false);
+  } finally {
+    if (saved === undefined) delete process.env.OPENSHIP_PREBUILD; else process.env.OPENSHIP_PREBUILD = saved;
+  }
 });
 
 test("every service is prebuilt in deploy order at the tested commit, one request each", async () => {

@@ -198,6 +198,8 @@ jobs:
       - name: Deploy changed services at the tested commit
         env:
           OPENSHIP_TOKEN: ${{ secrets.OPENSHIP_TOKEN }}
+          # Repo variable OPENSHIP_PREBUILD=false: no parallel prebuilds, fully sequential deploys.
+          OPENSHIP_PREBUILD: ${{ vars.OPENSHIP_PREBUILD }}
         run: >-
           node scripts/openship/deploy-changed-services.mjs
           --project "$OPENSHIP_PROJECT"

@@ -21,7 +21,8 @@
 // commit while earlier services roll out, and each deployment then reuses its signed
 // digest (OpenShip verifies the signature and attestations again) instead of building.
 // A prebuild that fails or is unavailable changes nothing: that deployment builds as
-// before. --no-prebuild skips the step.
+// before. --no-prebuild, or OPENSHIP_PREBUILD=false (the repo variable in CI), skips the
+// step: deploys are then fully sequential again.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
@@ -46,7 +47,10 @@ const toPosix = (path) => path.split(sep).join("/");
 const repoRelative = (absolute) => toPosix(relative(REPO_ROOT, absolute));
 
 export function parseArgs(argv) {
-  const opts = { project: "micro", branch: "developer", environment: "production", dryRun: false, prebuild: true };
+  const opts = {
+    project: "micro", branch: "developer", environment: "production", dryRun: false,
+    prebuild: !/^(?:false|0|off|no)$/iu.test(process.env.OPENSHIP_PREBUILD?.trim() ?? ""),
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = () => {
