@@ -88,7 +88,7 @@ lại** để token có quyền mới.
 | Mục | Trạng thái |
 |---|---|
 | 1.1–1.5 | Xong (commit cd4081a3). IdentityService đã deploy; ManufacturingService chờ sửa Dockerfile để deploy lại |
-| 1.6 | Xong cho manufacturing (2026-12-04): bước A (`TenantRls__Enabled=true`, `Enforce=false`, `CrossTenantVaultRole`) rồi bước B (`Enforce=true`, deploy dep_pG_19RWGi8EYGzxR). Job migration ghi "enforced on 52 tables"; operator vẫn đọc đủ dữ liệu, không có lỗi 42501, job nền lấy được kết nối liên tenant từ Vault. Quay lại: đặt `Enforce=false` và deploy. Commerce và content chưa bật |
+| 1.6 | Xong cho manufacturing (2026-12-04): bước A (`TenantRls__Enabled=true`, `Enforce=false`, `CrossTenantVaultRole`) rồi bước B (`Enforce=true`, deploy dep_pG_19RWGi8EYGzxR). Job migration ghi "enforced on 52 tables"; operator vẫn đọc đủ dữ liệu, không có lỗi 42501, job nền lấy được kết nối liên tenant từ Vault. Commerce (18 bảng) và content (6 bảng) bật cùng cách ngày 2026-12-04, kiểm tra API vẫn đọc đủ dữ liệu, không có lỗi 42501. Quay lại: đặt `Enforce=false` và deploy |
 | 2.2 | Xong phần backend và trang "Nhật ký thay đổi" (quyền `manufacturing.audit.read`, migration 20261203105501 và 20261203120000) |
 <<<<<<< HEAD
 | 2.3 | Xong báo cáo thu hồi, CSV, diễn tập thu hồi và trang "Thu hồi sản phẩm" (migration 20261203105743). PDF: nút "In / PDF" trên trang thu hồi tạo bản in A4 (công ty, lô, sản phẩm, thời điểm lập, người in, truy ngược/xuôi, dòng ký tên, số trang) để lưu PDF qua hộp thoại in của trình duyệt, không dùng thư viện PDF phía server; mỗi lần in ghi nhật ký qua `POST /lots/{id}/recall-report/print-log`. Chưa có số liệu "đã giao" vì Manufacturing chưa nhận dữ liệu giao hàng |
