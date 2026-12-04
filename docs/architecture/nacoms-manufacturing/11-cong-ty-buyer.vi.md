@@ -1,6 +1,6 @@
 # Công ty buyer (BuyerOrganization) — thiết kế
 
-Trạng thái: **đang triển khai** — bước 1, 2, 4 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
+Trạng thái: **đang triển khai** — bước 1, 2, 4, 5 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
 
 ## 1. Vấn đề
 
@@ -354,7 +354,7 @@ Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn
 | 2. Backfill | **Xong** | `Infrastructure/Persistence/CommerceOrganizationBackfill.cs`; `POST /commerce/admin/organizations/backfill?dryRun=true` (mặc định chạy thử, trả báo cáo `tierRaised`, `needsReview`); migration `AddOrganizationToOrdersAndRfqs` |
 | 3. Endpoint Identity cấp tài khoản + lời mời | Chưa làm | — (hiện operator thêm thành viên bằng mã tài khoản đã có) |
 | 4. Ngữ cảnh công ty cho buyer | **Xong, sau cờ** `Commerce:Organizations:Enabled` | `Api/CommerceBuyerContext.cs` (header `X-Buyer-Organization`, cache thành viên `MembershipCacheSeconds`, mặc định 30 giây), `Api/CommerceBuyerOrganizationEndpoints.cs` (`GET /me/organizations`, `GET /organization`); đơn/RFQ/giỏ/giá theo công ty; buyer app: bộ chọn công ty, interceptor, chọn địa chỉ từ sổ địa chỉ |
-| 5. Phê duyệt | Chưa làm | |
+| 5. Phê duyệt | **Xong** (khi cờ bật) | `Application/Organizations/CommerceOrderApprovals.cs` (quy tắc số người duyệt), `Infrastructure/Persistence/CommerceOrderApprovalPersistence.cs`, migration `AddOrderApprovals`, `Api/CommerceOrderApprovalEndpoints.cs` (`GET /approvals`, `POST /orders/{id}/approval`); buyer app trang "Chờ duyệt"; operator chỉ được hủy, không duyệt hộ đơn `pending_approval` |
 | 6. Sổ công nợ + duyệt tín dụng | Chưa làm | |
 | 7. MISA AMIS / meInvoice | Chưa làm | |
 
@@ -363,4 +363,8 @@ Ghi chú triển khai bước 4:
 - Mua cá nhân khi cờ bật dùng hạng giá của hồ sơ cá nhân (giữ nguyên giá cho buyer lẻ hiện có); danh sách đơn/RFQ cá nhân chỉ gồm bản ghi không thuộc công ty.
 - Viewer xem được đơn của công ty nhưng không đặt/gửi RFQ; công ty chưa `active` thì chỉ xem.
 - Thứ tự bật: deploy (cờ tắt) → chạy backfill thử, rà `tierRaised`/`needsReview` → chạy thật → bật cờ (`PUT .../services/commerceservice/env`).
+
+Ghi chú triển khai bước 5:
+- Đơn cần duyệt lưu trạng thái `pending_approval`, **không** ghi `OrderPlaced`/yêu cầu thanh toán; lần duyệt cuối ghi cả hai trong cùng transaction (khóa dòng đơn để hai người duyệt cùng lúc không phát hai lần).
+- Hết hạn 7 ngày được xử lý khi có người bấm duyệt (đơn bị hủy, trả `approval_expired`). **Chưa có** job nền tự hủy đơn quá hạn và chưa gửi thông báo cho người duyệt — việc tiếp theo.
 

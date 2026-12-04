@@ -102,7 +102,7 @@ internal static class CommerceOrderEndpoints
                 return CommerceProblem(StatusCodes.Status404NotFound, "not_found");
 
             var normalizedStatus = CommerceOrderStatusPolicy.Normalize(request.Status);
-            if (!CommerceOrderStatusPolicy.CanTransition(existingOrder.Status, normalizedStatus))
+            if (!CommerceOrderStatusPolicy.CanOperatorTransition(existingOrder.Status, normalizedStatus))
                 return CommerceProblem(StatusCodes.Status409Conflict, "invalid_status_transition");
 
             var order = await orderPersistence.UpdateOrderStatusAsync(
@@ -219,7 +219,10 @@ internal static class CommerceOrderEndpoints
                 orderId: orderId,
                 pricing: pricing,
                 purchase: purchase,
-                organizationId: buyer.Organization?.Id);
+                organizationId: buyer.Organization?.Id,
+                requiredApprovals: buyer.Organization is { } approvingFor
+                    ? total => His.Hope.CommerceService.Application.Organizations.CommerceApprovalRules.RequiredApprovals(total, approvingFor, buyer.SpendingLimit)
+                    : null);
             if (orderAggregate is null)
             {
                 CommerceMetrics.RecordOrderRejected("cart_empty");
@@ -250,7 +253,10 @@ internal static class CommerceOrderEndpoints
                 orderSnapshot.VatAmount,
                 purchase.PoNumber,
                 purchase.DeliveryAddress,
-                purchase.Note);
+                purchase.Note,
+                orderSnapshot.OrganizationId,
+                orderSnapshot.RequiredApprovals,
+                orderSnapshot.RequiredApprovals > 0 ? "pending" : "not_required");
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
             var @event = CommerceOrderEventFactory.Create(order, correlationId);
@@ -324,5 +330,8 @@ internal static class CommerceOrderEndpoints
             order.VatAmount,
             order.Purchase?.PoNumber ?? "",
             order.Purchase?.DeliveryAddress ?? "",
-            order.Purchase?.Note ?? "");
+            order.Purchase?.Note ?? "",
+            order.OrganizationId,
+            order.RequiredApprovals,
+            order.ApprovalStatus);
 }

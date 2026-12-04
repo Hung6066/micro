@@ -103,6 +103,19 @@ export interface BuyerCompanyAddress {
   isDefault: boolean;
 }
 
+/** An order of the company waiting for this approver. */
+export interface PendingApproval {
+  id: string;
+  buyerUserId: string;
+  totalAmount: number;
+  currency: string;
+  createdAt: string;
+  expiresAt: string;
+  requiredApprovals: number;
+  poNumber: string;
+  lines: OrderLine[];
+}
+
 /** GET /commerce/organization: the company being bought for, or { personal: true }. */
 export interface BuyerCompanyContext {
   personal: boolean;
@@ -184,6 +197,14 @@ export class CommerceApiService {
 
   getOrder(orderId: string) {
     return this.http.get<Order>(`${this.base}/orders/${encodeURIComponent(orderId)}`);
+  }
+
+  getPendingApprovals() {
+    return this.http.get<{ items: PendingApproval[] }>(`${this.base}/approvals`);
+  }
+
+  decideOrderApproval(orderId: string, decision: "approve" | "reject", comment: string) {
+    return this.http.post<{ outcome: string; status?: string }>(`${this.base}/orders/${encodeURIComponent(orderId)}/approval`, { decision, comment });
   }
 
   getCompanyContext() {

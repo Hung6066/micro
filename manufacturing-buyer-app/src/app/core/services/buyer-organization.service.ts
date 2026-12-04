@@ -24,6 +24,12 @@ export class BuyerOrganizationService {
   readonly companies = signal<BuyerCompanyChoice[]>([]);
   readonly selected = signal<string | null>(readStored());
 
+  /** The current company lets this person approve orders (admin or approver). */
+  canApprove(): boolean {
+    const current = this.companies().find((c) => c.id === this.selected());
+    return !!current && (current.role === "admin" || current.role === "approver");
+  }
+
   load(): void {
     this.http
       .get<{ enabled: boolean; items: BuyerCompanyChoice[] }>(`${environment.commerceApiUrl}/me/organizations`)

@@ -57,6 +57,18 @@ internal static class CommerceOrganizationModel
 {
     public static void Configure(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CommerceOrderApprovalEntity>(entity =>
+        {
+            entity.ToTable("commerce_order_approvals");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ApproverUserId).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Decision).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Comment).HasMaxLength(1000).IsRequired();
+            // One decision per approver per order.
+            entity.HasIndex(x => new { x.TenantKey, x.OrderId, x.ApproverUserId }).IsUnique();
+        });
+
         modelBuilder.Entity<CommerceBuyerOrganizationEntity>(entity =>
         {
             entity.ToTable("commerce_buyer_organizations");

@@ -14,7 +14,8 @@ public sealed record CommerceOrderSnapshot(
     decimal VatRate = 0,
     decimal VatAmount = 0,
     CommerceOrderPurchaseDetails? Purchase = null,
-    Guid? OrganizationId = null);
+    Guid? OrganizationId = null,
+    int RequiredApprovals = 0);
 
 /// <summary>Which orders / RFQs a list shows: one company's, or one person's own.</summary>
 /// <param name="PersonalOnly">With <paramref name="BuyerUserId"/>: only the person's personal (no company) records.</param>
@@ -140,7 +141,9 @@ public sealed record CommerceOrderView(
     decimal VatRate = 0,
     decimal VatAmount = 0,
     CommerceOrderPurchaseDetails? Purchase = null,
-    Guid? OrganizationId = null);
+    Guid? OrganizationId = null,
+    int RequiredApprovals = 0,
+    string ApprovalStatus = "not_required");
 
 public interface ICommerceOrderPersistence
 {

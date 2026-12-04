@@ -61,7 +61,12 @@ public sealed record OrderDto(
     decimal VatAmount = 0,
     string PoNumber = "",
     string DeliveryAddress = "",
-    string DeliveryNote = "");
+    string DeliveryNote = "",
+    Guid? OrganizationId = null,
+    int RequiredApprovals = 0,
+    string ApprovalStatus = "not_required");
+
+public sealed record OrderApprovalRequest(string Decision, string? Comment);
 
 public sealed record ProfileDto(
     string UserId,

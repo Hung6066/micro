@@ -164,6 +164,7 @@ commerce.MapCommerceRfqEndpoints();
 commerce.MapCommerceAuditEndpoints();
 commerce.MapCommerceOrganizationAdminEndpoints();
 commerce.MapCommerceBuyerOrganizationEndpoints();
+commerce.MapCommerceOrderApprovalEndpoints();
 app.MapCommercePublicCatalogEndpoints();
 
 app.MapHisHopeHealthEndpoints();

@@ -18,7 +18,8 @@ public sealed class CommerceOrderAggregate
         Guid? orderId = null,
         CommercePricingPolicy? pricing = null,
         CommerceOrderPurchaseDetails? purchase = null,
-        Guid? organizationId = null)
+        Guid? organizationId = null,
+        Func<decimal, int>? requiredApprovals = null)
     {
         var policy = (pricing ?? CommercePricingPolicy.Default).Normalize();
         if (string.IsNullOrWhiteSpace(tenantKey) ||
@@ -50,11 +51,13 @@ public sealed class CommerceOrderAggregate
             return null;
 
         var amounts = CommercePricing.Amounts(lines.Sum(line => line.UnitPrice * line.Quantity), policy);
+        // Approval is decided on the final total (after tier pricing and VAT).
+        var approvals = requiredApprovals?.Invoke(amounts.Total) ?? 0;
         var snapshot = new CommerceOrderSnapshot(
             orderId ?? Guid.NewGuid(),
             tenantKey,
             buyerUserId,
-            "pending",
+            approvals > 0 ? "pending_approval" : "pending",
             amounts.Total,
             createdAt ?? DateTimeOffset.UtcNow,
             lines,
@@ -62,7 +65,8 @@ public sealed class CommerceOrderAggregate
             policy.VatRate,
             amounts.Vat,
             purchase ?? CommerceOrderPurchaseDetails.Empty,
-            organizationId);
+            organizationId,
+            approvals);
 
         return new CommerceOrderAggregate(snapshot);
     }

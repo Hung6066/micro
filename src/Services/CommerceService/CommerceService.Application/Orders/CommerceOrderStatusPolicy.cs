@@ -9,6 +9,8 @@ public static class CommerceOrderStatusPolicy
 
         return current switch
         {
+            // Waiting for the buyer company's approvers: approved → pending, rejected/expired → cancelled.
+            "pending_approval" => requested is "pending_approval" or "pending" or "cancelled",
             "pending" => requested is "pending" or "confirmed" or "cancelled",
             "confirmed" => requested is "confirmed" or "shipped" or "cancelled",
             "shipped" => requested == "shipped",
@@ -16,6 +18,14 @@ public static class CommerceOrderStatusPolicy
             _ => false
         };
     }
+
+    /// <summary>
+    /// Operators may cancel an order that waits for the buyer's approval, but never approve it on the
+    /// buyer's behalf.
+    /// </summary>
+    public static bool CanOperatorTransition(string currentStatus, string requestedStatus) =>
+        CanTransition(currentStatus, requestedStatus) &&
+        !(Normalize(currentStatus) == "pending_approval" && Normalize(requestedStatus) == "pending");
 
     public static string Normalize(string status) => status.Trim().ToLowerInvariant();
 }

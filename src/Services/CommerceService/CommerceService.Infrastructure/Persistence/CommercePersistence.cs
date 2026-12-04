@@ -35,6 +35,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceBuyerOrganizationEntity> BuyerOrganizations => Set<CommerceBuyerOrganizationEntity>();
     public DbSet<CommerceBuyerAddressEntity> BuyerAddresses => Set<CommerceBuyerAddressEntity>();
     public DbSet<CommerceBuyerMemberEntity> BuyerMembers => Set<CommerceBuyerMemberEntity>();
+    public DbSet<CommerceOrderApprovalEntity> OrderApprovals => Set<CommerceOrderApprovalEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -63,6 +64,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.VatRate).HasPrecision(5, 4).HasDefaultValue(0m);
             entity.Property(x => x.VatAmount).HasPrecision(18, 4).HasDefaultValue(0m);
             entity.Property(x => x.PoNumber).HasMaxLength(100).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.ApprovalStatus).HasMaxLength(20).IsRequired().HasDefaultValue("not_required");
             entity.Property(x => x.DeliveryAddress).HasMaxLength(500).IsRequired().HasDefaultValue("");
             entity.Property(x => x.DeliveryNote).HasMaxLength(1000).IsRequired().HasDefaultValue("");
             entity.HasIndex(x => new { x.TenantKey, x.CreatedAt });
@@ -236,6 +238,10 @@ public sealed class CommerceOrderEntity
     public decimal VatAmount { get; set; }
     /// <summary>Buyer company the order was placed for; null for a personal (retail) order.</summary>
     public Guid? OrganizationId { get; set; }
+    /// <summary>Approvers the buyer company needs before the order is placed (0 = none).</summary>
+    public int RequiredApprovals { get; set; }
+    /// <summary>not_required, pending, approved or rejected.</summary>
+    public string ApprovalStatus { get; set; } = "not_required";
     /// <summary>The buyer's own purchase order number.</summary>
     public string PoNumber { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
@@ -422,6 +428,8 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     VatRate = order.VatRate,
                     VatAmount = order.VatAmount,
                     OrganizationId = order.OrganizationId,
+                    RequiredApprovals = order.RequiredApprovals,
+                    ApprovalStatus = order.RequiredApprovals > 0 ? "pending" : "not_required",
                     PoNumber = order.Purchase?.PoNumber ?? "",
                     DeliveryAddress = order.Purchase?.DeliveryAddress ?? "",
                     DeliveryNote = order.Purchase?.Note ?? "",
@@ -442,6 +450,19 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                 });
             }
 
+            // An order waiting for the buyer company's approvers is not placed yet: no OrderPlaced,
+            // no payment request, no stock reservation until the last approval (CommerceOrderApprovals).
+            if (order.RequiredApprovals == 0)
+                await AddPlacementOutboxAsync(db, @event, order.Currency, cancellationToken);
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+    }
+
+    /// <summary>Writes Commerce.OrderPlaced.v1 and the payment request for an accepted order (idempotent).</summary>
+    internal static async Task AddPlacementOutboxAsync(CommerceDbContext db, CommerceOrderPlacedV1 @event, string currency, CancellationToken cancellationToken)
+    {
             if (!await db.OutboxMessages.AnyAsync(x => x.Id == @event.EventId, cancellationToken))
             {
                 db.OutboxMessages.Add(new CommerceOutboxMessageEntity
@@ -464,7 +485,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                 @event.OrderId,
                 @event.TenantKey,
                 @event.TotalAmount,
-                order.Currency,
+                currency,
                 $"commerce-order:{@event.OrderId:D}",
                 @event.CorrelationId,
                 @event.CausationId);
@@ -482,10 +503,6 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     Status = OutboxStatus.Pending,
                 });
             }
-
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
     }
 
     public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersAsync(
@@ -649,7 +666,9 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             order.VatRate,
             order.VatAmount,
             new CommerceOrderPurchaseDetails(order.PoNumber, order.DeliveryAddress, order.DeliveryNote),
-            order.OrganizationId);
+            order.OrganizationId,
+            order.RequiredApprovals,
+            order.ApprovalStatus);
 
     public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
         string tenantKey,
@@ -1165,6 +1184,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceAuditReader>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
         services.AddSingleton<CommerceOrganizationBackfill>();
+        services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrderApprovalPersistence, PostgresCommerceOrderApprovalPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();
         services.AddHostedService<Messaging.CommerceOutboxDispatcher>();
