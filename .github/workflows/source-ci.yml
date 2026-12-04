@@ -72,6 +72,7 @@ jobs:
           npm run build:shared
           npm --workspace @his-hope/frontend-foundation run test -- --watch=false --browsers=ChromeHeadless
           npm --prefix admin-app run test -- --watch=false --browsers=ChromeHeadless
+          npm --workspace internal-operator-app run test -- --watch=false --browsers=ChromeHeadless
 
   source-security:
     name: Source security scan
