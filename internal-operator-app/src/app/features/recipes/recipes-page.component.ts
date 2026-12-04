@@ -49,7 +49,11 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
       </section>
       <div class="toolbar">
         <span class="count">{{ totalRecipes }} {{ "customerPortal.recipes" | hhTranslate: "Recipes" }}</span>
-        <hh-action-button kind="secondary" icon="refresh" [label]="'admin.refresh' | hhTranslate: 'Refresh'" [disabled]="loading" (pressed)="load()" />
+        <div class="toolbar-actions">
+          <hh-action-button kind="secondary" icon="refresh" [label]="'admin.refresh' | hhTranslate: 'Refresh'" [disabled]="loading" (pressed)="load()" />
+          <!-- Shown to users holding manufacturing.recipe.manage (the server enforces it on POST /recipes too). -->
+          <hh-action-button data-testid="recipe-create" opRequires="manufacturing.recipe.manage" kind="primary" icon="add" [label]="'operator.recipes.create' | hhTranslate: 'Create recipe'" (pressed)="openCreate()" />
+        </div>
       </div>
       @if (conflict) { <op-concurrency-conflict [busy]="loading" (reload)="reloadAfterConflict()" /> }
       <!-- Plan 2.5: paged and searched by the API (page, pageSize, q over SKU and process step). -->
@@ -91,7 +95,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
       @if (actionError && !conflict) { <p class="action-error" role="alert">{{ actionError }}</p> }
     </hh-page-layout>
   `,
-  styles: [`:host { display: block; font-family: var(--font-sans); } .workflow-reference { margin-bottom: var(--space-lg); padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); } .workflow-reference__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--text-secondary); } .entity-workflow { overflow-x: auto; } .action-error { margin: var(--space-md) 0 0; color: var(--color-danger); } .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); } .count { color: var(--text-secondary); }`],
+  styles: [`:host { display: block; font-family: var(--font-sans); } .workflow-reference { margin-bottom: var(--space-lg); padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); } .workflow-reference__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--text-secondary); } .entity-workflow { overflow-x: auto; } .action-error { margin: var(--space-md) 0 0; color: var(--color-danger); } .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); } .count { color: var(--text-secondary); } .toolbar-actions { display: flex; gap: var(--space-sm); }`],
 })
 export class RecipesPageComponent implements OnInit {
   private readonly confirmService = inject(OperatorConfirmService);

@@ -9,7 +9,6 @@ import {
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
   HisHopeTabsComponent,
-  HisHopeSelectComponent,
 } from "@his-hope/frontend-foundation/ui";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeMaintenanceWorkOrderDto, HisHopeMachineTelemetryDto, HisHopeManufacturingMachineDto, HisHopeManufacturingDowntimeDto, HisHopeMaintenancePlanDto, HisHopeMachineCalibrationDto } from "@his-hope/frontend-foundation/contracts";
@@ -21,11 +20,15 @@ import { RequiresPermissionDirective } from "../../core/directives/requires-perm
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
+import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { EntityPickerComponent, EntityPickerSearch } from "../../core/components/entity-picker.component";
+import { machinePickerLabel } from "../../core/utils/picker-labels";
+import { ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeSelectComponent, ConcurrencyConflictNoticeComponent],
+  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, ConcurrencyConflictNoticeComponent, ListPagerComponent, EntityPickerComponent],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.maintenanceTitle' | hhTranslate: 'Machine maintenance'" [subtitle]="pageSubtitle" />
@@ -42,18 +45,15 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
               <h2>{{ 'customerPortal.createMaintenanceWorkOrder' | hhTranslate: 'Schedule a work order' }}</h2>
             </div>
             <div class="heading-actions">
-              <span class="count">{{ workOrders.length }}</span>
+              <span class="count">{{ workOrderList.total() }}</span>
               <hh-action-button opRequires="manufacturing.maintenance.manage" kind="secondary" icon="autorenew" [label]="'customerPortal.generateDueMaintenance' | hhTranslate: 'Generate due'" [disabled]="generating" (pressed)="generateDueWorkOrders()" />
             </div>
           </div>
           <form class="work-order-form" (ngSubmit)="createWorkOrder()">
             <label for="machineId">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}
-              <hh-select id="machineId" name="machineId" [(ngModel)]="draft.machineId" required>
-                <option value="">{{ 'customerPortal.selectMachine' | hhTranslate: 'Select machine' }}</option>
-                @for (machine of machines; track machine.id) {
-                  <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option>
-                }
-              </hh-select>
+              <op-entity-picker inputId="machineId" name="machineId" [(ngModel)]="draft.machineId" required
+                [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="rememberMachine($event)"
+                [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" />
             </label>
             <label>{{ 'customerPortal.dueAt' | hhTranslate: 'Due at' }}
               <input name="dueAt" type="datetime-local" [(ngModel)]="draft.dueAt" required />
@@ -76,11 +76,13 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
               <h2>{{ 'customerPortal.telemetryTimeline' | hhTranslate: 'Telemetry timeline' }}</h2>
             </div>
           </div>
-          @if (!machines.length) {
-            <p class="empty">{{ 'customerPortal.noMachines' | hhTranslate: 'No machines configured.' }}</p>
+          <!-- Plan 2.5: machines come a page at a time from the API, searched there (q over code and name). -->
+          <op-list-pager [list]="machineList" [label]="'operator.maintenance.machineList' | hhTranslate: 'Machines'" [placeholder]="'operator.list.searchMachines' | hhTranslate: 'Machine code or name'" />
+          @if (!machineList.items().length) {
+            @if (machineList.loaded() && !machineList.loading()) { <p class="empty">{{ 'customerPortal.noMachines' | hhTranslate: 'No machines configured.' }}</p> }
           } @else {
             <div class="cards machine-cards">
-              @for (machine of machines; track machine.id) {
+              @for (machine of machineList.items(); track machine.id) {
                 <article class="card machine-card">
                   <header>
                     <div>
@@ -117,17 +119,17 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
 
         <section class="section" [class.tab-panel--hidden]="activeTab !== 'plans'">
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.maintenancePlans' | hhTranslate: 'Preventive maintenance plans' }}</p><h2>{{ 'customerPortal.planAndCalibration' | hhTranslate: 'Plans & calibration' }}</h2></div></div>
-          <form class="work-order-form" (ngSubmit)="createPlan()"><label for="planMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<hh-select id="planMachine" name="planMachine" [(ngModel)]="planDraft.machineId" required><option value="">{{ 'customerPortal.selectMachine' | hhTranslate: 'Select machine' }}</option>@for (machine of machines; track machine.id) { <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option> }</hh-select></label><label>{{ 'customerPortal.planCode' | hhTranslate: 'Plan code' }}<input name="planCode" [(ngModel)]="planDraft.planCode" required /></label><label>{{ 'customerPortal.frequencyDays' | hhTranslate: 'Frequency (days)' }}<input name="frequencyDays" type="number" min="1" [(ngModel)]="planDraft.frequencyDays" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="planNextDue" type="datetime-local" [(ngModel)]="planDraft.nextDueAt" required /></label><label>{{ 'customerPortal.checklist' | hhTranslate: 'Checklist' }}<input name="planChecklist" [(ngModel)]="planDraft.checklist" /></label><hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.createPlan' | hhTranslate: 'Create plan'" [disabled]="planBusy" /></form>
+          <form class="work-order-form" (ngSubmit)="createPlan()"><label for="planMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="planMachine" name="planMachine" [(ngModel)]="planDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="rememberMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label><label>{{ 'customerPortal.planCode' | hhTranslate: 'Plan code' }}<input name="planCode" [(ngModel)]="planDraft.planCode" required /></label><label>{{ 'customerPortal.frequencyDays' | hhTranslate: 'Frequency (days)' }}<input name="frequencyDays" type="number" min="1" [(ngModel)]="planDraft.frequencyDays" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="planNextDue" type="datetime-local" [(ngModel)]="planDraft.nextDueAt" required /></label><label>{{ 'customerPortal.checklist' | hhTranslate: 'Checklist' }}<input name="planChecklist" [(ngModel)]="planDraft.checklist" /></label><hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.createPlan' | hhTranslate: 'Create plan'" [disabled]="planBusy" /></form>
           @if (plans.length) { <div class="cards">@for (plan of plans; track plan.id) { <article class="card"><header><strong>{{ plan.planCode }}</strong><span class="status">{{ plan.active ? ('common.active' | hhTranslate: 'Active') : ('common.inactive' | hhTranslate: 'Inactive') }}</span></header><p class="meta">{{ machineLabel(plan.machineId) }} · {{ plan.maintenanceType }} · {{ plan.frequencyDays }} {{ 'customerPortal.days' | hhTranslate: 'days' }}</p><p class="meta">{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}: {{ plan.nextDueAt | date:'medium' }}</p></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noMaintenancePlans' | hhTranslate: 'No maintenance plans.' }}</p> }
           <div class="section-heading"><h2>{{ 'customerPortal.calibration' | hhTranslate: 'Machine calibration' }}</h2></div>
-          <form class="work-order-form" (ngSubmit)="createCalibration()"><label for="calMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<hh-select id="calMachine" name="calMachine" [(ngModel)]="calibrationDraft.machineId" required><option value="">{{ 'customerPortal.selectMachine' | hhTranslate: 'Select machine' }}</option>@for (machine of machines; track machine.id) { <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option> }</hh-select></label><label>{{ 'customerPortal.calibrationType' | hhTranslate: 'Calibration type' }}<input name="calType" [(ngModel)]="calibrationDraft.calibrationType" required /></label><label>{{ 'customerPortal.certificateNumber' | hhTranslate: 'Certificate number' }}<input name="calCert" [(ngModel)]="calibrationDraft.certificateNumber" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="calNextDue" type="datetime-local" [(ngModel)]="calibrationDraft.nextDueAt" required /></label><label>{{ 'customerPortal.provider' | hhTranslate: 'Provider' }}<input name="calProvider" [(ngModel)]="calibrationDraft.provider" /></label><hh-action-button kind="secondary" icon="verified" type="submit" [label]="'customerPortal.recordCalibration' | hhTranslate: 'Record calibration'" [disabled]="calibrationBusy" /></form>
+          <form class="work-order-form" (ngSubmit)="createCalibration()"><label for="calMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="calMachine" name="calMachine" [(ngModel)]="calibrationDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="onCalibrationMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label><label>{{ 'customerPortal.calibrationType' | hhTranslate: 'Calibration type' }}<input name="calType" [(ngModel)]="calibrationDraft.calibrationType" required /></label><label>{{ 'customerPortal.certificateNumber' | hhTranslate: 'Certificate number' }}<input name="calCert" [(ngModel)]="calibrationDraft.certificateNumber" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="calNextDue" type="datetime-local" [(ngModel)]="calibrationDraft.nextDueAt" required /></label><label>{{ 'customerPortal.provider' | hhTranslate: 'Provider' }}<input name="calProvider" [(ngModel)]="calibrationDraft.provider" /></label><hh-action-button kind="secondary" icon="verified" type="submit" [label]="'customerPortal.recordCalibration' | hhTranslate: 'Record calibration'" [disabled]="calibrationBusy" /></form>
           @if (calibrations.length) { <div class="cards">@for (calibration of calibrations; track calibration.id) { <article class="card"><header><strong>{{ calibration.calibrationType }}</strong><span class="status">{{ calibrationResultLabel(calibration.result) }}</span></header><p class="meta">{{ calibration.certificateNumber }} · {{ calibration.provider || '—' }}</p><p class="meta">{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}: {{ calibration.nextDueAt | date:'medium' }}</p></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noCalibrations' | hhTranslate: 'No calibration records.' }}</p> }
         </section>
 
         <section class="section form-section" [class.tab-panel--hidden]="activeTab !== 'downtime'">
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.downtimeControl' | hhTranslate: 'Downtime control' }}</p><h2>{{ 'customerPortal.recordDowntime' | hhTranslate: 'Record machine downtime' }}</h2></div><span class="count">{{ openDowntimes.length }}</span></div>
           <form class="work-order-form" (ngSubmit)="openDowntime()">
-            <label for="downtimeMachineId">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<hh-select id="downtimeMachineId" name="downtimeMachineId" [(ngModel)]="downtimeDraft.machineId" required><option value="">{{ 'customerPortal.selectMachine' | hhTranslate: 'Select machine' }}</option>@for (machine of machines; track machine.id) { <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option> }</hh-select></label>
+            <label for="downtimeMachineId">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="downtimeMachineId" name="downtimeMachineId" [(ngModel)]="downtimeDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="rememberMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label>
             <label>{{ 'customerPortal.downtimeReason' | hhTranslate: 'Reason' }}<input name="reason" [(ngModel)]="downtimeDraft.reason" required /></label>
             <label>{{ 'customerPortal.downtimeStartedAt' | hhTranslate: 'Started at' }}<input name="startedAt" type="datetime-local" [(ngModel)]="downtimeDraft.startedAt" required /></label>
             <label>{{ 'customerPortal.maintenanceNotes' | hhTranslate: 'Notes' }}<input name="downtimeNotes" [(ngModel)]="downtimeDraft.notes" /></label>
@@ -144,11 +146,13 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
             </div>
             <hh-action-button [kind]="showOpenOnly ? 'primary' : 'secondary'" [pressedState]="showOpenOnly" icon="filter_alt" [label]="'customerPortal.openOnly' | hhTranslate: 'Open only'" (pressed)="toggleOpenFilter()" />
           </div>
-          @if (!visibleWorkOrders.length) {
-            <p class="empty">{{ 'customerPortal.noMaintenanceWorkOrders' | hhTranslate: 'No maintenance work orders.' }}</p>
+          <!-- Plan 2.5: work orders come a page at a time from the API, searched there (q over type, assignee and machine); "Open only" filters on the server. -->
+          <op-list-pager [list]="workOrderList" [label]="'customerPortal.workOrders' | hhTranslate: 'Work orders'" [placeholder]="'operator.list.searchWorkOrders' | hhTranslate: 'Maintenance type, assignee or machine'" />
+          @if (!workOrderList.items().length) {
+            @if (workOrderList.loaded() && !workOrderList.loading()) { <p class="empty">{{ 'customerPortal.noMaintenanceWorkOrders' | hhTranslate: 'No maintenance work orders.' }}</p> }
           } @else {
             <div class="cards">
-              @for (workOrder of visibleWorkOrders; track workOrder.id) {
+              @for (workOrder of workOrderList.items(); track workOrder.id) {
                 <article class="card" [class.overdue]="isOverdue(workOrder)">
                   <header>
                     <div>
@@ -232,8 +236,23 @@ export class MaintenancePageComponent implements OnInit {
   /** The last completion hit a work order someone else changed (409 concurrency_conflict). */
   conflict = false;
   tenantLabel: string | null = null;
-  machines: HisHopeManufacturingMachineDto[] = [];
-  workOrders: HisHopeMaintenanceWorkOrderDto[] = [];
+  /** Plan 2.5: the machine cards (with their telemetry) and the work orders are server-paged lists searched with `q`. */
+  readonly machineList = new ServerPagedList<HisHopeManufacturingMachineDto>((request) => this.api.getMachinesPage(request), {
+    destroyRef: this.destroyRef,
+    errorMessage: (error) => this.errors.message(error, "customerPortal.maintenanceLoadFailed"),
+    onLoaded: (machines) => this.machinesLoaded(machines),
+  });
+  readonly workOrderList = new ServerPagedList<HisHopeMaintenanceWorkOrderDto>((request) => this.api.getMaintenanceWorkOrdersPage(request, { status: this.showOpenOnly ? "Open" : undefined }), {
+    destroyRef: this.destroyRef,
+    errorMessage: (error) => this.errors.message(error, "customerPortal.maintenanceLoadFailed"),
+  });
+  /** Machine pickers (work order, plan, calibration, downtime): `q` over code and name, first 20 matches. */
+  readonly machineSearch: EntityPickerSearch<HisHopeManufacturingMachineDto> = (request) => this.api.getMachinesPage(request);
+  readonly machineOptionLabel = machinePickerLabel;
+  /** Machine names for plan, downtime and work order cards: the legacy list, plus every machine paged or picked here. */
+  private machineLabels: Record<string, string> = {};
+  /** Machine whose calibration records are shown (the one picked in the calibration form, else the first one). */
+  private calibrationMachineId = "";
   plans: HisHopeMaintenancePlanDto[] = [];
   calibrations: HisHopeMachineCalibrationDto[] = [];
   downtimes: HisHopeManufacturingDowntimeDto[] = [];
@@ -252,7 +271,6 @@ export class MaintenancePageComponent implements OnInit {
   calibrationDraft = { machineId: "", calibrationType: "Scale", certificateNumber: "", nextDueAt: new Date(Date.now() + 31536000000).toISOString().slice(0, 16), provider: "" };
 
   get pageSubtitle(): string { this.i18n.locale(); return this.i18n.t("customerPortal.tenantScope", "Tenant: {{tenant}}", { tenant: this.tenantLabel ?? this.i18n.t("customerPortal.tenantUnknown", "—") }); }
-  get visibleWorkOrders(): HisHopeMaintenanceWorkOrderDto[] { return this.showOpenOnly ? this.workOrders.filter((x) => x.status === "Open") : this.workOrders; }
   get openDowntimes(): HisHopeManufacturingDowntimeDto[] { return this.downtimes.filter((x) => x.status === "Open"); }
 
   ngOnInit(): void {
@@ -269,22 +287,39 @@ export class MaintenancePageComponent implements OnInit {
 
   load(): void {
     this.loading = true; this.error = "";
-    forkJoin({ machines: this.api.getMachines(), workOrders: this.api.getMaintenanceWorkOrders(), downtimes: this.api.getMachineDowntimes() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ machines, workOrders, downtimes }) => {
-        this.machines = machines ?? []; this.workOrders = workOrders ?? []; this.downtimes = downtimes ?? [];
+    this.machineLabels = {}; this.calibrationMachineId = ""; this.calibrations = []; this.telemetryByMachine = {};
+    this.machineList.load();
+    this.workOrderList.load();
+    forkJoin({ machines: this.api.getMachines(), downtimes: this.api.getMachineDowntimes() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ machines, downtimes }) => {
+        for (const machine of machines ?? []) this.rememberMachine(machine);
+        this.downtimes = downtimes ?? [];
         this.api.getMaintenancePlans(undefined, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (plans) => { this.plans = plans ?? []; this.cdr.markForCheck(); } });
-        this.api.getMachineCalibrations(this.machines[0].id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.calibrations = items ?? []; this.cdr.markForCheck(); } });
-        if (!this.machines.length) { this.loading = false; this.cdr.markForCheck(); return; }
-        forkJoin(this.machines.map((machine) => this.api.getMachineTelemetry(machine.id, 5))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-          next: (telemetry) => { this.telemetryByMachine = Object.fromEntries(this.machines.map((machine, index) => [machine.id, telemetry[index] ?? []])); this.loading = false; this.cdr.markForCheck(); },
-          error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceLoadFailed"); this.loading = false; this.cdr.markForCheck(); },
-        });
+        this.loading = false; this.cdr.markForCheck();
       },
       error: (error) => { this.error = this.errors.message(error, "customerPortal.maintenanceLoadFailed"); this.loading = false; this.cdr.markForCheck(); },
     });
   }
 
-  machineLabel(machineId: string): string { const machine = this.machines.find((x) => x.id === machineId); return machine ? `${machine.code} · ${machine.name}` : machineId; }
+  /** A page of machine cards arrived: remember their names and fetch each one's latest telemetry. */
+  private machinesLoaded(machines: HisHopeManufacturingMachineDto[]): void {
+    for (const machine of machines) this.rememberMachine(machine);
+    if (!this.calibrationMachineId && machines[0]) this.loadCalibrations(machines[0].id);
+    if (!machines.length) return;
+    forkJoin(machines.map((machine) => this.api.getMachineTelemetry(machine.id, 5))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (telemetry) => { this.telemetryByMachine = { ...this.telemetryByMachine, ...Object.fromEntries(machines.map((machine, index) => [machine.id, telemetry[index] ?? []])) }; this.cdr.markForCheck(); },
+      error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceLoadFailed"); this.cdr.markForCheck(); },
+    });
+  }
+
+  rememberMachine(machine: HisHopeManufacturingMachineDto | null): void { if (machine) this.machineLabels[machine.id] = machinePickerLabel(machine); }
+  onCalibrationMachine(machine: HisHopeManufacturingMachineDto | null): void { this.rememberMachine(machine); if (machine) this.loadCalibrations(machine.id); }
+  private loadCalibrations(machineId: string): void {
+    this.calibrationMachineId = machineId;
+    this.api.getMachineCalibrations(machineId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { if (this.calibrationMachineId === machineId) { this.calibrations = items ?? []; this.cdr.markForCheck(); } } });
+  }
+
+  machineLabel(machineId: string): string { return this.machineLabels[machineId] ?? machineId; }
   maintenanceStatusLabel(status: string): string { return portalEnumLabel(this.i18n, "maintenanceStatus", status); }
   calibrationResultLabel(result: string): string { return portalEnumLabel(this.i18n, "qualityTestResult", result); }
   createPlan(): void { const draft = this.planDraft; if (!draft.machineId || !draft.planCode.trim() || draft.frequencyDays < 1) return; this.planBusy = true; this.api.createMaintenancePlan(draft.machineId, { planCode: draft.planCode.trim(), maintenanceType: draft.maintenanceType, frequencyDays: draft.frequencyDays, nextDueAt: new Date(draft.nextDueAt).toISOString(), checklist: draft.checklist.trim() || undefined, createdBy: "operator" }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (plan) => { this.plans = [plan, ...this.plans]; this.planBusy = false; this.cdr.markForCheck(); }, error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceLoadFailed"); this.planBusy = false; this.cdr.markForCheck(); } }); }
@@ -292,17 +327,13 @@ export class MaintenancePageComponent implements OnInit {
   machineTelemetry(machineId: string): HisHopeMachineTelemetryDto[] { return this.telemetryByMachine[machineId] ?? []; }
   latestTelemetry(machineId: string): HisHopeMachineTelemetryDto | undefined { return this.machineTelemetry(machineId)[0]; }
   editMachine(machine: HisHopeManufacturingMachineDto): void { this.machineEdit = { id: machine.id, code: machine.code, name: machine.name, status: machine.status, active: machine.active }; }
-  saveMachine(): void { const draft = this.machineEdit; if (!draft.id || !draft.code.trim() || !draft.name.trim()) return; this.savingMachine = true; this.api.updateMachine(draft.id, { code: draft.code.trim(), name: draft.name.trim(), status: draft.status.trim(), active: draft.active }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (updated) => { this.machines = this.machines.map((item) => item.id === updated.id ? updated : item); this.machineEdit = { id: "", code: "", name: "", status: "", active: true }; this.savingMachine = false; this.cdr.markForCheck(); }, error: (error) => { this.actionError = this.errors.message(error, "customerPortal.machineSaveFailed"); this.savingMachine = false; this.cdr.markForCheck(); } }); }
+  saveMachine(): void { const draft = this.machineEdit; if (!draft.id || !draft.code.trim() || !draft.name.trim()) return; this.savingMachine = true; this.api.updateMachine(draft.id, { code: draft.code.trim(), name: draft.name.trim(), status: draft.status.trim(), active: draft.active }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (updated) => { this.machineList.replace(updated); this.rememberMachine(updated); this.machineEdit = { id: "", code: "", name: "", status: "", active: true }; this.savingMachine = false; this.cdr.markForCheck(); }, error: (error) => { this.actionError = this.errors.message(error, "customerPortal.machineSaveFailed"); this.savingMachine = false; this.cdr.markForCheck(); } }); }
   isOverdue(workOrder: HisHopeMaintenanceWorkOrderDto): boolean { return workOrder.status === "Open" && new Date(workOrder.dueAt).getTime() < Date.now(); }
-  toggleOpenFilter(): void { this.showOpenOnly = !this.showOpenOnly; }
+  toggleOpenFilter(): void { this.showOpenOnly = !this.showOpenOnly; this.workOrderList.reset(); }
   generateDueWorkOrders(): void {
     this.generating = true; this.actionError = "";
     this.api.generateDueMaintenanceWorkOrders().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (generated) => {
-        const generatedIds = new Set((generated ?? []).map((x) => x.id));
-        this.workOrders = [...(generated ?? []), ...this.workOrders.filter((x) => !generatedIds.has(x.id))];
-        this.generating = false; this.cdr.markForCheck();
-      },
+      next: () => { this.workOrderList.load(); this.generating = false; this.cdr.markForCheck(); },
       error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceGenerateFailed"); this.generating = false; this.cdr.markForCheck(); },
     });
   }
@@ -313,7 +344,7 @@ export class MaintenancePageComponent implements OnInit {
     if (!this.draft.machineId || !this.draft.dueAt) return;
     this.saving = true; this.actionError = "";
     this.api.createMaintenanceWorkOrder(this.draft.machineId, { dueAt: new Date(this.draft.dueAt).toISOString(), maintenanceType: "Preventive", assignedTo: this.draft.assignedTo.trim() || undefined, notes: this.draft.notes.trim() || undefined }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (workOrder) => { this.workOrders = [workOrder, ...this.workOrders]; this.draft = { ...this.draft, assignedTo: "", notes: "" }; this.saving = false; this.cdr.markForCheck(); },
+      next: () => { this.workOrderList.load(); this.draft = { ...this.draft, assignedTo: "", notes: "" }; this.saving = false; this.cdr.markForCheck(); },
       error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceCreateFailed"); this.saving = false; this.cdr.markForCheck(); },
     });
   }
@@ -323,7 +354,7 @@ export class MaintenancePageComponent implements OnInit {
     if (!technician) { this.actionError = this.i18n.t("customerPortal.technicianRequired", "Technician is required."); this.cdr.markForCheck(); return; }
     this.savingId = workOrder.id; this.actionError = ""; this.conflict = false;
     this.api.completeMaintenanceWorkOrder(workOrder.machineId, workOrder.id, { technician, completedAt: new Date().toISOString(), evidence: this.evidenceDrafts[workOrder.id]?.trim() || undefined }, workOrder).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (updated) => { this.workOrders = this.workOrders.map((x) => x.id === updated.id ? updated : x); this.savingId = null; this.cdr.markForCheck(); },
+      next: (updated) => { this.workOrderList.replace(updated); this.savingId = null; this.cdr.markForCheck(); },
       error: (error) => { this.conflict = isConcurrencyConflict(error); this.actionError = this.errors.message(error, "customerPortal.maintenanceCompleteFailed"); this.savingId = null; this.cdr.markForCheck(); },
     });
   }

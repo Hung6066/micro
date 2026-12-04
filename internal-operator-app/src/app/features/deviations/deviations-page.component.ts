@@ -1,8 +1,8 @@
-import { DatePipe, DecimalPipe } from "@angular/common";
+import { DatePipe } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent , HisHopeSelectComponent} from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent} from "@his-hope/frontend-foundation/ui";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeManufacturingDeviationDto, HisHopeProductionBatchDto } from "@his-hope/frontend-foundation/contracts";
 import { EntityStatusHistoryPanelComponent } from "../../core/components/entity-status-history-panel.component";
@@ -15,6 +15,8 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { EntityPickerComponent, EntityPickerSearch } from "../../core/components/entity-picker.component";
+import { productionBatchPickerLabel } from "../../core/utils/picker-labels";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
 import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
@@ -22,7 +24,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, EntityStatusHistoryPanelComponent, HisHopeSelectComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, EntityStatusHistoryPanelComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent, EntityPickerComponent],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.deviationsTitle' | hhTranslate: 'Quality deviations'" [subtitle]="pageSubtitle" /><op-export-csv path="deviations.csv" permission="manufacturing.quality.inspect" /><op-print-list list="deviations" permission="manufacturing.quality.inspect" [source]="deviationPrintSource" [search]="deviationList.query().search" />
@@ -37,10 +39,9 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.deviationGovernance' | hhTranslate: 'Deviation control' }}</p><h2>{{ 'customerPortal.raiseDeviation' | hhTranslate: 'Raise deviation' }}</h2></div><span class="count">{{ deviationList.total() }}</span></div>
           <form class="deviation-form" (ngSubmit)="create()">
             <label class="wide" for="batchId">{{ 'customerPortal.productionBatch' | hhTranslate: 'Production batch' }}
-              <hh-select id="batchId" name="batchId" [(ngModel)]="draft.batchId" required>
-                <option value="">{{ 'customerPortal.selectProductionBatch' | hhTranslate: 'Select production batch' }}</option>
-                @for (batch of batches; track batch.id) { <option [value]="batch.id">{{ batch.batchNumber }} · {{ batch.plannedQuantity | number:'1.0-2' }} · {{ batchStatusLabel(batch.status) }}</option> }
-              </hh-select>
+              <op-entity-picker inputId="batchId" name="batchId" [(ngModel)]="draft.batchId" required
+                [search]="batchSearch" [displayWith]="batchPickerLabel"
+                [placeholder]="'customerPortal.selectProductionBatch' | hhTranslate: 'Select production batch'" />
             </label>
             <label>{{ 'customerPortal.deviationType' | hhTranslate: 'Type' }}<input name="type" [(ngModel)]="draft.type" required /></label>
             <label>{{ 'customerPortal.deviationImpact' | hhTranslate: 'Impact' }}<input name="impact" [(ngModel)]="draft.impact" required /></label>
@@ -77,6 +78,9 @@ export class DeviationsPageComponent implements OnInit, AfterViewInit {
   /** The last decision hit a deviation someone else changed (409 concurrency_conflict). */
   conflict = false;
   batches: HisHopeProductionBatchDto[] = []; loading = true; saving = false; error = ""; actionError = ""; tenantLabel: string | null = null; actor = "operator";
+  /** Batch picker: searched on the server (`q` over batch number, order number and SKU), first 20 matches. */
+  readonly batchSearch: EntityPickerSearch<HisHopeProductionBatchDto> = (request) => this.api.getProductionBatchesPage(request);
+  readonly batchPickerLabel = (batch: HisHopeProductionBatchDto) => productionBatchPickerLabel(batch, this.i18n.locale(), this.batchStatusLabel(batch.status));
   draft = { batchId: "", type: "Quality", description: "", impact: "" , requestedBy: "operator" };
   get pageSubtitle(): string { this.i18n.locale(); return this.i18n.t("customerPortal.tenantScope", "Tenant: {{tenant}}", { tenant: this.tenantLabel ?? "—" }); }
   batchLabel(batchId: string): string { const batch = this.batches.find((item) => item.id === batchId); return batch ? `Batch ${batch.batchNumber} · ${this.batchStatusLabel(batch.status)}` : "Batch"; }

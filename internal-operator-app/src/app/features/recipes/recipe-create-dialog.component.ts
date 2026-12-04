@@ -1,7 +1,8 @@
 import { Component, inject } from "@angular/core";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
 import { HisHopeDialogRef, HisHopeEntityDialogComponent } from "@his-hope/frontend-foundation/ui";
-import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
+import { HisHopeApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
+import type { HisHopeCreateRecipeRequest } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
@@ -30,7 +31,6 @@ import { TenantContextService } from "../../core/services/tenant-context.service
           <label>{{ 'customerPortal.processStep' | hhTranslate: 'Process step' }}<input formControlName="processStep" required /></label>
           <label>{{ 'customerPortal.outputUom' | hhTranslate: 'Output UOM' }}<input formControlName="outputUom" required /></label>
           <label>{{ 'customerPortal.targetYield' | hhTranslate: 'Target yield %' }}<input formControlName="targetYieldPercent" type="number" min="0.01" max="100" step="0.01" required /></label>
-          <label>{{ 'customerPortal.recipeActor' | hhTranslate: 'Actor' }}<input formControlName="actor" required /></label>
         </div>
         <label class="wide">{{ 'customerPortal.recipeComponents' | hhTranslate: 'Components (one SKU, quantity, UOM per line)' }}<textarea formControlName="componentsText" rows="5" required [placeholder]="'operator.recipes.componentsPlaceholder' | hhTranslate: 'RM-MANGO, 1, kg'"></textarea></label>
         @if (error) { <p class="error" role="alert">{{ error }}</p> }
@@ -54,6 +54,7 @@ export class RecipeCreateDialogComponent {
   private readonly api = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
+  private readonly errors = inject(HisHopeApiErrorMessageService);
   saving = false;
   error = "";
   readonly formGroup = new FormGroup({
@@ -62,28 +63,53 @@ export class RecipeCreateDialogComponent {
     processStep: new FormControl("drying", { nonNullable: true, validators: Validators.required }),
     outputUom: new FormControl("kg", { nonNullable: true, validators: Validators.required }),
     targetYieldPercent: new FormControl(80, { nonNullable: true, validators: [Validators.required, Validators.min(0.01), Validators.max(100)] }),
-    actor: new FormControl("operator", { nonNullable: true, validators: Validators.required }),
     componentsText: new FormControl("", { nonNullable: true, validators: Validators.required }),
   });
 
 
+  /**
+   * Sends `POST /api/v1/manufacturing/recipes` (CreateRecipeRequest): product SKU, version, process step,
+   * output UOM, target yield (0–100] and at least one component, created as a Draft that is then
+   * submitted and approved. The tenant goes in the X-HisHope-Tenant header; the service puts it in the body.
+   */
   save(): void {
-    if (this.formGroup.invalid) {
+    const components = this.parseComponents(this.formGroup.controls.componentsText.value);
+    if (this.formGroup.invalid || !components) {
       this.formGroup.markAllAsTouched();
       this.error = this.i18n.t("customerPortal.recipeFormInvalid", "Complete the required recipe fields.");
       return;
     }
     const form = this.formGroup.getRawValue();
-    const tenantKey = this.tenantContext.getActiveTenantKey();
-    const components = form.componentsText.split(/\r?\n/).map((line) => line.split(",").map((value) => value.trim())).filter((parts) => parts.length === 3 && parts[0] && Number(parts[1]) > 0 && parts[2]).map(([ingredientSku, quantity, uom]) => ({ ingredientSku, quantity: Number(quantity), uom }));
-    if (!tenantKey || !form.productSku.trim() || !components.length) {
+    if (!this.tenantContext.getActiveTenantKey() || !form.productSku.trim() || !form.processStep.trim() || !form.outputUom.trim()) {
       this.error = this.i18n.t("customerPortal.recipeFormInvalid", "Tenant, product SKU, yield and at least one valid component are required.");
       return;
     }
+    const request: Omit<HisHopeCreateRecipeRequest, "tenantKey"> = {
+      productSku: form.productSku.trim(),
+      version: Math.trunc(Number(form.version)),
+      processStep: form.processStep.trim(),
+      outputUom: form.outputUom.trim(),
+      targetYieldPercent: Number(form.targetYieldPercent),
+      components,
+      active: false,
+      status: "Draft",
+    };
     this.saving = true; this.error = "";
-    this.api.createRecipe({ productSku: form.productSku.trim(), version: form.version, processStep: form.processStep.trim(), outputUom: form.outputUom.trim(), targetYieldPercent: form.targetYieldPercent, components, active: false, status: "Draft" }).subscribe({
+    this.api.createRecipe(request).subscribe({
       next: () => this.dialogRef.close(true),
-      error: () => { this.error = this.i18n.t("customerPortal.recipeSaveFailed", "Unable to save recipe."); this.saving = false; },
+      // 409 recipe_version_exists, 400 invalid_recipe ... come back as their localized message.
+      error: (error: unknown) => { this.error = this.errors.message(error, "customerPortal.recipeSaveFailed"); this.saving = false; },
     });
+  }
+
+  /** One "SKU, quantity, UOM" per line; null when there is none or any line is malformed. */
+  private parseComponents(text: string): HisHopeCreateRecipeRequest["components"] | null {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const components = lines.map((line) => {
+      const [ingredientSku = "", quantity = "", uom = "", ...rest] = line.split(",").map((value) => value.trim());
+      const amount = Number(quantity);
+      return rest.length || !ingredientSku || !uom || !Number.isFinite(amount) || amount <= 0 ? null : { ingredientSku, quantity: amount, uom };
+    });
+    return components.length && components.every((component) => component !== null) ? (components as HisHopeCreateRecipeRequest["components"]) : null;
   }
 }

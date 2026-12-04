@@ -47,6 +47,8 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { EntityPickerComponent, EntityPickerSearch } from "../../core/components/entity-picker.component";
+import { lotPickerLabel, productionOrderPickerLabel } from "../../core/utils/picker-labels";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
 import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
@@ -68,6 +70,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
     EntityStatusHistoryPanelComponent,
     EntityCrossWorkflowPanelComponent,
     HisHopeSelectComponent,
+    EntityPickerComponent,
     ListPagerComponent,
     ConcurrencyConflictNoticeComponent,
   ],
@@ -126,10 +129,9 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
           <h2>{{ "customerPortal.createProductionBatch" | hhTranslate: "Create production batch" }}</h2>
           <form class="order-entry" (ngSubmit)="createProductionBatch()">
             <label for="productionOrderId">{{ "customerPortal.productionOrder" | hhTranslate: "Production order" }}
-              <hh-select id="productionOrderId" name="productionOrderId" [(ngModel)]="productionBatchDraft.productionOrderId" required>
-                <option value="">{{ "customerPortal.selectProductionOrder" | hhTranslate: "Select released order" }}</option>
-                @for (order of releasedOrders; track order.id) { <option [value]="order.id">{{ order.orderNumber }} · {{ order.productSku }}</option> }
-              </hh-select>
+              <op-entity-picker inputId="productionOrderId" name="productionOrderId" [(ngModel)]="productionBatchDraft.productionOrderId" required
+                [search]="releasedOrderSearch" [displayWith]="orderLabel"
+                [placeholder]="'customerPortal.selectProductionOrder' | hhTranslate: 'Select released order'" />
             </label>
             <label>{{ "customerPortal.batchNumber" | hhTranslate: "Batch number" }}<input name="batchNumber" [(ngModel)]="productionBatchDraft.batchNumber" required /></label>
             <label>{{ "customerPortal.plannedQuantity" | hhTranslate: "Planned quantity" }}<input name="plannedQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.plannedQuantity" required /></label>
@@ -140,10 +142,9 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
               </hh-select>
             </label>
             <label for="inputLotId">{{ "customerPortal.inputLot" | hhTranslate: "Input lot" }}
-              <hh-select id="inputLotId" name="inputLotId" [(ngModel)]="productionBatchDraft.inputLotId" required>
-                <option value="">{{ "customerPortal.selectInputLot" | hhTranslate: "Select released lot" }}</option>
-                @for (lot of lots; track lot.id) { <option [value]="lot.id">{{ lot.sku }} · {{ lot.quantity | number: "1.0-2" }} {{ lot.uom }}</option> }
-              </hh-select>
+              <op-entity-picker inputId="inputLotId" name="inputLotId" [(ngModel)]="productionBatchDraft.inputLotId" required
+                [search]="releasedLotSearch" [displayWith]="lotLabel"
+                [placeholder]="'customerPortal.selectInputLot' | hhTranslate: 'Select released lot'" />
             </label>
             <label>{{ "customerPortal.inputQuantity" | hhTranslate: "Input quantity" }}<input name="inputQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.inputQuantity" required /></label>
             <div class="review-actions"><hh-action-button kind="primary" icon="precision_manufacturing" type="submit" [label]="'customerPortal.createProductionBatch' | hhTranslate: 'Create production batch'" [disabled]="productionBatchBusy" /></div>
@@ -512,8 +513,11 @@ export class ProductionPageComponent implements OnInit {
   readonly batchPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getProductionBatchesPage(request);
   readonly orderList = new ServerPagedList<HisHopeProductionOrderDto>((request) => this.manufacturingApi.getProductionOrdersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed") });
   readonly batchList = new ServerPagedList<HisHopeProductionBatchDto>((request) => this.manufacturingApi.getProductionBatchesPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed"), onLoaded: (batches) => this.loadBatchCosts(batches) });
-  /** Released orders for the "create batch" picker (not paged: only Released ones). */
-  releasedOrders: HisHopeProductionOrderDto[] = [];
+  /** "Create batch" pickers: released orders and released lots, searched on the server (`q`), first 20 matches. */
+  readonly releasedOrderSearch: EntityPickerSearch<HisHopeProductionOrderDto> = (request) => this.manufacturingApi.getProductionOrdersPage(request, { status: "Released" });
+  readonly releasedLotSearch: EntityPickerSearch<HisHopeLotDto> = (request) => this.manufacturingApi.getLotsPage({ ...request, disposition: "Released" });
+  readonly orderLabel = productionOrderPickerLabel;
+  readonly lotLabel = (lot: HisHopeLotDto) => lotPickerLabel(lot, this.i18n.locale());
   /** The last action hit an order or batch someone else changed (409 concurrency_conflict). */
   conflict = false;
   tenantLabel: string | null = null;
@@ -532,7 +536,6 @@ export class ProductionPageComponent implements OnInit {
   productionBatchBusy = false;
   productionBatchError = "";
   productionBatchDraft = { productionOrderId: "", batchNumber: "", plannedQuantity: 0, machineId: "", inputLotId: "", inputQuantity: 0 };
-  lots: HisHopeLotDto[] = [];
   recipes: HisHopeRecipeDto[] = [];
   machines: HisHopeManufacturingMachineDto[] = [];
   batchActionId: string | null = null;
@@ -633,27 +636,13 @@ export class ProductionPageComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.error = "";
-    this.manufacturingApi.getLots({ disposition: "Released", limit: 100 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (lots) => { this.lots = lots ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.lotsLoadFailed"); this.cdr.markForCheck(); } });
     this.manufacturingApi.getRecipes(undefined, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (recipes) => { this.recipes = recipes ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.recipesLoadFailed"); this.cdr.markForCheck(); } });
     this.manufacturingApi.getMachines("Available").pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (machines) => { this.machines = machines ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.machinesLoadFailed"); this.cdr.markForCheck(); } });
     this.conflict = false;
     this.orderList.load();
     this.batchList.load();
-    this.loadReleasedOrders();
-  }
-
-  private loadReleasedOrders(): void {
-    this.manufacturingApi
-      .getProductionOrders("Released")
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (orders) => {
-          this.releasedOrders = (orders ?? []).filter((order) => order.status === "Released");
-          this.loading = false;
-          this.cdr.markForCheck();
-        },
-        error: (error) => this.fail(error),
-      });
+    // The order and batch lists show their own loading and error state (op-list-pager).
+    this.loading = false;
   }
 
   /** Re-fetches orders and batches so the user sees the version someone else saved, then acts again. */
@@ -663,7 +652,6 @@ export class ProductionPageComponent implements OnInit {
     this.batchActionError = "";
     this.orderList.load();
     this.batchList.load();
-    this.loadReleasedOrders();
   }
 
   private actionFailed(error: unknown): void {
@@ -678,7 +666,6 @@ export class ProductionPageComponent implements OnInit {
       .subscribe({
         next: (updated) => {
           this.orderList.replace(updated);
-          this.loadReleasedOrders();
           this.cdr.markForCheck();
         },
         error: (error) => {
@@ -824,11 +811,5 @@ export class ProductionPageComponent implements OnInit {
           this.cdr.markForCheck();
         },
       });
-  }
-
-  private fail(error?: unknown): void {
-    this.error = this.errors.message(error, "customerPortal.productionLoadFailed");
-    this.loading = false;
-    this.cdr.markForCheck();
   }
 }

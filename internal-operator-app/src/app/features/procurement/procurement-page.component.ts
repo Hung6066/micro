@@ -53,6 +53,8 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { EntityPickerComponent, EntityPickerSearch } from "../../core/components/entity-picker.component";
+import { supplierPickerLabel } from "../../core/utils/picker-labels";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
 import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
@@ -76,6 +78,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
     EntityCrossWorkflowPanelComponent,
     HisHopeSelectComponent,
     ListPagerComponent,
+    EntityPickerComponent,
     ConcurrencyConflictNoticeComponent,
   ],
   template: `
@@ -217,7 +220,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
           @if (supplierRfqDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierRfq()"><label>{{ "customerPortal.rfqNumber" | hhTranslate: "RFQ number" }}<input name="rfqNumber" [(ngModel)]="supplierRfqDraft.rfqNumber" required /></label><label>{{ "customerPortal.materialSku" | hhTranslate: "Material SKU" }}<input name="rfqMaterialSku" [(ngModel)]="supplierRfqDraft.materialSku" required /></label><label>{{ "customerPortal.forecastQuantity" | hhTranslate: "Quantity" }}<input name="rfqQuantity" type="number" min="0.001" [(ngModel)]="supplierRfqDraft.quantity" required /></label><label>{{ "customerPortal.forecastUom" | hhTranslate: "UOM" }}<input name="rfqUom" [(ngModel)]="supplierRfqDraft.uom" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierRfqBusy" /></div></form> }
           @if (supplierRfqError) { <p class="error">{{ supplierRfqError }}</p> }
 <op-list-pager [list]="rfqList" [label]="'customerPortal.supplierRfqs' | hhTranslate: 'Supplier RFQs'" [placeholder]="'operator.list.searchRfqs' | hhTranslate: 'RFQ number or material SKU'" />@if (!rfqList.items().length) { @if (rfqList.loaded() && !rfqList.loading()) { <p class="empty">{{ "customerPortal.noSupplierRfqs" | hhTranslate: "No supplier RFQs." }}</p> } } @else { <ul class="list">@for (rfq of rfqList.items(); track rfq.id) { <li><strong>{{ rfq.rfqNumber }}</strong> — {{ rfq.materialSku }} · {{ rfq.quantity }} {{ rfq.uom }} <span class="status">{{ quotationStatusLabel(rfq.status) }}</span> <hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="add" [label]="'customerPortal.addQuotation' | hhTranslate: 'quotation'" (pressed)="startSupplierQuotation(rfq.id)" /> <hh-action-button kind="secondary" icon="visibility" [label]="'customerPortal.viewQuotations' | hhTranslate: 'View quotations'" (pressed)="loadQuotations(rfq.id)" /></li> }</ul> }
-          @if (supplierQuotationDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierQuotation()"><label for="quotationSupplier">{{ "customerPortal.supplier" | hhTranslate: "Supplier" }}<hh-select id="quotationSupplier" name="quotationSupplier" [(ngModel)]="supplierQuotationDraft.supplierId" required><option value="">{{ "customerPortal.selectSupplier" | hhTranslate: "Select supplier" }}</option>@for (supplier of suppliers; track supplier.id) { <option [value]="supplier.id">{{ supplier.code }} · {{ supplier.name }}</option> }</hh-select></label><label>{{ "customerPortal.unitPrice" | hhTranslate: "Unit price" }}<input name="quotationPrice" type="number" min="0" [(ngModel)]="supplierQuotationDraft.unitPrice" required /></label><label>{{ "customerPortal.leadTimeDays" | hhTranslate: "Lead time (days)" }}<input name="quotationLeadTime" type="number" min="0" [(ngModel)]="supplierQuotationDraft.leadTimeDays" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierQuotationBusy" /></div></form> }
+          @if (supplierQuotationDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierQuotation()"><label for="quotationSupplier">{{ "customerPortal.supplier" | hhTranslate: "Supplier" }}<op-entity-picker inputId="quotationSupplier" name="quotationSupplier" [(ngModel)]="supplierQuotationDraft.supplierId" required [search]="supplierSearch" [displayWith]="supplierLabel" [placeholder]="'customerPortal.selectSupplier' | hhTranslate: 'Select supplier'" /></label><label>{{ "customerPortal.unitPrice" | hhTranslate: "Unit price" }}<input name="quotationPrice" type="number" min="0" [(ngModel)]="supplierQuotationDraft.unitPrice" required /></label><label>{{ "customerPortal.leadTimeDays" | hhTranslate: "Lead time (days)" }}<input name="quotationLeadTime" type="number" min="0" [(ngModel)]="supplierQuotationDraft.leadTimeDays" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierQuotationBusy" /></div></form> }
           @if (quotationRfqId) { <div class="quotation-list"><h3>{{ "customerPortal.quotationHistory" | hhTranslate: "Quotation history" }}</h3>@if (!quotations.length) { <p class="empty">{{ "customerPortal.noQuotations" | hhTranslate: "No quotations." }}</p> } @else { @for (quotation of quotations; track quotation.id) { <div class="quotation-row"><strong>{{ supplierName(quotation.supplierId) }}</strong><span>{{ quotation.unitPrice | currency: quotation.currency }} · {{ quotation.leadTimeDays }}d</span><span class="status">{{ quotationStatusLabel(quotation.status) }}</span>@if (quotation.status === 'Submitted') { <hh-action-button opRequires="manufacturing.procurement.manage" kind="primary" icon="check" [label]="'customerPortal.selectQuotation' | hhTranslate: 'Select'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Selected')" /><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="close" [label]="'customerPortal.rejectQuotation' | hhTranslate: 'Reject'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Rejected')" /> } </div> } }</div> }
         </section>
 
@@ -225,10 +228,9 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
           <h2>{{ "customerPortal.createPurchaseOrder" | hhTranslate: "Create purchase order" }}</h2>
           <form class="receipt-form" (ngSubmit)="createPurchaseOrder()">
             <label for="supplierId">{{ "customerPortal.supplier" | hhTranslate: "Supplier" }}
-              <hh-select id="supplierId" name="supplierId" [(ngModel)]="purchaseOrderDraft.supplierId" required>
-                <option value="">{{ "customerPortal.selectSupplier" | hhTranslate: "Select supplier" }}</option>
-                @for (supplier of suppliers; track supplier.id) { <option [value]="supplier.id">{{ supplier.code }} · {{ supplier.name }}</option> }
-              </hh-select>
+              <op-entity-picker inputId="supplierId" name="supplierId" [(ngModel)]="purchaseOrderDraft.supplierId" required
+                [search]="supplierSearch" [displayWith]="supplierLabel"
+                [placeholder]="'customerPortal.selectSupplier' | hhTranslate: 'Select supplier'" />
             </label>
             <label>{{ "customerPortal.orderNumber" | hhTranslate: "Order number" }}<input name="orderNumber" [(ngModel)]="purchaseOrderDraft.orderNumber" required /></label>
             <label>{{ "customerPortal.expectedAt" | hhTranslate: "Expected delivery" }}<input name="expectedAt" type="date" [(ngModel)]="purchaseOrderDraft.expectedAt" /></label>
@@ -517,7 +519,11 @@ export class ProcurementPageComponent implements OnInit {
   loading = true;
   activeTab = "requirements";
   error = "";
+  /** Names of quotation suppliers (legacy list); the PO and quotation pickers search the server instead. */
   suppliers: HisHopeSupplierDto[] = [];
+  /** Supplier pickers (purchase order, quotation): `q` over code, name and legal name, first 20 matches. */
+  readonly supplierSearch: EntityPickerSearch<HisHopeSupplierDto> = (request) => this.manufacturingApi.getSuppliersPage(request);
+  readonly supplierLabel = supplierPickerLabel;
   /** Plan 2.5: suppliers, RFQs, materials and purchase orders come a page at a time from the API, searched there (`q`). */
   readonly supplierList = new ServerPagedList<HisHopeSupplierDto>((request) => this.manufacturingApi.getSuppliersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
   readonly rfqList = new ServerPagedList<HisHopeSupplierRfqDto>((request) => this.manufacturingApi.getSupplierRfqsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
@@ -793,7 +799,7 @@ export class ProcurementPageComponent implements OnInit {
       });
   }
 
-  /** Suppliers for the pickers (purchase order, quotation) and names; the list itself is paged. */
+  /** Supplier names for the quotation history; the pickers and the supplier list are paged on the server. */
   private loadSupplierOptions(): void {
     this.manufacturingApi.getSuppliers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (suppliers) => { this.suppliers = suppliers ?? []; this.cdr.markForCheck(); },
