@@ -86,6 +86,13 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
                         }
                 }}
               </p>
+              @if (order.poNumber || order.deliveryAddress || order.deliveryNote) {
+                <p class="purchase">
+                  @if (order.poNumber) { <span>{{ "operator.orders.po" | hhTranslate: "PO" }}: {{ order.poNumber }}</span> }
+                  @if (order.deliveryAddress) { <span>{{ "operator.orders.deliverTo" | hhTranslate: "Deliver to" }}: {{ order.deliveryAddress }}</span> }
+                  @if (order.deliveryNote) { <span>{{ "operator.orders.note" | hhTranslate: "Note" }}: {{ order.deliveryNote }}</span> }
+                </p>
+              }
               <ul>
                 @for (line of order.lines; track line.productId) {
                   <li>{{ line.name }} × {{ line.quantity }}</li>
@@ -106,6 +113,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         display: grid;
         gap: var(--space-md);
       }
+      .purchase { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); color: var(--text-secondary); font-size: var(--font-size-caption); }
       .order {
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-card);

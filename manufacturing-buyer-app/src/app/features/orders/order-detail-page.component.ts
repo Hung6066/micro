@@ -45,6 +45,13 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
               <span>{{ 'buyer.total' | hhTranslate }}</span>
               <strong>{{ i18n.formatCurrency(order.totalAmount, order.currency || 'VND') }}</strong>
             </div>
+            @if (order.poNumber || order.deliveryAddress || order.deliveryNote) {
+              <dl class="purchase">
+                @if (order.poNumber) { <dt>{{ 'buyer.checkout.poNumber' | hhTranslate }}</dt><dd>{{ order.poNumber }}</dd> }
+                @if (order.deliveryAddress) { <dt>{{ 'buyer.checkout.deliveryAddress' | hhTranslate }}</dt><dd>{{ order.deliveryAddress }}</dd> }
+                @if (order.deliveryNote) { <dt>{{ 'buyer.checkout.note' | hhTranslate }}</dt><dd>{{ order.deliveryNote }}</dd> }
+              </dl>
+            }
             @if (order.vatRate && order.vatAmount) {
               <div class="vat">
                 <span>{{ 'buyer.orders.vatIncluded' | hhTranslate: 'VAT {{rate}}%' : { rate: vatPercent(order.vatRate) } }}</span>
@@ -64,6 +71,9 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
     ul { list-style: none; padding: 0; margin: 0 0 1rem; }
     li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border-default); }
     .total { display: flex; justify-content: space-between; font-size: var(--font-size-title-sm); }
+    .purchase { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 1rem 0 0; font-size: var(--font-size-caption); }
+    .purchase dt { color: var(--text-secondary); }
+    .purchase dd { margin: 0; overflow-wrap: anywhere; }
     .vat { display: flex; justify-content: space-between; margin-top: 0.5rem; color: var(--text-secondary); font-size: var(--font-size-caption); }
     .state { padding: 2rem; text-align: center; }
   `],

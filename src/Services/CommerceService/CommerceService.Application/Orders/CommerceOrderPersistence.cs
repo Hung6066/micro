@@ -12,7 +12,17 @@ public sealed record CommerceOrderSnapshot(
     IReadOnlyList<CommerceOrderLineSnapshot> Lines,
     string Currency = "VND",
     decimal VatRate = 0,
-    decimal VatAmount = 0);
+    decimal VatAmount = 0,
+    CommerceOrderPurchaseDetails? Purchase = null);
+
+/// <summary>
+/// What the buyer's company needs on the order: their purchase order number, where to deliver,
+/// and a note for the factory. Snapshotted on the order, so later profile edits do not change it.
+/// </summary>
+public sealed record CommerceOrderPurchaseDetails(string PoNumber, string DeliveryAddress, string Note)
+{
+    public static CommerceOrderPurchaseDetails Empty { get; } = new("", "", "");
+}
 
 /// <summary>Factory-side progress of an order, separate from the commercial status operators manage.</summary>
 public static class CommerceFulfillmentStatuses
@@ -72,7 +82,9 @@ public sealed record CommerceProfileSnapshot(
     string Email,
     string Phone,
     string CompanyName,
-    string PriceTier);
+    string PriceTier,
+    string TaxCode = "",
+    string CompanyAddress = "");
 
 public sealed record CommerceNotificationSnapshot(
     Guid Id,
@@ -93,7 +105,9 @@ public sealed record CommerceRfqSnapshot(
     string? OperatorNotes,
     DateTimeOffset CreatedAt,
     DateTimeOffset? RespondedAt,
-    IReadOnlyList<CommerceRfqLineSnapshot> Lines);
+    IReadOnlyList<CommerceRfqLineSnapshot> Lines,
+    DateTimeOffset? ValidUntil = null,
+    DateTimeOffset? BuyerDecidedAt = null);
 
 public sealed record CommerceRfqLineSnapshot(Guid ProductId, int Quantity, string? Notes);
 
@@ -110,7 +124,8 @@ public sealed record CommerceOrderView(
     DateTimeOffset? FulfillmentUpdatedAt = null,
     string Currency = "VND",
     decimal VatRate = 0,
-    decimal VatAmount = 0);
+    decimal VatAmount = 0,
+    CommerceOrderPurchaseDetails? Purchase = null);
 
 public interface ICommerceOrderPersistence
 {
@@ -227,4 +242,15 @@ public interface ICommerceRfqPersistence
         (await GetRfqsAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
     Task<CommerceRfqSnapshot?> GetRfqAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default);
     Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets how long a quote stays open. Adapters without storage keep none.</summary>
+    Task SetRfqValidityAsync(Guid id, string tenantKey, DateTimeOffset? validUntil, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    /// <summary>
+    /// The buyer accepts or rejects a quote that is still open. Returns null when the RFQ is not
+    /// the buyer's, is not quoted, or the quote has expired.
+    /// </summary>
+    Task<CommerceRfqSnapshot?> DecideRfqAsync(Guid id, string tenantKey, string buyerUserId, string decision, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CommerceRfqSnapshot?>(null);
 }

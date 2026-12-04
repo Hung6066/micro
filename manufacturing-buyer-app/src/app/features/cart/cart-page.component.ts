@@ -21,10 +21,11 @@ interface CartRow {
 
 import { useFallbackImage } from "../../core/utils/product-media.util";
 import { newIdempotencyKey } from "../../core/utils/idempotency-key.util";
+import { FormsModule } from "@angular/forms";
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatIconModule, HisHopeTranslatePipe],
+  imports: [RouterLink, MatIconModule, HisHopeTranslatePipe, FormsModule],
   template: `
     <section class="cart" data-testid="buyer-cart">
       <div class="fx-container">
@@ -75,6 +76,17 @@ import { newIdempotencyKey } from "../../core/utils/idempotency-key.util";
                 <p class="summary__error" role="alert">{{ error() }}</p>
               }
               @if (signedIn()) {
+                <div class="summary__purchase">
+                  <label>{{ 'buyer.checkout.poNumber' | hhTranslate }}
+                    <input [(ngModel)]="poNumber" name="poNumber" maxlength="100" />
+                  </label>
+                  <label>{{ 'buyer.checkout.deliveryAddress' | hhTranslate }}
+                    <textarea [(ngModel)]="deliveryAddress" name="deliveryAddress" rows="2" maxlength="500"></textarea>
+                  </label>
+                  <label>{{ 'buyer.checkout.note' | hhTranslate }}
+                    <textarea [(ngModel)]="note" name="note" rows="2" maxlength="1000"></textarea>
+                  </label>
+                </div>
                 <button type="button" class="fx-btn-primary summary__cta" [disabled]="busy()" (click)="checkout()">
                   {{ (busy() ? 'buyer.processing' : 'buyer.checkout') | hhTranslate }}
                 </button>
@@ -121,6 +133,9 @@ import { newIdempotencyKey } from "../../core/utils/idempotency-key.util";
     .summary__total strong { color: var(--color-primary); }
     .summary__cta { width: 100%; min-height: 50px; margin-top: 4px; }
     .summary__hint { margin: 0; color: var(--text-secondary); font-size: var(--font-size-caption); text-align: center; }
+    .summary__purchase { display: grid; gap: var(--space-sm, 0.5rem); font-size: var(--font-size-caption); }
+    .summary__purchase label { display: grid; gap: var(--space-xs, 0.25rem); }
+    .summary__purchase input, .summary__purchase textarea { font: inherit; padding: var(--space-xs, 0.25rem) var(--space-sm, 0.5rem); border: 1px solid var(--border-default); border-radius: var(--radius-control, 0.5rem); }
     .summary__error { margin: 0; color: var(--color-error, #b3261e); font-size: var(--font-size-caption); }
     .summary__continue { color: var(--color-primary); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); text-align: center; }
     .state { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 16px; text-align: center; color: var(--text-secondary); }
@@ -171,6 +186,7 @@ export class CartPageComponent implements OnInit {
       .subscribe({
         next: ({ signedIn, products }) => {
           this.signedIn.set(signedIn);
+          if (signedIn) this.prefillDeliveryAddress();
           this.catalog.set(new Map(products.map((product) => [product.id, product])));
           this.loading.set(false);
         },
@@ -195,6 +211,19 @@ export class CartPageComponent implements OnInit {
     this.auth.login("/cart");
   }
 
+  poNumber = "";
+  deliveryAddress = "";
+  note = "";
+
+  /** Offers the registered company address as the delivery address. */
+  private prefillDeliveryAddress(): void {
+    this.api.getProfile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (profile) => {
+        if (!this.deliveryAddress && profile.companyAddress) this.deliveryAddress = profile.companyAddress;
+      },
+    });
+  }
+
   /** Reused across retries of one checkout so a lost response cannot place a second order. */
   private checkoutKey = newIdempotencyKey();
 
@@ -202,7 +231,8 @@ export class CartPageComponent implements OnInit {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set("");
-    this.api.checkout(this.checkoutKey).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const details = { poNumber: this.poNumber.trim(), deliveryAddress: this.deliveryAddress.trim(), note: this.note.trim() };
+    this.api.checkout(this.checkoutKey, details).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (order) => {
         this.checkoutKey = newIdempotencyKey();
         this.cart.reset();

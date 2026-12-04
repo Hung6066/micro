@@ -50,6 +50,11 @@ export const buyerTranslations = {
     "buyer.orders.status.shipped": "Đã giao vận chuyển",
     "buyer.orders.status.cancelled": "Đã hủy",
     "buyer.orders.vatIncluded": "Trong đó VAT {{rate}}%",
+    "buyer.checkout.poNumber": "Số đơn đặt hàng (PO)",
+    "buyer.checkout.deliveryAddress": "Địa chỉ giao hàng",
+    "buyer.checkout.note": "Ghi chú cho nhà máy",
+    "buyer.profile.taxCode": "Mã số thuế (MST)",
+    "buyer.profile.companyAddress": "Địa chỉ công ty (xuất hóa đơn)",
     "buyer.profile.eyebrow": "Tài khoản buyer",
     "buyer.profile.title": "Thông tin liên hệ",
     "buyer.profile.loading": "Đang tải hồ sơ...",
@@ -217,6 +222,16 @@ export const buyerTranslations = {
     ,"buyer.rfq.status.quoted": "Đã báo giá"
     ,"buyer.rfq.status.accepted": "Đã chấp nhận"
     ,"buyer.rfq.status.declined": "Từ chối"
+    ,"buyer.rfq.status.submitted": "Đã gửi"
+    ,"buyer.rfq.status.rejected": "Bạn đã từ chối"
+    ,"buyer.rfq.status.closed": "Đã đóng"
+    ,"buyer.rfq.validUntil": "Báo giá có hiệu lực đến"
+    ,"buyer.rfq.accept": "Chấp nhận báo giá"
+    ,"buyer.rfq.reject": "Từ chối"
+    ,"buyer.rfq.expired": "Báo giá đã hết hạn — gửi yêu cầu mới để được báo lại."
+    ,"buyer.rfq.acceptedNotice": "Đã chấp nhận báo giá. Nacoms sẽ liên hệ để xác nhận đơn."
+    ,"buyer.rfq.rejectedNotice": "Đã từ chối báo giá."
+    ,"buyer.rfq.decisionError": "Không gửi được quyết định. Báo giá có thể đã hết hạn."
     ,"buyer.newsletter.title": "Nhận tin Nacoms"
     ,"buyer.newsletter.subtitle": "Cập nhật sản phẩm mới, khuyến mãi và câu chuyện nông sản miền Tây."
     ,"buyer.newsletter.placeholder": "Email của bạn"
@@ -334,6 +349,11 @@ export const buyerTranslations = {
     "buyer.orders.status.shipped": "Shipped",
     "buyer.orders.status.cancelled": "Cancelled",
     "buyer.orders.vatIncluded": "Of which VAT {{rate}}%",
+    "buyer.checkout.poNumber": "Purchase order (PO) number",
+    "buyer.checkout.deliveryAddress": "Delivery address",
+    "buyer.checkout.note": "Note for the factory",
+    "buyer.profile.taxCode": "Tax code (MST)",
+    "buyer.profile.companyAddress": "Company address (for invoices)",
     "buyer.profile.eyebrow": "Buyer account",
     "buyer.profile.title": "Contact details",
     "buyer.profile.loading": "Loading profile...",
@@ -501,6 +521,16 @@ export const buyerTranslations = {
     ,"buyer.rfq.status.quoted": "Quoted"
     ,"buyer.rfq.status.accepted": "Accepted"
     ,"buyer.rfq.status.declined": "Declined"
+    ,"buyer.rfq.status.submitted": "Submitted"
+    ,"buyer.rfq.status.rejected": "You rejected"
+    ,"buyer.rfq.status.closed": "Closed"
+    ,"buyer.rfq.validUntil": "Quote valid until"
+    ,"buyer.rfq.accept": "Accept quote"
+    ,"buyer.rfq.reject": "Reject"
+    ,"buyer.rfq.expired": "This quote has expired — send a new request for a fresh quote."
+    ,"buyer.rfq.acceptedNotice": "Quote accepted. Nacoms will contact you to confirm the order."
+    ,"buyer.rfq.rejectedNotice": "Quote rejected."
+    ,"buyer.rfq.decisionError": "Your decision could not be sent. The quote may have expired."
     ,"buyer.newsletter.title": "Nacoms newsletter"
     ,"buyer.newsletter.subtitle": "Product launches, offers, and Mekong farm stories."
     ,"buyer.newsletter.placeholder": "Your email"

@@ -58,6 +58,9 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.Currency).HasMaxLength(3).IsRequired().HasDefaultValue("VND");
             entity.Property(x => x.VatRate).HasPrecision(5, 4).HasDefaultValue(0m);
             entity.Property(x => x.VatAmount).HasPrecision(18, 4).HasDefaultValue(0m);
+            entity.Property(x => x.PoNumber).HasMaxLength(100).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.DeliveryAddress).HasMaxLength(500).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.DeliveryNote).HasMaxLength(1000).IsRequired().HasDefaultValue("");
             entity.HasIndex(x => new { x.TenantKey, x.CreatedAt });
             // The buyer's own order list filters on BuyerUserId.
             entity.HasIndex(x => new { x.TenantKey, x.BuyerUserId, x.CreatedAt });
@@ -125,6 +128,8 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.Phone).HasMaxLength(50).IsRequired();
             entity.Property(x => x.CompanyName).HasMaxLength(300).IsRequired();
             entity.Property(x => x.PriceTier).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.TaxCode).HasMaxLength(20).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.CompanyAddress).HasMaxLength(500).IsRequired().HasDefaultValue("");
             entity.Property(x => x.UpdatedAt).IsRequired();
         });
 
@@ -168,6 +173,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.QuotedTotal).HasPrecision(18, 4);
             entity.Property(x => x.OperatorNotes).HasMaxLength(4000);
             entity.Property(x => x.RespondedBy).HasMaxLength(200);
+            entity.Property(x => x.BuyerDecidedBy).HasMaxLength(200);
             entity.HasIndex(x => new { x.TenantKey, x.BuyerUserId, x.CreatedAt });
             entity.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.RfqId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -222,6 +228,10 @@ public sealed class CommerceOrderEntity
     public decimal VatRate { get; set; }
     /// <summary>VAT part of <see cref="TotalAmount"/>.</summary>
     public decimal VatAmount { get; set; }
+    /// <summary>The buyer's own purchase order number.</summary>
+    public string PoNumber { get; set; } = "";
+    public string DeliveryAddress { get; set; } = "";
+    public string DeliveryNote { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public string FulfillmentStatus { get; set; } = "";
     public string? FulfillmentReason { get; set; }
@@ -298,6 +308,10 @@ public sealed class CommerceProfileEntity
     public string Phone { get; set; } = "";
     public string CompanyName { get; set; } = "";
     public string PriceTier { get; set; } = "standard";
+    /// <summary>Vietnamese tax code (MST) of the buyer's company, for VAT invoices.</summary>
+    public string TaxCode { get; set; } = "";
+    /// <summary>Registered company address, printed on invoices and offered as the delivery address.</summary>
+    public string CompanyAddress { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
@@ -325,6 +339,10 @@ public sealed class CommerceRfqEntity
     public DateTimeOffset? RespondedAt { get; set; }
     /// <summary>Operator who sent the latest quote / decision.</summary>
     public string? RespondedBy { get; set; }
+    /// <summary>Until when the buyer can accept the quote.</summary>
+    public DateTimeOffset? ValidUntil { get; set; }
+    public DateTimeOffset? BuyerDecidedAt { get; set; }
+    public string? BuyerDecidedBy { get; set; }
     public List<CommerceRfqLineEntity> Lines { get; set; } = [];
 }
 
@@ -380,6 +398,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                         ["vatRate"] = order.VatRate,
                         ["vatAmount"] = order.VatAmount,
                         ["lines"] = order.Lines.Count,
+                        ["poNumber"] = order.Purchase?.PoNumber,
                     }),
                     cancellationToken);
                 db.Orders.Add(new CommerceOrderEntity
@@ -392,6 +411,9 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     Currency = order.Currency,
                     VatRate = order.VatRate,
                     VatAmount = order.VatAmount,
+                    PoNumber = order.Purchase?.PoNumber ?? "",
+                    DeliveryAddress = order.Purchase?.DeliveryAddress ?? "",
+                    DeliveryNote = order.Purchase?.Note ?? "",
                     CreatedAt = order.CreatedAt,
                     FulfillmentStatus = CommerceFulfillmentStatuses.AwaitingAllocation,
                     Lines = order.Lines.Select(line => new CommerceOrderLineEntity
@@ -614,7 +636,8 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             order.FulfillmentUpdatedAt,
             order.Currency,
             order.VatRate,
-            order.VatAmount);
+            order.VatAmount,
+            new CommerceOrderPurchaseDetails(order.PoNumber, order.DeliveryAddress, order.DeliveryNote));
 }
 
 public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<CommerceDbContext> dbFactory) : ICommerceCatalogPersistence
@@ -809,6 +832,8 @@ public sealed class PostgresCommerceProfilePersistence(IDbContextFactory<Commerc
         entity.Phone = profile.Phone.Trim();
         entity.CompanyName = profile.CompanyName.Trim();
         entity.PriceTier = NormalizePriceTier(profile.PriceTier);
+        entity.TaxCode = profile.TaxCode.Trim();
+        entity.CompanyAddress = profile.CompanyAddress.Trim();
         entity.UpdatedAt = DateTimeOffset.UtcNow;
 
         // Contact fields are personal data: record that they changed, not their values.
@@ -854,12 +879,15 @@ public sealed class PostgresCommerceProfilePersistence(IDbContextFactory<Commerc
     {
         ["priceTier"] = x.PriceTier,
         ["companyName"] = x.CompanyName,
+        ["taxCode"] = x.TaxCode,
+        ["companyAddress"] = x.CompanyAddress,
         ["contactHash"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes($"{x.DisplayName}|{x.Email}|{x.Phone}")))[..16],
     };
 
     private static CommerceProfileSnapshot ToSnapshot(CommerceProfileEntity profile) =>
-        new(profile.TenantKey, profile.UserId, profile.DisplayName, profile.Email, profile.Phone, profile.CompanyName, profile.PriceTier);
+        new(profile.TenantKey, profile.UserId, profile.DisplayName, profile.Email, profile.Phone, profile.CompanyName, profile.PriceTier,
+            profile.TaxCode, profile.CompanyAddress);
 
     private static string NormalizePriceTier(string? tier) =>
         tier?.Trim().ToLowerInvariant() switch
@@ -991,7 +1019,42 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         });
     }
 
-    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray());
+    public async Task SetRfqValidityAsync(Guid id, string tenantKey, DateTimeOffset? validUntil, CancellationToken cancellationToken = default)
+    {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Rfqs.Where(x => x.Id == id && x.TenantKey == tenantKey)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ValidUntil, validUntil), cancellationToken);
+    }
+
+    public async Task<CommerceRfqSnapshot?> DecideRfqAsync(Guid id, string tenantKey, string buyerUserId, string decision, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
+        if (decision is not ("accepted" or "rejected")) return null;
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var item = await db.Rfqs.Include(x => x.Lines)
+                .SingleOrDefaultAsync(x => x.Id == id && x.TenantKey == tenantKey && x.BuyerUserId == buyerUserId, cancellationToken);
+            if (item is null || item.Status != "quoted") return null;
+            // An expired quote can no longer be accepted; rejecting it is still allowed.
+            if (decision == "accepted" && item.ValidUntil is { } until && until <= now) return null;
+            var before = item.Status;
+            item.Status = decision;
+            item.BuyerDecidedAt = now;
+            item.BuyerDecidedBy = buyerUserId;
+            await CommerceAuditWriter.AppendAsync(db, tenantKey, "rfq", item.Id.ToString("D"), "rfq." + decision,
+                [new CommerceAuditChange("status", before, decision)], cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return ToSnapshot(item);
+        });
+    }
+
+    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt);
 }
 
 public static class CommerceInfrastructureServiceCollectionExtensions

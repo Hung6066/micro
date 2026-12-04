@@ -219,6 +219,16 @@
                 @if (rfq.respondedAt) {
                   <small>{{ "buyer.rfq.respondedAt" | hhTranslate }}: {{ rfq.respondedAt | date: "medium" }}</small>
                 }
+                @if (rfq.validUntil && rfq.status === 'quoted') {
+                  <small class="rfq-valid">{{ "buyer.rfq.validUntil" | hhTranslate }}: {{ rfq.validUntil | date: "medium" }}</small>
+                }
+                @if (rfq.status === 'quoted') {
+                  <div class="rfq-decision">
+                    <button type="button" class="fx-btn-primary" [disabled]="deciding() === rfq.id || isExpired(rfq)" (click)="decide(rfq, 'accept')">{{ "buyer.rfq.accept" | hhTranslate }}</button>
+                    <button type="button" class="fx-btn-secondary" [disabled]="deciding() === rfq.id" (click)="decide(rfq, 'reject')">{{ "buyer.rfq.reject" | hhTranslate }}</button>
+                    @if (isExpired(rfq)) { <small>{{ "buyer.rfq.expired" | hhTranslate }}</small> }
+                  </div>
+                }
 
               </article>
 

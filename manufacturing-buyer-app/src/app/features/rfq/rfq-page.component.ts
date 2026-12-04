@@ -148,6 +148,33 @@ export class RfqPageComponent implements OnInit {
       });
   }
 
+  /** RFQ whose quote is being answered (blocks a double click). */
+  readonly deciding = signal<string | null>(null);
+
+  isExpired(rfq: Rfq): boolean {
+    return !!rfq.validUntil && new Date(rfq.validUntil).getTime() <= Date.now();
+  }
+
+  decide(rfq: Rfq, decision: "accept" | "reject"): void {
+    if (this.deciding()) return;
+    this.deciding.set(rfq.id);
+    this.statusKey.set("");
+    this.api
+      .decideRfq(rfq.id, decision)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.rfqs.set(this.rfqs().map((item) => (item.id === updated.id ? updated : item)));
+          this.statusKey.set(decision === "accept" ? "buyer.rfq.acceptedNotice" : "buyer.rfq.rejectedNotice");
+          this.deciding.set(null);
+        },
+        error: (err) => {
+          this.statusKey.set(this.errors.message(err, "buyer.rfq.decisionError"));
+          this.deciding.set(null);
+        },
+      });
+  }
+
   private loadRfqs(): void {
     this.api
       .getRfqs()

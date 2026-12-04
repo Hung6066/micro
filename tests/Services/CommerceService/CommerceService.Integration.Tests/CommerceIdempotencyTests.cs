@@ -98,6 +98,24 @@ public sealed class CommerceIdempotencyTests : IClassFixture<WebApplicationFacto
     }
 
     [Fact]
+    public async Task Checkout_keeps_the_po_number_delivery_address_and_note()
+    {
+        var client = CreateClient("buyer-po");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commerce/orders")
+        {
+            Content = JsonContent.Create(new { poNumber = "PO-2026-118", deliveryAddress = "KCN Tân Bình, TP.HCM", note = "Giao giờ hành chính" }),
+        };
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PO-2026-118", body.GetProperty("poNumber").GetString());
+        var saved = _orders.Saved.Single(order => order.BuyerUserId == "buyer-po");
+        Assert.Equal(new CommerceOrderPurchaseDetails("PO-2026-118", "KCN Tân Bình, TP.HCM", "Giao giờ hành chính"), saved.Purchase);
+    }
+
+    [Fact]
     public void Lines_below_the_minimum_order_quantity_are_found()
     {
         var product = new CommerceProductSnapshot(ProductId, Tenant, "MANGO", "Mango", "", 100m, 80m, 10, false, false);
@@ -132,6 +150,7 @@ public sealed class CommerceIdempotencyTests : IClassFixture<WebApplicationFacto
         private readonly ConcurrentDictionary<Guid, CommerceOrderSnapshot> _orders = new();
         private int _saveCount;
         public int SaveCount => _saveCount;
+        public IEnumerable<CommerceOrderSnapshot> Saved => _orders.Values;
 
         public Task SaveOrderAndOutboxAsync(CommerceOrderSnapshot order, CommerceOrderPlacedV1 @event, CancellationToken cancellationToken = default)
         {

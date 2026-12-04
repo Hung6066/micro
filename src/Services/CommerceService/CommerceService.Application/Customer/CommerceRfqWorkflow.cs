@@ -34,6 +34,21 @@ public interface ICommerceRfqWorkflow
         decimal quotedTotal,
         string operatorNotes,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Operator: sends a quote that stays open until <paramref name="validUntil"/> (default 14 days).</summary>
+    async Task<CommerceRfqSnapshot?> RespondAsync(
+        Guid id,
+        string tenantKey,
+        string status,
+        decimal quotedTotal,
+        string operatorNotes,
+        DateTimeOffset? validUntil,
+        CancellationToken cancellationToken = default) =>
+        await RespondAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
+
+    /// <summary>Buyer: accepts or rejects an open quote.</summary>
+    Task<CommerceRfqSnapshot?> DecideAsync(Guid id, string tenantKey, string buyerUserId, string decision, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CommerceRfqSnapshot?>(null);
 }
 
 public sealed class CommerceRfqWorkflow(
@@ -105,4 +120,36 @@ public sealed class CommerceRfqWorkflow(
         string operatorNotes,
         CancellationToken cancellationToken = default) =>
         rfqPersistence.UpdateRfqAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
+
+    public static readonly TimeSpan DefaultQuoteValidity = TimeSpan.FromDays(14);
+
+    public async Task<CommerceRfqSnapshot?> RespondAsync(
+        Guid id,
+        string tenantKey,
+        string status,
+        decimal quotedTotal,
+        string operatorNotes,
+        DateTimeOffset? validUntil,
+        CancellationToken cancellationToken = default)
+    {
+        var rfq = await rfqPersistence.UpdateRfqAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
+        if (rfq is null || !string.Equals(rfq.Status, "quoted", StringComparison.Ordinal))
+            return rfq;
+        var until = validUntil ?? DateTimeOffset.UtcNow.Add(DefaultQuoteValidity);
+        await rfqPersistence.SetRfqValidityAsync(id, tenantKey, until, cancellationToken);
+        return rfq with { ValidUntil = until };
+    }
+
+    public Task<CommerceRfqSnapshot?> DecideAsync(Guid id, string tenantKey, string buyerUserId, string decision, CancellationToken cancellationToken = default)
+    {
+        var normalized = decision.Trim().ToLowerInvariant() switch
+        {
+            "accept" or "accepted" => "accepted",
+            "reject" or "rejected" => "rejected",
+            _ => null,
+        };
+        return normalized is null
+            ? Task.FromResult<CommerceRfqSnapshot?>(null)
+            : rfqPersistence.DecideRfqAsync(id, tenantKey, buyerUserId, normalized, DateTimeOffset.UtcNow, cancellationToken);
+    }
 }

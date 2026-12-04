@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
-import { catchError, of } from "rxjs";
+import { Observable, catchError, map, of, shareReplay } from "rxjs";
 import { environment } from "../../../environments/environment";
 
 /**
@@ -13,21 +13,29 @@ import { environment } from "../../../environments/environment";
 export class OperatorPermissionService {
   private readonly http = inject(HttpClient);
   private readonly codes = signal<ReadonlySet<string> | null>(null);
-  private requested = false;
+  private pending: Observable<void> | null = null;
 
   /** True once the permission list has loaded. */
   readonly loaded = () => this.codes() !== null;
 
   load(): void {
-    if (this.requested) return;
-    this.requested = true;
-    this.http
+    this.ensureLoaded().subscribe();
+  }
+
+  /** Completes once the list has loaded, or once loading failed (then a later call retries). */
+  ensureLoaded(): Observable<void> {
+    if (this.codes() !== null) return of(undefined);
+    this.pending ??= this.http
       .get<{ permissions?: string[] }>(`${environment.authApiUrl}/me`)
-      .pipe(catchError(() => of(null)))
-      .subscribe((me) => {
-        if (me?.permissions) this.codes.set(new Set(me.permissions));
-        else this.requested = false; // allow a later retry
-      });
+      .pipe(
+        catchError(() => of(null)),
+        map((me) => {
+          if (me?.permissions) this.codes.set(new Set(me.permissions));
+          else this.pending = null; // allow a later retry
+        }),
+        shareReplay(1),
+      );
+    return this.pending;
   }
 
   /** True when the user holds the permission, or while the list is unknown. */

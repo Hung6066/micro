@@ -51,6 +51,16 @@
                 [name]="'notes-' + rfq.id"
               ></textarea>
             </label>
+            <label for="rfq-valid-{{ rfq.id }}">
+              {{ "operator.rfq.validUntil" | hhTranslate: "Quote valid until" }}
+              <input
+                type="date"
+                [id]="'rfq-valid-' + rfq.id"
+                [name]="'valid-' + rfq.id"
+                [ngModel]="draftFor(rfq).validUntil"
+                (ngModelChange)="updateDraft(rfq.id, { validUntil: $event })"
+              />
+            </label>
             <label for="rfq-status-{{ rfq.id }}">
               {{ "operator.rfq.statusLabel" | hhTranslate }}
               <hh-select [id]="'rfq-status-' + rfq.id" [ngModel]="draftFor(rfq).status" (ngModelChange)="updateDraft(rfq.id, { status: $event })">

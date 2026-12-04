@@ -58,7 +58,10 @@ public sealed record OrderDto(
     string? FulfillmentReason = null,
     string Currency = "VND",
     decimal VatRate = 0,
-    decimal VatAmount = 0);
+    decimal VatAmount = 0,
+    string PoNumber = "",
+    string DeliveryAddress = "",
+    string DeliveryNote = "");
 
 public sealed record ProfileDto(
     string UserId,
@@ -85,7 +88,12 @@ public sealed record UpdateCartRequest(IReadOnlyList<CartLineDto> Lines);
 public sealed record UpdateProfileRequest(
     string DisplayName,
     string Phone,
-    string CompanyName);
+    string CompanyName,
+    string? TaxCode = null,
+    string? CompanyAddress = null);
+
+/// <summary>Optional purchase details sent with a checkout (an empty body is still accepted).</summary>
+public sealed record CreateOrderRequest(string? PoNumber = null, string? DeliveryAddress = null, string? Note = null);
 
 public sealed record SetPriceTierRequest(string PriceTier);
 
@@ -101,11 +109,15 @@ public sealed record RfqDto(
     string? OperatorNotes,
     DateTimeOffset CreatedAt,
     DateTimeOffset? RespondedAt,
-    IReadOnlyList<RfqLineDto> Lines);
+    IReadOnlyList<RfqLineDto> Lines,
+    DateTimeOffset? ValidUntil = null,
+    DateTimeOffset? BuyerDecidedAt = null);
 
 public sealed record CreateRfqRequest(string Message, IReadOnlyList<RfqLineDto> Lines);
 
-public sealed record RespondRfqRequest(decimal QuotedTotal, string OperatorNotes, string Status);
+public sealed record RespondRfqRequest(decimal QuotedTotal, string OperatorNotes, string Status, DateTimeOffset? ValidUntil = null);
+
+public sealed record RfqDecisionRequest(string Decision);
 
 public sealed record UpdateOrderStatusRequest(string Status);
 

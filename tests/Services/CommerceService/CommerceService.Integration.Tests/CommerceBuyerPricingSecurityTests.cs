@@ -69,6 +69,33 @@ public sealed class CommerceBuyerPricingSecurityTests : IClassFixture<WebApplica
         Assert.Equal("wholesale", _profiles.Get(Tenant, "buyer-w")!.PriceTier);
     }
 
+    [Theory]
+    [InlineData("0312345678", true)]
+    [InlineData("0312345678-001", true)]
+    [InlineData("12345", false)]
+    [InlineData("0312345678001", false)]
+    public async Task Buyer_profile_validates_the_tax_code(string taxCode, bool accepted)
+    {
+        var userId = "buyer-mst-" + taxCode;
+        var client = CreateClient(PortalClassConstants.EndUser, userId, ["commerce.profile.manage"]);
+
+        var response = await client.PutAsJsonAsync("/api/v1/commerce/profile", new
+        {
+            displayName = "Mai",
+            phone = "",
+            companyName = "Mai Foods",
+            taxCode,
+            companyAddress = "12 Lê Lợi, Q1",
+        });
+
+        Assert.Equal(accepted ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+        if (accepted)
+        {
+            Assert.Equal(taxCode, _profiles.Get(Tenant, userId)!.TaxCode);
+            Assert.Equal("12 Lê Lợi, Q1", _profiles.Get(Tenant, userId)!.CompanyAddress);
+        }
+    }
+
     [Fact]
     public async Task Buyer_cannot_call_the_operator_price_tier_endpoint()
     {

@@ -26,6 +26,14 @@ import { HisHopeCommerceRfqDto } from "@his-hope/frontend-foundation/contracts";
 import { CommerceApiService } from "../../core/services/commerce-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
+/** Operator's unsent answer to an RFQ; validUntil is a yyyy-MM-dd date input value. */
+interface RfqDraft {
+  quotedTotal: number;
+  operatorNotes: string;
+  status: string;
+  validUntil: string;
+}
+
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +62,7 @@ export class RfqsPageComponent implements OnInit {
   readonly error = signal("");
   readonly rfqs = signal<HisHopeCommerceRfqDto[]>([]);
   tenantLabel: string | null = null;
-  readonly drafts = signal<Record<string, { quotedTotal: number; operatorNotes: string; status: string }>>({});
+  readonly drafts = signal<Record<string, RfqDraft>>({});
 
   get pageSubtitle(): string {
     this.i18n.locale();
@@ -83,12 +91,13 @@ export class RfqsPageComponent implements OnInit {
       quotedTotal: rfq.quotedTotal ?? 0,
       operatorNotes: rfq.operatorNotes ?? "",
       status: rfq.status === "submitted" || rfq.status === "pending" ? "quoted" : rfq.status,
+      validUntil: rfq.validUntil ? rfq.validUntil.slice(0, 10) : "",
     };
   }
 
   updateDraft(
     rfqId: string,
-    patch: Partial<{ quotedTotal: number; operatorNotes: string; status: string }>,
+    patch: Partial<RfqDraft>,
   ): void {
     const rfq = this.rfqs().find((item) => item.id === rfqId);
     if (!rfq) return;
@@ -106,7 +115,13 @@ export class RfqsPageComponent implements OnInit {
     const draft = this.draftFor(rfq);
     this.responding.set(rfq.id);
     this.api
-      .respondToRfq(rfq.id, draft)
+      .respondToRfq(rfq.id, {
+        quotedTotal: draft.quotedTotal,
+        operatorNotes: draft.operatorNotes,
+        status: draft.status,
+        // End of the chosen day, local time; empty lets the API use its 14-day default.
+        validUntil: draft.validUntil ? new Date(`${draft.validUntil}T23:59:59`).toISOString() : null,
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {

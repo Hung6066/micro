@@ -64,6 +64,9 @@ export interface Order {
   vatRate?: number;
   /** VAT part of totalAmount. */
   vatAmount?: number;
+  poNumber?: string;
+  deliveryAddress?: string;
+  deliveryNote?: string;
 }
 
 export interface Profile {
@@ -73,6 +76,17 @@ export interface Profile {
   email: string;
   phone: string;
   companyName: string;
+  /** Vietnamese tax code (MST) for VAT invoices. */
+  taxCode?: string;
+  /** Registered company address; the default delivery address. */
+  companyAddress?: string;
+}
+
+/** Purchase details the buyer's company puts on an order. */
+export interface CheckoutDetails {
+  poNumber?: string;
+  deliveryAddress?: string;
+  note?: string;
 }
 
 export interface NotificationItem {
@@ -135,8 +149,8 @@ export class CommerceApiService {
    * one checkout: the API then answers with the order the first attempt placed instead of
    * placing a second one.
    */
-  checkout(idempotencyKey: string) {
-    return this.http.post<Order>(`${this.base}/orders`, {}, {
+  checkout(idempotencyKey: string, details: CheckoutDetails = {}) {
+    return this.http.post<Order>(`${this.base}/orders`, details, {
       headers: new HttpHeaders({ "Idempotency-Key": idempotencyKey }),
     });
   }
@@ -153,7 +167,7 @@ export class CommerceApiService {
     return this.http.get<Profile>(`${this.base}/profile`);
   }
 
-  updateProfile(body: Pick<Profile, "displayName" | "phone" | "companyName">) {
+  updateProfile(body: Pick<Profile, "displayName" | "phone" | "companyName" | "taxCode" | "companyAddress">) {
     return this.http.put<Profile>(`${this.base}/profile`, body);
   }
 
@@ -181,6 +195,11 @@ export class CommerceApiService {
     return this.http.post<Rfq>(`${this.base}/rfqs`, body, {
       headers: new HttpHeaders({ "Idempotency-Key": idempotencyKey }),
     });
+  }
+
+  /** Buyer accepts or rejects an open quote. */
+  decideRfq(rfqId: string, decision: "accept" | "reject") {
+    return this.http.post<Rfq>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/decision`, { decision });
   }
 
   getAvailability(sku: string) {

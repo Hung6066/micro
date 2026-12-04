@@ -108,6 +108,52 @@ public sealed class CommerceAuditTrailTests : IAsyncLifetime
         row.Changes.Should().Contain("9000000");
     }
 
+    [Fact]
+    public async Task Buyer_accepts_an_open_quote_but_not_an_expired_or_foreign_one()
+    {
+        var rfqs = new PostgresCommerceRfqPersistence(factory);
+        var workflow = new His.Hope.CommerceService.Application.Customer.CommerceRfqWorkflow(rfqs, new PostgresCommerceCatalogPersistence(factory));
+        async Task<CommerceRfqSnapshot> Quoted(DateTimeOffset validUntil)
+        {
+            var rfq = new CommerceRfqSnapshot(Guid.NewGuid(), "tenant-q", "buyer-q", "submitted", "100 kg", null, null,
+                DateTimeOffset.UtcNow, null, [new CommerceRfqLineSnapshot(Guid.NewGuid(), 100, null)]);
+            await rfqs.SaveRfqAsync(rfq);
+            (await workflow.RespondAsync(rfq.Id, "tenant-q", "quoted", 5_000_000m, "", validUntil)).Should().NotBeNull();
+            return rfq;
+        }
+
+        var open = await Quoted(DateTimeOffset.UtcNow.AddDays(3));
+        (await workflow.DecideAsync(open.Id, "tenant-q", "buyer-other", "accept")).Should().BeNull("only the buyer who asked can answer");
+        var accepted = await workflow.DecideAsync(open.Id, "tenant-q", "buyer-q", "accept");
+        accepted!.Status.Should().Be("accepted");
+        accepted.ValidUntil.Should().NotBeNull();
+        (await workflow.DecideAsync(open.Id, "tenant-q", "buyer-q", "reject")).Should().BeNull("an answered quote is closed to new decisions");
+
+        var expired = await Quoted(DateTimeOffset.UtcNow.AddSeconds(1));
+        await Task.Delay(1500);
+        (await workflow.DecideAsync(expired.Id, "tenant-q", "buyer-q", "accept")).Should().BeNull();
+        (await workflow.DecideAsync(expired.Id, "tenant-q", "buyer-q", "reject"))!.Status.Should().Be("rejected");
+
+        await using var db = factory.CreateDbContext();
+        (await db.AuditEvents.CountAsync(x => x.TenantKey == "tenant-q" && x.Action == "rfq.accepted")).Should().Be(1);
+        (await new CommerceAuditReader(factory).VerifyAsync("tenant-q", default)).Valid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_quote_without_a_validity_date_gets_fourteen_days()
+    {
+        var rfqs = new PostgresCommerceRfqPersistence(factory);
+        var workflow = new His.Hope.CommerceService.Application.Customer.CommerceRfqWorkflow(rfqs, new PostgresCommerceCatalogPersistence(factory));
+        var rfq = new CommerceRfqSnapshot(Guid.NewGuid(), "tenant-v", "buyer-v", "submitted", "x", null, null,
+            DateTimeOffset.UtcNow, null, [new CommerceRfqLineSnapshot(Guid.NewGuid(), 1, null)]);
+        await rfqs.SaveRfqAsync(rfq);
+
+        await workflow.RespondAsync(rfq.Id, "tenant-v", "quoted", 1m, "", validUntil: null);
+
+        (await rfqs.GetRfqAsync(rfq.Id, "tenant-v"))!.ValidUntil.Should()
+            .BeCloseTo(DateTimeOffset.UtcNow.AddDays(14), TimeSpan.FromMinutes(1));
+    }
+
     private sealed class Factory(string connectionString) : IDbContextFactory<CommerceDbContext>
     {
         public CommerceDbContext CreateDbContext() =>

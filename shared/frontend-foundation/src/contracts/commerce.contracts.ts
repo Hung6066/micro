@@ -22,6 +22,10 @@ export interface HisHopeCommerceOrderDto {
   vatRate?: number;
   /** VAT part of totalAmount. */
   vatAmount?: number;
+  /** The buyer's purchase order number. */
+  poNumber?: string;
+  deliveryAddress?: string;
+  deliveryNote?: string;
 }
 
 export interface HisHopeCommerceOrderListResponse {
@@ -71,6 +75,9 @@ export interface HisHopeCommerceRfqDto {
   createdAt: string;
   respondedAt?: string | null;
   lines: HisHopeCommerceRfqLineDto[];
+  /** Until when the buyer can accept the quote. */
+  validUntil?: string | null;
+  buyerDecidedAt?: string | null;
 }
 
 export interface HisHopeCommerceRfqListResponse {
@@ -86,4 +93,6 @@ export interface HisHopeRespondCommerceRfqRequest {
   quotedTotal: number;
   operatorNotes: string;
   status: string;
+  /** ISO time the quote stays open until; the API defaults to 14 days. */
+  validUntil?: string | null;
 }

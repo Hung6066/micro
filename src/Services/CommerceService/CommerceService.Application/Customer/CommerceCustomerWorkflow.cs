@@ -25,7 +25,9 @@ public interface ICommerceCustomerWorkflow
         string displayName,
         string phone,
         string companyName,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? taxCode = null,
+        string? companyAddress = null);
 
     /// <summary>Operator-only: sets a buyer's price tier. Returns null for an unknown tier.</summary>
     Task<CommerceProfileSnapshot?> SetPriceTierAsync(
@@ -89,7 +91,9 @@ public sealed partial class CommerceCustomerWorkflow(
         string displayName,
         string phone,
         string companyName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? taxCode = null,
+        string? companyAddress = null)
     {
         var existing = await profilePersistence.GetProfileAsync(tenantKey, userId, fallbackEmail, cancellationToken);
         // The price tier is kept as stored: only SetPriceTierAsync (operator) may change it.
@@ -98,6 +102,9 @@ public sealed partial class CommerceCustomerWorkflow(
             DisplayName = displayName.Trim(),
             Phone = phone.Trim(),
             CompanyName = companyName.Trim(),
+            // Null leaves the stored value: older clients do not send these fields.
+            TaxCode = taxCode is null ? existing.TaxCode : taxCode.Trim(),
+            CompanyAddress = companyAddress is null ? existing.CompanyAddress : companyAddress.Trim(),
             // An operator may have created the row (price tier) before the buyer had an email on it.
             Email = string.IsNullOrWhiteSpace(existing.Email) ? fallbackEmail : existing.Email,
         };
@@ -132,6 +139,14 @@ public sealed partial class CommerceCustomerWorkflow(
         string userId,
         CancellationToken cancellationToken = default) =>
         notificationPersistence.MarkAsReadAsync(notificationId, tenantKey, userId, cancellationToken);
+
+    /// <summary>
+    /// Vietnamese tax code (MST): 10 digits, or 10 digits and a 3-digit branch suffix
+    /// (0123456789-001). Empty means "not given".
+    /// </summary>
+    public static bool IsValidTaxCode(string? taxCode) =>
+        string.IsNullOrWhiteSpace(taxCode) ||
+        System.Text.RegularExpressions.Regex.IsMatch(taxCode.Trim(), @"^\d{10}(-\d{3})?$");
 
     public static string? TryNormalizePriceTier(string? tier) => tier?.Trim().ToLowerInvariant() switch
     {

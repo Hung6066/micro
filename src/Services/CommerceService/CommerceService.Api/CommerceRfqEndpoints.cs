@@ -105,7 +105,9 @@ internal static class CommerceRfqEndpoints
             if (string.IsNullOrWhiteSpace(tenantKey))
                 return Results.Forbid();
 
-            var rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, context.RequestAborted);
+            if (request.ValidUntil is { } requestedUntil && requestedUntil <= DateTimeOffset.UtcNow)
+                return Problem(StatusCodes.Status400BadRequest, "valid_until_in_past");
+            var rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, request.ValidUntil, context.RequestAborted);
             if (rfq is null)
                 return Problem(StatusCodes.Status404NotFound, "not_found");
             His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordRfqResponded(rfq.Status);
@@ -114,6 +116,31 @@ internal static class CommerceRfqEndpoints
         .RequireAuthorization(
             CommerceAuthorizationPolicies.OperatorFulfill,
             AuthorizationPolicyNames.Permissions.CommerceRfqRespond);
+
+        // Buyer answers an open quote. Accepting after ValidUntil is refused (quote_not_open).
+        rfqs.MapPost("/{rfqId:guid}/decision", async (
+            Guid rfqId,
+            HttpContext context,
+            ICommerceRfqWorkflow workflow,
+            RfqDecisionRequest request) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
+            var userId = context.User.GetUserId();
+            if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
+                return Results.Forbid();
+            var existing = await workflow.GetAsync(rfqId, tenantKey, context.RequestAborted);
+            if (existing is null || !string.Equals(existing.BuyerUserId, userId, StringComparison.Ordinal))
+                return Problem(StatusCodes.Status404NotFound, "not_found");
+
+            var rfq = await workflow.DecideAsync(rfqId, tenantKey, userId, request.Decision, context.RequestAborted);
+            if (rfq is null)
+                return Problem(StatusCodes.Status409Conflict, "quote_not_open");
+            His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordRfqResponded("buyer_" + rfq.Status);
+            return Results.Ok(ToRfqDto(rfq));
+        })
+        .RequireAuthorization(
+            CommerceAuthorizationPolicies.BuyerWrite,
+            AuthorizationPolicyNames.Permissions.CommerceRfqCreate);
     }
 
     private static IResult Problem(int statusCode, string errorCode) => Results.Problem(
@@ -122,5 +149,6 @@ internal static class CommerceRfqEndpoints
 
     private static RfqDto ToRfqDto(CommerceRfqSnapshot rfq) =>
         new(rfq.Id, rfq.TenantKey, rfq.BuyerUserId, rfq.Status, rfq.Message, rfq.QuotedTotal, rfq.OperatorNotes,
-            rfq.CreatedAt, rfq.RespondedAt, rfq.Lines.Select(line => new RfqLineDto(line.ProductId, line.Quantity, line.Notes)).ToArray());
+            rfq.CreatedAt, rfq.RespondedAt, rfq.Lines.Select(line => new RfqLineDto(line.ProductId, line.Quantity, line.Notes)).ToArray(),
+            rfq.ValidUntil, rfq.BuyerDecidedAt);
 }

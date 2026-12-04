@@ -79,6 +79,16 @@ internal static class CommerceCustomerEndpoints
             var userId = context.User.GetUserId();
             if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
                 return Results.Forbid();
+            if (!CommerceCustomerWorkflow.IsValidTaxCode(request.TaxCode))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["taxCode"] = ["Tax code must be 10 digits, optionally followed by -NNN for a branch."],
+                });
+            if (request.CompanyAddress is { Length: > 500 })
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["companyAddress"] = ["Company address is limited to 500 characters."],
+                });
 
             var profile = await workflow.UpdateProfileAsync(
                 tenantKey,
@@ -87,7 +97,9 @@ internal static class CommerceCustomerEndpoints
                 request.DisplayName,
                 request.Phone,
                 request.CompanyName,
-                context.RequestAborted);
+                context.RequestAborted,
+                request.TaxCode,
+                request.CompanyAddress);
             return Results.Ok(profile);
         })
         .RequireAuthorization(

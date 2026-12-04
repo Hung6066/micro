@@ -117,7 +117,8 @@ internal static class CommerceOrderEndpoints
             ICommerceProfilePersistence profilePersistence,
             ICommerceNotificationPersistence notificationPersistence,
             ICommerceCatalogPersistence catalogPersistence,
-            His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing) =>
+            His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing,
+            [Microsoft.AspNetCore.Mvc.FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CreateOrderRequest? request) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
             var userId = context.User.GetUserId();
@@ -140,6 +141,13 @@ internal static class CommerceOrderEndpoints
                 CommerceMetrics.RecordOrderReplay();
                 return Results.Ok(replay);
             }
+
+            var purchase = new CommerceOrderPurchaseDetails(
+                (request?.PoNumber ?? "").Trim(),
+                (request?.DeliveryAddress ?? "").Trim(),
+                (request?.Note ?? "").Trim());
+            if (purchase.PoNumber.Length > 100 || purchase.DeliveryAddress.Length > 500 || purchase.Note.Length > 1000)
+                return CommerceProblem(StatusCodes.Status400BadRequest, "purchase_details_too_long");
 
             var persistedCart = await cartPersistence.GetCartAsync(tenantKey, userId, context.RequestAborted);
             var persistedProfile = await profilePersistence.GetProfileAsync(
@@ -168,7 +176,8 @@ internal static class CommerceOrderEndpoints
                 persistedProfile,
                 persistedProducts,
                 orderId: orderId,
-                pricing: pricing);
+                pricing: pricing,
+                purchase: purchase);
             if (orderAggregate is null)
             {
                 CommerceMetrics.RecordOrderRejected("cart_empty");
@@ -196,7 +205,10 @@ internal static class CommerceOrderEndpoints
                 null,
                 orderSnapshot.Currency,
                 orderSnapshot.VatRate,
-                orderSnapshot.VatAmount);
+                orderSnapshot.VatAmount,
+                purchase.PoNumber,
+                purchase.DeliveryAddress,
+                purchase.Note);
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
             var @event = CommerceOrderEventFactory.Create(order, correlationId);
@@ -267,5 +279,8 @@ internal static class CommerceOrderEndpoints
             order.FulfillmentReason,
             order.Currency,
             order.VatRate,
-            order.VatAmount);
+            order.VatAmount,
+            order.Purchase?.PoNumber ?? "",
+            order.Purchase?.DeliveryAddress ?? "",
+            order.Purchase?.Note ?? "");
 }

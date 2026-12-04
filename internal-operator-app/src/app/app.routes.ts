@@ -1,6 +1,7 @@
 import { Routes } from "@angular/router";
 import { authGuard } from "./core/guards/auth.guard";
 import { operatorPortalGuard } from "./core/guards/operator-portal.guard";
+import { CommercePermission, requirePermission } from "./core/guards/permission.guard";
 
 export const routes: Routes = [
   { path: "", pathMatch: "full", redirectTo: "dashboard" },
@@ -135,12 +136,12 @@ export const routes: Routes = [
   },
   {
     path: "products",
-    canActivate: [authGuard, operatorPortalGuard],
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersUpdate)],
     loadComponent: () => import("./features/products/products-page.component").then((m) => m.ProductsPageComponent),
   },
   {
     path: "orders",
-    canActivate: [authGuard, operatorPortalGuard],
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView, CommercePermission.ordersUpdate)],
     loadComponent: () =>
       import("./features/orders/orders-page.component").then((m) => m.OrdersPageComponent),
   },
@@ -152,13 +153,13 @@ export const routes: Routes = [
   },
   {
     path: "customers",
-    canActivate: [authGuard, operatorPortalGuard],
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView)],
     loadComponent: () =>
       import("./features/customers/customers-page.component").then((m) => m.CustomersPageComponent),
   },
   {
     path: "rfqs",
-    canActivate: [authGuard, operatorPortalGuard],
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.rfqView, CommercePermission.rfqRespond)],
     loadComponent: () =>
       import("./features/rfqs/rfqs-page.component").then((m) => m.RfqsPageComponent),
   },
