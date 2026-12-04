@@ -1216,11 +1216,23 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
         writes.Should().HaveCountGreaterThan(80);
         var missing = writes
             .Where(x => !x.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
-                .Any(a => a.Policy?.StartsWith("Permission:manufacturing.", StringComparison.Ordinal) == true))
+                .Any(a => a.Policy?.StartsWith("Permission:manufacturing.", StringComparison.Ordinal) == true)
+                && !HasAnyOfManufacturingPermissions(x.Endpoint))
             .Select(x => $"{string.Join(",", x.Methods)} {x.Endpoint.RoutePattern.RawText}")
             .ToList();
         missing.Should().BeEquivalentTo(["POST /api/v1/manufacturing/sop-artifacts/{artifactId:guid}/acknowledge"]);
     }
+
+    /// <summary>
+    /// "Any of these permissions" routes (e.g. the lot print log: inventory.manage or quality.inspect)
+    /// carry ManufacturingAnyPermissionMetadata instead of a single Permission: policy. The type is
+    /// internal to the API, so it is matched by name.
+    /// </summary>
+    private static bool HasAnyOfManufacturingPermissions(RouteEndpoint endpoint) =>
+        endpoint.Metadata.Any(m => m.GetType().Name == "ManufacturingAnyPermissionMetadata"
+            && m.GetType().GetProperty("PermissionCodes")?.GetValue(m) is IEnumerable<string> codes
+            && codes.Any()
+            && codes.All(c => c.StartsWith("manufacturing.", StringComparison.Ordinal)));
 
     [Fact]
     public async Task Writes_without_the_permission_are_forbidden()
