@@ -1,4 +1,5 @@
 using OpenTelemetry.Metrics;
+using His.Hope.Observability.OpenTelemetry;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using His.Hope.AspNetCore.Authentication;
 using His.Hope.AspNetCore.Tenancy;
@@ -62,6 +63,10 @@ internal static class CommerceServiceHostExtensions
     public static WebApplication UseCommerceServiceHost(this WebApplication app)
     {
         app.UseGlobalExceptionHandler();
+        // GET /metrics on the service port, before authentication and tenant resolution: the in-cluster Prometheus
+        // agent scrapes it (openship repo, job openship-micro-commerceservice). The gateway only proxies
+        // /api/v1/commerce/**, so it is not reachable from outside.
+        app.UseHisHopePrometheusEndpoint();
         app.UseHisHopeServiceDefaults();
         app.UseDpopAuthorizationSchemeNormalization();
         app.UseAuthentication();
