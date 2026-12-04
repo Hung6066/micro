@@ -1,8 +1,14 @@
-import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpRequest, HttpBackend } from "@angular/common/http";
-import { inject } from "@angular/core";
+import { HttpBackend, HttpClient, HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpRequest } from "@angular/common/http";
+import { InjectionToken, inject } from "@angular/core";
 import { Observable, catchError, from, switchMap, throwError } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { OperatorConfirmService } from "../services/operator-confirm.service";
+
+/** Full-page navigation to the sign-in form; a token so specs can observe it. */
+export const SIGNATURE_SIGN_IN_NAVIGATOR = new InjectionToken<(url: string) => void>("SIGNATURE_SIGN_IN_NAVIGATOR", {
+  providedIn: "root",
+  factory: () => (url: string) => window.location.assign(url),
+});
 
 /** Header carrying the signer's reason (percent-encoded so Vietnamese text fits in a header). */
 export const SIGNATURE_REASON_HEADER = "X-Signature-Reason";
@@ -26,8 +32,9 @@ export const electronicSignatureInterceptor: HttpInterceptorFn = (req, next) => 
   const confirm = inject(OperatorConfirmService);
   const i18n = inject(HisHopeI18nService);
   const bff = new HttpClient(inject(HttpBackend));
+  const navigate = inject(SIGNATURE_SIGN_IN_NAVIGATOR);
 
-  const handle = (request: HttpRequest<unknown>, attempt: number): Observable<any> =>
+  const handle = (request: HttpRequest<unknown>, attempt: number): Observable<HttpEvent<unknown>> =>
     next(request).pipe(
       catchError((error: unknown) => {
         const problem = error instanceof HttpErrorResponse && error.status === 428 ? (error.error as SignatureProblem | null) : null;
@@ -61,7 +68,7 @@ export const electronicSignatureInterceptor: HttpInterceptorFn = (req, next) => 
             confirmLabel: i18n.t("operator.signature.reauthConfirm", "Sign in again"),
           })).pipe(
             switchMap((answer) => {
-              if (answer.confirmed) startFreshSignIn(bff);
+              if (answer.confirmed) startFreshSignIn(bff, navigate);
               return throwError(() => error);
             }),
           );
@@ -75,7 +82,7 @@ export const electronicSignatureInterceptor: HttpInterceptorFn = (req, next) => 
 };
 
 /** Sends the browser through IdentityService's sign-in form even though a session exists, then back here. */
-function startFreshSignIn(bff: HttpClient): void {
+function startFreshSignIn(bff: HttpClient, navigate: (url: string) => void): void {
   const here = `${window.location.pathname}${window.location.search}`;
   const callbackRoute = `${window.location.origin}/auth/login?returnUrl=${encodeURIComponent(here)}`;
   const fallback = new URL(`${window.location.origin}/Account/Login`);
@@ -88,14 +95,14 @@ function startFreshSignIn(bff: HttpClient): void {
       next: (response) => {
         const id = response?.loginRequest;
         if (typeof id !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
-          window.location.assign(fallback.toString());
+          navigate(fallback.toString());
           return;
         }
         const url = new URL(`${window.location.origin}/Account/Login`);
         url.searchParams.set("prompt", "login");
         url.searchParams.set("login_request", id);
-        window.location.assign(url.toString());
+        navigate(url.toString());
       },
-      error: () => window.location.assign(fallback.toString()),
+      error: () => navigate(fallback.toString()),
     });
 }

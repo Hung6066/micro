@@ -745,6 +745,19 @@ public static class IdentityServiceRegistrationExtensions
                     QueueLimit = 0
                 });
             });
+            // Anonymous browser telemetry (errors/web vitals). Partitioned by the authenticated
+            // subject when one is present on the context, otherwise by the client key.
+            options.AddPolicy(His.Hope.IdentityService.Api.Endpoints.ClientTelemetryEndpoints.RateLimitPolicy, context =>
+            {
+                var key = His.Hope.IdentityService.Api.Endpoints.ClientTelemetryEndpoints.RateLimitPartitionKey(
+                    context, RateLimitKey(context));
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = builder.Configuration.GetValue("RateLimiting:ClientTelemetry:PermitLimit", 30),
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                });
+            });
         });
 
         // SECURITY: Redis-backed refresh token store (replaces in-memory ConcurrentDictionary)

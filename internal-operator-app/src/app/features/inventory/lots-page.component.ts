@@ -93,7 +93,7 @@ import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
           {{ row.createdAt | date: "medium" }}
         </ng-template>
       </hh-data-table>
-      <section class="lot-actions" aria-label="Lot operations">
+      <section class="lot-actions" [attr.aria-label]="'operator.lots.operations' | hhTranslate: 'Lot operations'">
         <div class="lot-action-form">
           <label for="selected-lot-id">{{ "customerPortal.selectLot" | hhTranslate: "Select a lot" }}
             <hh-select id="selected-lot-id" [(ngModel)]="selectedLotId" (ngModelChange)="onLotSelected($event)">

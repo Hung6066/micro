@@ -163,7 +163,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
                         <input [value]="technicianDrafts[workOrder.id] || ''" (input)="setTechnician(workOrder.id, $any($event.target).value)" />
                       </label>
                       <label>{{ 'customerPortal.evidence' | hhTranslate: 'Evidence' }}
-                        <input [value]="evidenceDrafts[workOrder.id] || ''" (input)="setEvidence(workOrder.id, $any($event.target).value)" placeholder="photo:// or document reference" />
+                        <input [value]="evidenceDrafts[workOrder.id] || ''" (input)="setEvidence(workOrder.id, $any($event.target).value)" [placeholder]="'operator.maintenance.evidencePlaceholder' | hhTranslate: 'photo:// or document reference'" />
                       </label>
                       <hh-action-button opRequires="manufacturing.maintenance.complete" kind="secondary" icon="task_alt" [label]="'customerPortal.completeMaintenance' | hhTranslate: 'Complete work order'" [disabled]="savingId === workOrder.id" (pressed)="completeWorkOrder(workOrder)" />
                     </div>

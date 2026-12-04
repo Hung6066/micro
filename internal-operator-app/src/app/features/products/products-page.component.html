@@ -157,7 +157,7 @@
               </label>
               <label>
                 {{ "operator.products.packSize" | hhTranslate: "Pack size" }}
-                <input [(ngModel)]="draft.packSize" name="packSize" maxlength="100" placeholder="500 g" />
+                <input [(ngModel)]="draft.packSize" name="packSize" maxlength="100" [placeholder]="'operator.products.packSizePlaceholder' | hhTranslate: '500 g'" />
               </label>
             </div>
           </fieldset>
@@ -177,7 +177,7 @@
             <div class="row">
               <label>
                 {{ "operator.products.salesUom" | hhTranslate: "Sales unit" }}
-                <input [(ngModel)]="draft.salesUomCode" name="salesUomCode" maxlength="30" placeholder="bag" />
+                <input [(ngModel)]="draft.salesUomCode" name="salesUomCode" maxlength="30" [placeholder]="'operator.products.salesUomPlaceholder' | hhTranslate: 'bag'" />
               </label>
               <label>
                 {{ "operator.products.minOrderQty" | hhTranslate: "Minimum order" }}

@@ -1,4 +1,4 @@
-import { ApplicationConfig, ErrorHandler, PLATFORM_ID } from "@angular/core";
+import { ApplicationConfig, ErrorHandler, PLATFORM_ID, inject, provideAppInitializer } from "@angular/core";
 import { DOCUMENT } from "@angular/common";
 import { provideRouter } from "@angular/router";
 import { provideAnimations } from "@angular/platform-browser/animations";
@@ -32,6 +32,8 @@ import { environment } from "../environments/environment";
 import { operatorContentTranslations } from "./core/i18n/operator-content-translations";
 import { operatorCommerceTranslations } from "./core/i18n/operator-commerce-translations";
 import { operatorGovernanceTranslations } from "./core/i18n/operator-governance-translations";
+import { operatorCommonTranslations } from "./core/i18n/operator-common-translations";
+import { CLIENT_TELEMETRY_OPTIONS, ClientTelemetryService } from "./core/services/client-telemetry.service";
 
 function defaultRuntimeSource() {
   const browserDefault =
@@ -82,6 +84,9 @@ export const appConfig: ApplicationConfig = {
         for (const [locale, translations] of Object.entries(operatorGovernanceTranslations)) {
           i18n.registerTranslations(locale, translations);
         }
+        for (const [locale, translations] of Object.entries(operatorCommonTranslations)) {
+          i18n.registerTranslations(locale, translations);
+        }
         return i18n;
       },
       deps: [DOCUMENT, PLATFORM_ID],
@@ -117,6 +122,9 @@ export const appConfig: ApplicationConfig = {
       ]),
     ),
     { provide: ErrorHandler, useClass: HisHopeGlobalErrorHandler },
+    // Errors and web vitals go to IdentityService (/api/v1/errors/client-telemetry); local builds keep them in memory.
+    { provide: CLIENT_TELEMETRY_OPTIONS, useValue: { enabled: runtime.production === true } },
+    provideAppInitializer(() => inject(ClientTelemetryService).start()),
     provideAuth({
       config: {
         authority: runtime.oidcAuthority,

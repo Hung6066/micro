@@ -41,6 +41,20 @@ else
     > /tmp/runtime-config.openship.js
 fi
 
-envsubst '${NGINX_DNS_RESOLVER} ${OPENSHIP_API_GATEWAY_HOST}'   < /etc/nginx/templates/default.conf.template   > /tmp/default.conf
+# CSP connect-src/form-action name exactly one other origin: IdentityService (OIDC discovery and
+# sign-in redirects). Default to the issuer origin; OPERATOR_IDENTITY_ORIGIN overrides it.
+if [ -z "${OPERATOR_IDENTITY_ORIGIN:-}" ]; then
+  issuer="${OPENSHIP_OIDC_ISSUER:-https://identity-api.nacoms.com.vn/}"
+  OPERATOR_IDENTITY_ORIGIN="$(printf '%s' "$issuer" | sed -E 's#^(https://[^/]+).*#\1#')"
+fi
+if ! printf '%s' "$OPERATOR_IDENTITY_ORIGIN" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then
+  echo "OPERATOR_IDENTITY_ORIGIN must be one https origin." >&2
+  exit 1
+fi
+export OPERATOR_IDENTITY_ORIGIN
+
+envsubst '${NGINX_DNS_RESOLVER} ${OPENSHIP_API_GATEWAY_HOST} ${OPERATOR_IDENTITY_ORIGIN}' \
+  < /etc/nginx/templates/default.conf.template \
+  > /tmp/default.conf
 
 exec nginx -g 'daemon off;'

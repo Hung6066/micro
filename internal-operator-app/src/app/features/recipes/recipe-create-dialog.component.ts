@@ -32,7 +32,7 @@ import { TenantContextService } from "../../core/services/tenant-context.service
           <label>{{ 'customerPortal.targetYield' | hhTranslate: 'Target yield %' }}<input formControlName="targetYieldPercent" type="number" min="0.01" max="100" step="0.01" required /></label>
           <label>{{ 'customerPortal.recipeActor' | hhTranslate: 'Actor' }}<input formControlName="actor" required /></label>
         </div>
-        <label class="wide">{{ 'customerPortal.recipeComponents' | hhTranslate: 'Components (one SKU, quantity, UOM per line)' }}<textarea formControlName="componentsText" rows="5" required placeholder="RM-MANGO, 1, kg"></textarea></label>
+        <label class="wide">{{ 'customerPortal.recipeComponents' | hhTranslate: 'Components (one SKU, quantity, UOM per line)' }}<textarea formControlName="componentsText" rows="5" required [placeholder]="'operator.recipes.componentsPlaceholder' | hhTranslate: 'RM-MANGO, 1, kg'"></textarea></label>
         @if (error) { <p class="error" role="alert">{{ error }}</p> }
       </form>
     </hh-entity-dialog>

@@ -39,7 +39,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
     <hh-resource-list-page
       title="customerPortal.recipesTitle"
       titleFallback="Recipe management"
-      subtitle="customerPortal.tenantScope"
+      [subtitle]="pageSubtitle"
       [subtitleFallback]="pageSubtitle"
       countLabel="customerPortal.recipes"
       countLabelFallback="Recipes"
