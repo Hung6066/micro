@@ -106,6 +106,10 @@ public sealed record CreateSalesForecastRequest(string ProductSku, DateOnly Peri
 public sealed record SalesForecastDto(Guid Id, string TenantKey, string ProductSku, DateOnly PeriodStart, DateOnly PeriodEnd, decimal Quantity, string Uom, string Source, string Actor, int Version, DateTimeOffset CreatedAt);
 public sealed record SalesForecastMaterialRequirementDto(Guid ForecastId, string TenantKey, string ProductSku, DateOnly PeriodStart, DateOnly PeriodEnd, string MaterialSku, decimal RequiredQuantity, decimal ReleasedQuantity, decimal ReservedQuantity, decimal AvailableQuantity, decimal ShortageQuantity, string Uom, DateTimeOffset AsOf);
 public sealed record EventReceiptDto(Guid Id, string EventType, string AggregateId, DateTime ReceivedAt);
+/// <summary>Plan 3.4: an outbox event the dispatcher gave up on (status Failed). The payload is not returned.</summary>
+public sealed record FailedOutboxMessageDto(Guid Id, string Type, DateTime OccurredOn, int RetryCount, string? Error);
+public sealed record RequeueOutboxRequest(IReadOnlyList<Guid>? Ids = null);
+public sealed record RequeueOutboxResultDto(int Requeued);
 public sealed record TransformationSummaryDto(Guid Id, string TenantKey, string ProcessStep, Guid? RecipeId, Guid? MachineId, Guid OutputLotId, decimal InputQuantity, decimal OutputQuantity, decimal YieldPercent, decimal LossQuantity, DateTimeOffset CreatedAt);
 public sealed record LotDispositionRequest(string Disposition, string? Actor = null, string? ReasonCode = null, string? EvidenceReference = null, DateTimeOffset? ExpectedUpdatedAt = null);
 public sealed record QualityTestResultRequest(string TestCode, string TestName, decimal MeasuredValue, string Uom, string Result, decimal? LowerLimit = null, decimal? UpperLimit = null, string? Method = null, string? EvidenceReference = null);

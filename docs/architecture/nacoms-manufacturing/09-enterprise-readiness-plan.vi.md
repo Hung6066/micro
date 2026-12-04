@@ -88,7 +88,7 @@ lại** để token có quyền mới.
 | Mục | Trạng thái |
 |---|---|
 | 1.1–1.5 | Xong (commit cd4081a3). IdentityService đã deploy; ManufacturingService chờ sửa Dockerfile để deploy lại |
-| 1.6 | Chờ kiểm tra trên bản sao và người dùng duyệt thời điểm bật |
+| 1.6 | Xong cho manufacturing (2026-12-04): bước A (`TenantRls__Enabled=true`, `Enforce=false`, `CrossTenantVaultRole`) rồi bước B (`Enforce=true`, deploy dep_pG_19RWGi8EYGzxR). Job migration ghi "enforced on 52 tables"; operator vẫn đọc đủ dữ liệu, không có lỗi 42501, job nền lấy được kết nối liên tenant từ Vault. Quay lại: đặt `Enforce=false` và deploy. Commerce và content chưa bật |
 | 2.2 | Xong phần backend và trang "Nhật ký thay đổi" (quyền `manufacturing.audit.read`, migration 20261203105501 và 20261203120000) |
 | 2.3 | Xong báo cáo thu hồi, CSV, diễn tập thu hồi và trang "Thu hồi sản phẩm" (migration 20261203105743). Chưa có PDF; chưa có số liệu "đã giao" vì Manufacturing chưa nhận dữ liệu giao hàng |
 | 2.7 | Xong (commit a33c27f9): ẩn nút theo quyền, hộp xác nhận cho 15 thao tác không hoàn tác được |
@@ -98,9 +98,9 @@ lại** để token có quyền mới.
 | 2.6 | Xong ở API (`rowVersion`, `If-Match`, 409 `concurrency_conflict`); operator chưa gửi `If-Match`, chỉ hiện thông báo khi xung đột |
 | 2.8 | Xong cho manufacturing: xóa mềm dòng đơn mua và kết quả kiểm nghiệm, job dọn dẹp sau 7 năm, không xóa nhật ký. Commerce chưa làm |
 | 3.1 | Unit test operator (30) và kiểm tra khóa dịch chạy trong CI, chặn deploy. Test tích hợp chặn deploy: chờ người dùng duyệt (phiên Speed up) |
-| 3.2 | `/metrics` cho manufacturing với số đo outbox, consumer, chữ ký, xung đột. Chưa có rule cảnh báo Discord |
+| 3.2 | Xong: `/metrics` cho manufacturing (outbox, consumer, chữ ký, xung đột); Prometheus agent thu thập (openship b27e413cf), 5 cảnh báo gửi Discord và API: outbox tồn đọng, outbox bỏ cuộc, consumer mất kết nối, consumer lỗi nhiều, mất mục tiêu thu thập. Chưa có cảnh báo 5xx/độ trễ riêng |
 | 3.3 | Readiness kiểm tra database cho manufacturing, content, commerce |
-| 3.4 | Outbox: claim theo lô `SKIP LOCKED` có lease, publisher confirm, nhận lại dòng kẹt, thử lại tối đa 10 lần rồi `Failed` (migration 20261204011123). Chưa có công cụ đẩy lại dòng `Failed` |
+| 3.4 | Xong: claim theo lô `SKIP LOCKED` có lease, publisher confirm, nhận lại dòng kẹt, thử lại tối đa 10 lần rồi `Failed` (migration 20261204011123). Xem và đẩy lại dòng `Failed` theo tenant: `GET /outbox/failed`, `POST /outbox/failed/requeue` (quyền `manufacturing.masterdata.manage`) |
 | 3.5 | HSTS/CSP operator xong; container non-root đã có. Thu hồi token: code sẵn sàng, cần bật `Authentication__Revocation__Enabled=true` trên env Openship sau khi áp grant Redis 8c2f74efe |
 | 3.6 | Gửi lỗi/vitals về `/api/v1/errors/client-telemetry`; bổ sung khóa dịch, nhãn tab, sửa placeholder |
-| 3.7 | Migration bằng job trước deploy: chờ người dùng duyệt (phiên Speed up) |
+| 3.7 | Xong: migration manufacturing và content chạy bằng job trước deploy; `Persistence__RunMigrationsOnStartup=false` trên production |

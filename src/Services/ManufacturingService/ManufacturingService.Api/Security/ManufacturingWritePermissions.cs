@@ -33,6 +33,7 @@ internal static class ManufacturingWritePermissions
         ["POST /products"] = P.MasterDataManage,
         ["PATCH /products/{productId:guid}"] = P.MasterDataManage,
         ["POST /products/republish"] = P.MasterDataManage,
+        ["POST /outbox/failed/requeue"] = P.MasterDataManage,
 
         // Units of measure are shared by every tenant: platform administrators only.
         ["POST /uoms"] = P.UomManage,
