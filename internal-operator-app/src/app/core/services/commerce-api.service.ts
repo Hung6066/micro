@@ -88,6 +88,68 @@ export interface CommerceCustomerPage {
   hasMore: boolean;
 }
 
+export interface BuyerOrganization {
+  id: string;
+  code: string;
+  legalName: string;
+  taxCode: string;
+  status: "pending" | "active" | "suspended" | "closed" | string;
+  priceTier: string;
+  paymentTerms: string;
+  creditLimit: number | null;
+  currency: string;
+  approvalThreshold: number | null;
+  secondApprovalThreshold: number | null;
+  erpCustomerCode: string;
+  createdAt: string;
+  updatedAt: string;
+  memberCount: number;
+}
+
+export interface BuyerOrganizationInput {
+  code: string;
+  legalName: string;
+  taxCode: string;
+  priceTier: string;
+  paymentTerms: string;
+  creditLimit: number | null;
+  approvalThreshold: number | null;
+  secondApprovalThreshold: number | null;
+  erpCustomerCode: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface BuyerMember {
+  organizationId: string;
+  userId: string;
+  role: string;
+  spendingLimit: number | null;
+  status: string;
+  joinedAt: string;
+  displayName: string;
+  email: string;
+}
+
+export interface BuyerAddress {
+  id: string;
+  organizationId: string;
+  kind: "billing" | "shipping" | string;
+  label: string;
+  recipient: string;
+  phone: string;
+  line: string;
+  ward: string;
+  province: string;
+  isDefault: boolean;
+  active: boolean;
+}
+
+export interface BuyerOrganizationDetail {
+  organization: BuyerOrganization;
+  members: BuyerMember[];
+  addresses: BuyerAddress[];
+}
+
 @Injectable({ providedIn: "root" })
 export class CommerceApiService {
   private readonly http = inject(HttpClient);
@@ -109,6 +171,46 @@ export class CommerceApiService {
     let params = new HttpParams().set("page", String(page)).set("pageSize", String(pageSize));
     if (search.trim()) params = params.set("search", search.trim());
     return this.http.get<CommerceCustomerPage>(`${this.base}/admin/customers`, { params });
+  }
+
+  getOrganizations(search: string, status: string, page: number, pageSize = 50) {
+    let params = new HttpParams().set("page", String(page)).set("pageSize", String(pageSize));
+    if (search.trim()) params = params.set("search", search.trim());
+    if (status) params = params.set("status", status);
+    return this.http.get<{ items: BuyerOrganization[]; page: number; pageSize: number; hasMore: boolean }>(
+      `${this.base}/admin/organizations`, { params });
+  }
+
+  getOrganization(id: string) {
+    return this.http.get<BuyerOrganizationDetail>(`${this.base}/admin/organizations/${encodeURIComponent(id)}`);
+  }
+
+  createOrganization(body: BuyerOrganizationInput) {
+    return this.http.post<BuyerOrganization>(`${this.base}/admin/organizations`, body);
+  }
+
+  updateOrganization(id: string, body: BuyerOrganizationInput) {
+    return this.http.put<BuyerOrganization>(`${this.base}/admin/organizations/${encodeURIComponent(id)}`, body);
+  }
+
+  setOrganizationStatus(id: string, status: string) {
+    return this.http.put<BuyerOrganization>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/status`, { status });
+  }
+
+  saveOrganizationMember(id: string, userId: string, role: string, spendingLimit: number | null) {
+    return this.http.put<BuyerMember>(
+      `${this.base}/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { role, spendingLimit });
+  }
+
+  removeOrganizationMember(id: string, userId: string) {
+    return this.http.delete<void>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`);
+  }
+
+  saveOrganizationAddress(id: string, address: Omit<BuyerAddress, "organizationId">) {
+    const { id: addressId, ...body } = address;
+    return addressId
+      ? this.http.put<BuyerAddress>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/addresses/${encodeURIComponent(addressId)}`, body)
+      : this.http.post<BuyerAddress>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/addresses`, body);
   }
 
   /** Changes which unit price a buyer pays; recorded in the commerce audit trail. */

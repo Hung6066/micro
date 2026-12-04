@@ -55,7 +55,7 @@ public sealed class CommerceTenantRlsTests(CommerceTenantRlsFixture fixture, ITe
     public async Task Every_tenant_scoped_table_has_forced_rls_and_both_policies()
     {
         fixture.ScopedTables.Select(x => x.Table).Should().BeEquivalentTo(
-            "commerce_audit_events", "commerce_cart_lines", "commerce_carts", "commerce_manufacturing_products", "commerce_notifications",
+            "commerce_audit_events", "commerce_buyer_addresses", "commerce_buyer_members", "commerce_buyer_organizations", "commerce_cart_lines", "commerce_carts", "commerce_manufacturing_products", "commerce_notifications",
             "commerce_order_lines", "commerce_orders", "commerce_products", "commerce_profiles",
             "commerce_rfq_lines", "commerce_rfqs", "commerce_shipments");
         fixture.ScopedTables.Should().OnlyContain(table => table.TenantColumn == "TenantKey");
@@ -260,6 +260,13 @@ public static class CommerceRlsGraph
         await new PostgresCommerceRfqPersistence(factory).SaveRfqAsync(new CommerceRfqSnapshot(
             rfqId, tenant, "buyer-rls", "submitted", "quote please", null, null, DateTimeOffset.UtcNow, null,
             [new CommerceRfqLineSnapshot(productId, 5, null)]));
+
+        var organizations = new PostgresCommerceOrganizationPersistence(factory);
+        var organization = await organizations.CreateAsync(new His.Hope.CommerceService.Application.Organizations.BuyerOrganizationSnapshot(
+            Guid.Empty, tenant, "KH-RLS", "RLS company", "", "pending", "standard", "prepaid", null, "VND", null, null, "", default, default));
+        await organizations.UpsertMemberAsync(organization!.Id, tenant, "buyer-rls", "admin", null);
+        await organizations.UpsertAddressAsync(new His.Hope.CommerceService.Application.Organizations.BuyerAddressSnapshot(
+            Guid.Empty, tenant, organization.Id, "billing", "HQ", "", "", "1 RLS street", "", "", true, true));
 
         await using (var db = factory.CreateDbContext())
         {

@@ -152,6 +152,12 @@ export const routes: Routes = [
       import("./features/content/content-page.component").then((m) => m.ContentPageComponent),
   },
   {
+    path: "organizations",
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView, CommercePermission.ordersUpdate)],
+    loadComponent: () =>
+      import("./features/organizations/organizations-page.component").then((m) => m.OrganizationsPageComponent),
+  },
+  {
     path: "customers",
     canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView)],
     loadComponent: () =>

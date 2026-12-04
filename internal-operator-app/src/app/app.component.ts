@@ -86,6 +86,13 @@ const BASE_NAV: readonly PortalNavItem[] = [
     fallback: "B2B RFQs",
   },
   {
+    id: "organizations",
+    route: "/organizations",
+    icon: "domain",
+    labelKey: "operator.org.nav",
+    fallback: "B2B companies",
+  },
+  {
     id: "customers",
     route: "/customers",
     icon: "groups",

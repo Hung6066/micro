@@ -32,9 +32,13 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceShipmentEntity> Shipments => Set<CommerceShipmentEntity>();
     public DbSet<CommerceManufacturingProductEntity> ManufacturingProducts => Set<CommerceManufacturingProductEntity>();
     public DbSet<CommerceAuditEventEntity> AuditEvents => Set<CommerceAuditEventEntity>();
+    public DbSet<CommerceBuyerOrganizationEntity> BuyerOrganizations => Set<CommerceBuyerOrganizationEntity>();
+    public DbSet<CommerceBuyerAddressEntity> BuyerAddresses => Set<CommerceBuyerAddressEntity>();
+    public DbSet<CommerceBuyerMemberEntity> BuyerMembers => Set<CommerceBuyerMemberEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        CommerceOrganizationModel.Configure(modelBuilder);
         modelBuilder.Entity<CommerceManufacturingProductEntity>(entity =>
         {
             entity.ToTable("commerce_manufacturing_products");
@@ -1081,6 +1085,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
             services.AddSingleton<ICommerceNotificationPersistence, InMemoryCommerceNotificationPersistence>();
             services.AddSingleton<ICommerceRfqPersistence, InMemoryCommerceRfqPersistence>();
             services.AddSingleton<ICommerceManufacturingSync, InMemoryCommerceManufacturingSync>();
+            services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, InMemoryCommerceOrganizationPersistence>();
             return services;
         }
 
@@ -1111,6 +1116,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<ICommerceManufacturingSync, PostgresCommerceManufacturingSync>();
         services.AddSingleton<CommerceShipmentWorkflow>();
         services.AddSingleton<CommerceAuditReader>();
+        services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();
         services.AddHostedService<Messaging.CommerceOutboxDispatcher>();
