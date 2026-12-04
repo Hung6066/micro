@@ -103,7 +103,9 @@ public sealed record CreateOrderRequest(string? PoNumber = null, string? Deliver
 
 public sealed record SetPriceTierRequest(string PriceTier);
 
-public sealed record RfqLineDto(Guid ProductId, int Quantity, string? Notes);
+public sealed record RfqLineDto(Guid ProductId, int Quantity, string? Notes, decimal? QuotedUnitPrice = null);
+
+public sealed record RfqLinePriceDto(Guid ProductId, decimal UnitPrice);
 
 public sealed record RfqDto(
     Guid Id,
@@ -118,11 +120,14 @@ public sealed record RfqDto(
     IReadOnlyList<RfqLineDto> Lines,
     DateTimeOffset? ValidUntil = null,
     DateTimeOffset? BuyerDecidedAt = null,
-    uint Version = 0);
+    uint Version = 0,
+    Guid? OrderId = null);
 
 public sealed record CreateRfqRequest(string Message, IReadOnlyList<RfqLineDto> Lines);
 
-public sealed record RespondRfqRequest(decimal QuotedTotal, string OperatorNotes, string Status, DateTimeOffset? ValidUntil = null);
+/// <param name="LinePrices">Unit price per RFQ line; when given, every line needs one and QuotedTotal is their sum.</param>
+public sealed record RespondRfqRequest(decimal QuotedTotal, string OperatorNotes, string Status, DateTimeOffset? ValidUntil = null,
+    IReadOnlyList<RfqLinePriceDto>? LinePrices = null);
 
 public sealed record RfqDecisionRequest(string Decision);
 

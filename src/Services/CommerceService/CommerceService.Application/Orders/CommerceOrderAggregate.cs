@@ -19,7 +19,8 @@ public sealed class CommerceOrderAggregate
         CommercePricingPolicy? pricing = null,
         CommerceOrderPurchaseDetails? purchase = null,
         Guid? organizationId = null,
-        Func<decimal, int>? requiredApprovals = null)
+        Func<decimal, int>? requiredApprovals = null,
+        IReadOnlyDictionary<Guid, decimal>? agreedUnitPrices = null)
     {
         var policy = (pricing ?? CommercePricingPolicy.Default).Normalize();
         if (string.IsNullOrWhiteSpace(tenantKey) ||
@@ -35,8 +36,10 @@ public sealed class CommerceOrderAggregate
             .Select(line =>
             {
                 var product = productsById[line.ProductId];
-                var unitPrice = CommercePricing.ResolveUnitPrice(
-                    product.UnitPrice, product.WholesaleUnitPrice, profile.PriceTier, policy.Currency);
+                // A price agreed in an accepted quote replaces the tier price for that product.
+                var unitPrice = agreedUnitPrices is not null && agreedUnitPrices.TryGetValue(product.Id, out var agreed)
+                    ? CommercePricing.Round(agreed, policy.Currency)
+                    : CommercePricing.ResolveUnitPrice(product.UnitPrice, product.WholesaleUnitPrice, profile.PriceTier, policy.Currency);
                 return new CommerceOrderLineSnapshot(
                     product.Id,
                     product.Sku,

@@ -71,3 +71,25 @@
   color: var(--text-primary);
   font: inherit;
 }
+
+.rfq-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0;
+}
+
+.rfq-line-price {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.rfq-line-total,
+.rfq-ordered {
+  font-weight: var(--font-weight-bold);
+}

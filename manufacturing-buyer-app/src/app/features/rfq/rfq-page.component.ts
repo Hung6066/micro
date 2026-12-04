@@ -8,7 +8,8 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { DatePipe } from "@angular/common";
-import { FormsModule } from "@angular/forms";
+import { FormsModule } from "@angular/forms";
+import { Router, RouterLink } from "@angular/router";
 import { MatButtonModule } from "@angular/material/button";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
@@ -28,7 +29,7 @@ interface RfqDraftLine {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, DatePipe, HisHopeTranslatePipe],
+  imports: [FormsModule, MatButtonModule, DatePipe, HisHopeTranslatePipe, RouterLink],
   templateUrl: "./rfq-page.component.html",
   styleUrls: ["./rfq-page.component.scss"],
 })
@@ -148,6 +149,35 @@ export class RfqPageComponent implements OnInit {
       });
   }
 
+  private readonly router = inject(Router);
+
+  /** RFQ being turned into an order (blocks a double click). */
+  readonly ordering = signal<string | null>(null);
+
+  hasLinePrices(rfq: Rfq): boolean {
+    return rfq.lines.length > 0 && rfq.lines.every((line) => line.quotedUnitPrice !== null && line.quotedUnitPrice !== undefined);
+  }
+
+  /** Accepted quote → order at the quoted prices; the order then follows company approval as a checkout would. */
+  orderFromQuote(rfq: Rfq): void {
+    if (this.ordering()) return;
+    this.ordering.set(rfq.id);
+    this.statusKey.set("");
+    this.api
+      .orderFromQuote(rfq.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (order) => {
+          this.ordering.set(null);
+          void this.router.navigate(["/orders", order.id]);
+        },
+        error: (err) => {
+          this.statusKey.set(this.errors.message(err, "buyer.rfq.orderError"));
+          this.ordering.set(null);
+        },
+      });
+  }
+
   /** RFQ whose quote is being answered (blocks a double click). */
   readonly deciding = signal<string | null>(null);
 

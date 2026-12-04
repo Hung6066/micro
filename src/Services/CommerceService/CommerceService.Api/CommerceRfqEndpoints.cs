@@ -122,6 +122,7 @@ internal static class CommerceRfqEndpoints
             Guid rfqId,
             HttpContext context,
             ICommerceRfqWorkflow workflow,
+            His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing,
             RespondRfqRequest request) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
@@ -132,9 +133,24 @@ internal static class CommerceRfqEndpoints
                 return Problem(StatusCodes.Status400BadRequest, "valid_until_in_past");
             if (!CommerceExpectedVersion.TryParseIfMatch(context.Request.Headers.IfMatch.FirstOrDefault(), out var expectedVersion))
                 return Problem(StatusCodes.Status400BadRequest, "invalid_if_match");
+            IReadOnlyDictionary<Guid, decimal>? linePrices = null;
+            if (request.LinePrices is { Count: > 0 } prices)
+            {
+                if (prices.Any(p => p.UnitPrice < 0) || prices.Select(p => p.ProductId).Distinct().Count() != prices.Count)
+                    return Problem(StatusCodes.Status400BadRequest, "invalid_line_prices");
+                linePrices = prices.ToDictionary(p => p.ProductId, p => p.UnitPrice);
+            }
             CommerceRfqSnapshot? rfq;
-            using (expectedVersion is { } version ? CommerceExpectedVersion.Begin(rfqId, version) : null)
-                rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, request.ValidUntil, context.RequestAborted);
+            try
+            {
+                using (expectedVersion is { } version ? CommerceExpectedVersion.Begin(rfqId, version) : null)
+                    rfq = await workflow.RespondWithLinePricesAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes,
+                        request.ValidUntil, linePrices, pricing.Normalize().Currency, context.RequestAborted);
+            }
+            catch (CommerceQuoteException quoteError)
+            {
+                return Problem(StatusCodes.Status400BadRequest, quoteError.ErrorCode);
+            }
             if (rfq is null)
                 return Problem(StatusCodes.Status404NotFound, "not_found");
             // Setting the validity wrote the row again: answer with its current version.
@@ -163,12 +179,7 @@ internal static class CommerceRfqEndpoints
             if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
             var existing = await workflow.GetAsync(rfqId, tenantKey, context.RequestAborted);
             // Personal RFQs: only the person who asked. Company RFQs: admins/approvers, or the purchaser who asked.
-            var allowed = existing is not null && (buyer.Organization is { } organization
-                ? existing.OrganizationId == organization.Id && buyer.CanBuy &&
-                  (buyer.CanDecideAnyQuote || string.Equals(existing.BuyerUserId, userId, StringComparison.Ordinal))
-                : existing.OrganizationId is null || !buyers.Enabled
-                    ? string.Equals(existing.BuyerUserId, userId, StringComparison.Ordinal)
-                    : false);
+            var allowed = existing is not null && CommerceQuoteOrderEndpoints.CanAct(existing, buyer, userId, buyers.Enabled);
             if (!allowed)
                 return Problem(StatusCodes.Status404NotFound, "not_found");
 
@@ -189,6 +200,6 @@ internal static class CommerceRfqEndpoints
 
     private static RfqDto ToRfqDto(CommerceRfqSnapshot rfq) =>
         new(rfq.Id, rfq.TenantKey, rfq.BuyerUserId, rfq.Status, rfq.Message, rfq.QuotedTotal, rfq.OperatorNotes,
-            rfq.CreatedAt, rfq.RespondedAt, rfq.Lines.Select(line => new RfqLineDto(line.ProductId, line.Quantity, line.Notes)).ToArray(),
-            rfq.ValidUntil, rfq.BuyerDecidedAt, rfq.Version);
+            rfq.CreatedAt, rfq.RespondedAt, rfq.Lines.Select(line => new RfqLineDto(line.ProductId, line.Quantity, line.Notes, line.QuotedUnitPrice)).ToArray(),
+            rfq.ValidUntil, rfq.BuyerDecidedAt, rfq.Version, rfq.OrderId);
 }

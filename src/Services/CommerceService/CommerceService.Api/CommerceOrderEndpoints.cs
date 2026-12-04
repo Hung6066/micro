@@ -231,31 +231,7 @@ internal static class CommerceOrderEndpoints
             }
 
             var orderSnapshot = orderAggregate.Snapshot;
-            var order = new OrderDto(
-                orderSnapshot.Id,
-                orderSnapshot.TenantKey,
-                orderSnapshot.BuyerUserId,
-                orderSnapshot.Status,
-                orderSnapshot.TotalAmount,
-                orderSnapshot.CreatedAt,
-                orderSnapshot.Lines.Select(line => new OrderLineDto(
-                    line.ProductId,
-                    line.Sku,
-                    line.Name,
-                    line.Quantity,
-                    line.UnitPrice,
-                    line.Uom)).ToArray(),
-                CommerceFulfillmentStatuses.AwaitingAllocation,
-                null,
-                orderSnapshot.Currency,
-                orderSnapshot.VatRate,
-                orderSnapshot.VatAmount,
-                purchase.PoNumber,
-                purchase.DeliveryAddress,
-                purchase.Note,
-                orderSnapshot.OrganizationId,
-                orderSnapshot.RequiredApprovals,
-                orderSnapshot.RequiredApprovals > 0 ? "pending" : "not_required");
+            var order = PlacedOrderDto(orderSnapshot, purchase);
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
             var @event = CommerceOrderEventFactory.Create(order, correlationId);
@@ -293,6 +269,33 @@ internal static class CommerceOrderEndpoints
             AuthorizationPolicyNames.Permissions.CommerceOrdersCreate);
     }
 
+    /// <summary>The answer for a just-placed order (before Manufacturing allocates it).</summary>
+    internal static OrderDto PlacedOrderDto(CommerceOrderSnapshot orderSnapshot, CommerceOrderPurchaseDetails purchase) => new(
+        orderSnapshot.Id,
+        orderSnapshot.TenantKey,
+        orderSnapshot.BuyerUserId,
+        orderSnapshot.Status,
+        orderSnapshot.TotalAmount,
+        orderSnapshot.CreatedAt,
+        orderSnapshot.Lines.Select(line => new OrderLineDto(
+            line.ProductId,
+            line.Sku,
+            line.Name,
+            line.Quantity,
+            line.UnitPrice,
+            line.Uom)).ToArray(),
+        CommerceFulfillmentStatuses.AwaitingAllocation,
+        null,
+        orderSnapshot.Currency,
+        orderSnapshot.VatRate,
+        orderSnapshot.VatAmount,
+        purchase.PoNumber,
+        purchase.DeliveryAddress,
+        purchase.Note,
+        orderSnapshot.OrganizationId,
+        orderSnapshot.RequiredApprovals,
+        orderSnapshot.RequiredApprovals > 0 ? "pending" : "not_required");
+
     private static async Task<OrderDto?> FindOwnOrderAsync(
         ICommerceOrderPersistence orders,
         Guid orderId,
@@ -311,7 +314,7 @@ internal static class CommerceOrderEndpoints
             statusCode: statusCode,
             extensions: new Dictionary<string, object?> { ["errorCode"] = errorCode });
 
-    private static OrderDto ToOrderDto(CommerceOrderView order) =>
+    internal static OrderDto ToOrderDto(CommerceOrderView order) =>
         new(
             order.Id,
             order.TenantKey,

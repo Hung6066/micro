@@ -262,6 +262,11 @@ export class CommerceApiService {
     });
   }
 
+  /** Places the order an accepted, per-line priced quote describes (at most one order per quote). */
+  orderFromQuote(rfqId: string, details: { poNumber?: string; deliveryAddress?: string; note?: string } = {}) {
+    return this.http.post<Order>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/order`, details);
+  }
+
   /** Buyer accepts or rejects an open quote. */
   decideRfq(rfqId: string, decision: "accept" | "reject") {
     return this.http.post<Rfq>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/decision`, { decision });

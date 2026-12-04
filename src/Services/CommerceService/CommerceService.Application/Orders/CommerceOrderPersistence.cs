@@ -124,9 +124,15 @@ public sealed record CommerceRfqSnapshot(
     DateTimeOffset? ValidUntil = null,
     DateTimeOffset? BuyerDecidedAt = null,
     Guid? OrganizationId = null,
-    uint Version = 0);
+    uint Version = 0,
+    Guid? OrderId = null)
+{
+    /// <summary>Every line has a quoted unit price, so the accepted quote can become an order at those prices.</summary>
+    public bool HasLinePrices => Lines.Count > 0 && Lines.All(line => line.QuotedUnitPrice is not null);
+}
 
-public sealed record CommerceRfqLineSnapshot(Guid ProductId, int Quantity, string? Notes);
+/// <param name="QuotedUnitPrice">Operator's price for one unit of this line (same VAT basis as catalog prices).</param>
+public sealed record CommerceRfqLineSnapshot(Guid ProductId, int Quantity, string? Notes, decimal? QuotedUnitPrice = null);
 
 public sealed record CommerceOrderView(
     Guid Id,
@@ -147,8 +153,11 @@ public sealed record CommerceOrderView(
     int RequiredApprovals = 0,
     string ApprovalStatus = "not_required");
 
-/// <summary>What placing an order changes besides the order itself: the buyer's cart is emptied and they are notified.</summary>
-public sealed record CommerceOrderPlacementEffects(string CartOwnerKey, CommerceNotificationSnapshot? Notification);
+/// <summary>
+/// What placing an order changes besides the order itself: the buyer's cart is emptied (checkout) or the quote
+/// it came from is linked to it (<paramref name="RfqId"/>), and the buyer is notified.
+/// </summary>
+public sealed record CommerceOrderPlacementEffects(string? CartOwnerKey, CommerceNotificationSnapshot? Notification, Guid? RfqId = null);
 
 public interface ICommerceOrderPersistence
 {
@@ -286,6 +295,14 @@ public interface ICommerceRfqPersistence
         (await GetRfqsAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
     Task<CommerceRfqSnapshot?> GetRfqAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default);
     Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Like <see cref="UpdateRfqAsync"/>, also storing a unit price per line (by product) in the same transaction.
+    /// Adapters without line storage keep only the total.
+    /// </summary>
+    Task<CommerceRfqSnapshot?> UpdateRfqQuoteAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes,
+        IReadOnlyDictionary<Guid, decimal>? linePrices, CancellationToken cancellationToken = default) =>
+        UpdateRfqAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
 
     /// <summary>One page of RFQs in a scope, newest first.</summary>
     async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default) =>

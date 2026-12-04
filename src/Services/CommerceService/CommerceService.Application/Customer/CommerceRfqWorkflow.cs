@@ -50,6 +50,22 @@ public interface ICommerceRfqWorkflow
         CancellationToken cancellationToken = default) =>
         await RespondAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
 
+    /// <summary>
+    /// Operator: quotes a unit price per line; the quoted total is the sum of the lines (rounded to the currency).
+    /// Every line must be priced. Null <paramref name="linePrices"/> quotes a total only, as before.
+    /// </summary>
+    Task<CommerceRfqSnapshot?> RespondWithLinePricesAsync(
+        Guid id,
+        string tenantKey,
+        string status,
+        decimal quotedTotal,
+        string operatorNotes,
+        DateTimeOffset? validUntil,
+        IReadOnlyDictionary<Guid, decimal>? linePrices,
+        string currency,
+        CancellationToken cancellationToken = default) =>
+        RespondAsync(id, tenantKey, status, quotedTotal, operatorNotes, validUntil, cancellationToken);
+
     /// <summary>Buyer: accepts or rejects an open quote.</summary>
     Task<CommerceRfqSnapshot?> DecideAsync(Guid id, string tenantKey, string buyerUserId, string decision, CancellationToken cancellationToken = default) =>
         Task.FromResult<CommerceRfqSnapshot?>(null);
@@ -132,16 +148,38 @@ public sealed class CommerceRfqWorkflow(
 
     public static readonly TimeSpan DefaultQuoteValidity = TimeSpan.FromDays(14);
 
-    public async Task<CommerceRfqSnapshot?> RespondAsync(
+    public Task<CommerceRfqSnapshot?> RespondAsync(
         Guid id,
         string tenantKey,
         string status,
         decimal quotedTotal,
         string operatorNotes,
         DateTimeOffset? validUntil,
+        CancellationToken cancellationToken = default) =>
+        RespondWithLinePricesAsync(id, tenantKey, status, quotedTotal, operatorNotes, validUntil, null, "VND", cancellationToken);
+
+    public async Task<CommerceRfqSnapshot?> RespondWithLinePricesAsync(
+        Guid id,
+        string tenantKey,
+        string status,
+        decimal quotedTotal,
+        string operatorNotes,
+        DateTimeOffset? validUntil,
+        IReadOnlyDictionary<Guid, decimal>? linePrices,
+        string currency,
         CancellationToken cancellationToken = default)
     {
-        var rfq = await rfqPersistence.UpdateRfqAsync(id, tenantKey, status, quotedTotal, operatorNotes, cancellationToken);
+        if (linePrices is not null)
+        {
+            var existing = await rfqPersistence.GetRfqAsync(id, tenantKey, cancellationToken);
+            if (existing is null) return null;
+            if (existing.Lines.Any(line => !linePrices.TryGetValue(line.ProductId, out var price) || price < 0))
+                throw new CommerceQuoteException("line_price_required");
+            // Unit prices are stored rounded to the currency, so the order made from the quote totals exactly the quote.
+            linePrices = existing.Lines.ToDictionary(line => line.ProductId, line => Pricing.CommercePricing.Round(linePrices[line.ProductId], currency));
+            quotedTotal = existing.Lines.Sum(line => linePrices[line.ProductId] * line.Quantity);
+        }
+        var rfq = await rfqPersistence.UpdateRfqQuoteAsync(id, tenantKey, status, quotedTotal, operatorNotes, linePrices, cancellationToken);
         if (rfq is null || !string.Equals(rfq.Status, "quoted", StringComparison.Ordinal))
             return rfq;
         var until = validUntil ?? DateTimeOffset.UtcNow.Add(DefaultQuoteValidity);
@@ -161,4 +199,10 @@ public sealed class CommerceRfqWorkflow(
             ? Task.FromResult<CommerceRfqSnapshot?>(null)
             : rfqPersistence.DecideRfqAsync(id, tenantKey, buyerUserId, normalized, DateTimeOffset.UtcNow, cancellationToken);
     }
+}
+
+/// <summary>A quote request the API answers with 400 and <see cref="ErrorCode"/>.</summary>
+public sealed class CommerceQuoteException(string errorCode) : Exception(errorCode)
+{
+    public string ErrorCode { get; } = errorCode;
 }

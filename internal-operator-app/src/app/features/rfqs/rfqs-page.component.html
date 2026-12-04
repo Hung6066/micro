@@ -12,6 +12,9 @@
   } @else if (!rfqs().length) {
     <hh-state kind="empty" [message]="'operator.rfq.empty' | hhTranslate" />
   } @else {
+    @if (respondError()) {
+      <hh-state kind="error" [message]="respondError() | hhTranslate" />
+    }
     <div class="rfq-list">
       @for (rfq of rfqs(); track rfq.id) {
         <article class="rfq-card" data-testid="operator-rfq-card">
@@ -24,11 +27,30 @@
           </header>
           <p class="rfq-buyer">{{ "operator.rfq.buyer" | hhTranslate }}: {{ rfq.buyerUserId }}</p>
           <p>{{ rfq.message }}</p>
-          <ul>
+          <ul class="rfq-lines">
             @for (line of rfq.lines; track line.productId) {
-              <li>{{ line.productId.slice(0, 8) }} × {{ line.quantity }}</li>
+              <li>
+                <span>{{ productLabel(line.productId) }} × {{ line.quantity }}</span>
+                <label class="rfq-line-price">
+                  {{ "operator.rfq.unitPrice" | hhTranslate: "Unit price" }}
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    [ngModel]="draftFor(rfq).linePrices[line.productId]"
+                    (ngModelChange)="setLinePrice(rfq, line.productId, $event)"
+                    [name]="'price-' + rfq.id + '-' + line.productId"
+                  />
+                </label>
+              </li>
             }
           </ul>
+          @if (lineTotal(rfq); as total) {
+            <p class="rfq-line-total">{{ "operator.rfq.lineTotal" | hhTranslate: "Total of the lines" }}: {{ total | number: "1.0-0" }} VND</p>
+          }
+          @if (rfq.orderId) {
+            <p class="rfq-ordered">{{ "operator.rfq.ordered" | hhTranslate: "Ordered" }}: {{ rfq.orderId.slice(0, 8) }}</p>
+          }
 
           <form class="rfq-respond" (ngSubmit)="respond(rfq)">
             <label>
@@ -36,6 +58,7 @@
               <input
                 type="number"
                 min="0"
+                [disabled]="lineTotal(rfq) !== null"
                 [ngModel]="draftFor(rfq).quotedTotal"
                 (ngModelChange)="updateDraft(rfq.id, { quotedTotal: +$event })"
                 [name]="'quoted-' + rfq.id"

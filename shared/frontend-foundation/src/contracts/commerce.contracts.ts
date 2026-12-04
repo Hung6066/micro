@@ -62,6 +62,8 @@ export interface HisHopeCommerceRfqLineDto {
   productId: string;
   quantity: number;
   notes?: string | null;
+  /** Operator's unit price for this line, when the quote is priced per line. */
+  quotedUnitPrice?: number | null;
 }
 
 export interface HisHopeCommerceRfqDto {
@@ -80,6 +82,8 @@ export interface HisHopeCommerceRfqDto {
   buyerDecidedAt?: string | null;
   /** Row version for If-Match on the operator's reply. */
   version?: number | null;
+  /** Order the accepted quote became. */
+  orderId?: string | null;
 }
 
 export interface HisHopeCommerceRfqListResponse {
@@ -97,4 +101,6 @@ export interface HisHopeRespondCommerceRfqRequest {
   status: string;
   /** ISO time the quote stays open until; the API defaults to 14 days. */
   validUntil?: string | null;
+  /** Unit price per line; when sent, every line needs one and the total is their sum. */
+  linePrices?: { productId: string; unitPrice: number }[] | null;
 }

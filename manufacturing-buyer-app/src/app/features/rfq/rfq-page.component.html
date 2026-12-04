@@ -189,6 +189,9 @@
                     <li>
 
                       {{ productName(line.productId) }} × {{ line.quantity }}
+                      @if (line.quotedUnitPrice !== null && line.quotedUnitPrice !== undefined) {
+                        <span class="rfq-line-price">@ {{ i18n.formatCurrency(line.quotedUnitPrice, "VND") }}</span>
+                      }
 
                       @if (line.notes) {
 
@@ -227,6 +230,13 @@
                     <button type="button" class="fx-btn-primary" [disabled]="deciding() === rfq.id || isExpired(rfq)" (click)="decide(rfq, 'accept')">{{ "buyer.rfq.accept" | hhTranslate }}</button>
                     <button type="button" class="fx-btn-secondary" [disabled]="deciding() === rfq.id" (click)="decide(rfq, 'reject')">{{ "buyer.rfq.reject" | hhTranslate }}</button>
                     @if (isExpired(rfq)) { <small>{{ "buyer.rfq.expired" | hhTranslate }}</small> }
+                  </div>
+                }
+                @if (rfq.orderId) {
+                  <a class="rfq-order-link" [routerLink]="['/orders', rfq.orderId]">{{ "buyer.rfq.viewOrder" | hhTranslate }}</a>
+                } @else if (rfq.status === 'accepted' && hasLinePrices(rfq)) {
+                  <div class="rfq-decision">
+                    <button type="button" class="fx-btn-primary" [disabled]="ordering() === rfq.id || isExpired(rfq)" (click)="orderFromQuote(rfq)">{{ "buyer.rfq.orderFromQuote" | hhTranslate }}</button>
                   </div>
                 }
 

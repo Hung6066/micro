@@ -1,4 +1,4 @@
-import { DatePipe } from "@angular/common";
+import { DatePipe, DecimalPipe } from "@angular/common";
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -32,6 +32,8 @@ interface RfqDraft {
   operatorNotes: string;
   status: string;
   validUntil: string;
+  /** Unit price per product id; empty means a total-only quote. */
+  linePrices: Record<string, number | null>;
 }
 
 @Component({
@@ -39,6 +41,7 @@ interface RfqDraft {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
+    DecimalPipe,
     FormsModule,
     HisHopeActionButtonComponent,
     HisHopePageHeaderComponent,
@@ -60,9 +63,40 @@ export class RfqsPageComponent implements OnInit {
 
   readonly loading = signal(true);
   readonly error = signal("");
+  /** Problem with one answer (shown above the list, which stays visible). */
+  readonly respondError = signal("");
   readonly rfqs = signal<HisHopeCommerceRfqDto[]>([]);
   tenantLabel: string | null = null;
   readonly drafts = signal<Record<string, RfqDraft>>({});
+  /** SKU and name per product id (empty when the operator cannot read the catalog: ids are shown). */
+  readonly productNames = signal<Record<string, string>>({});
+
+  productLabel(productId: string): string {
+    return this.productNames()[productId] ?? productId.slice(0, 8);
+  }
+
+  /** Sum of quantity × unit price when every line is priced, otherwise null. */
+  lineTotal(rfq: HisHopeCommerceRfqDto): number | null {
+    const prices = this.draftFor(rfq).linePrices;
+    let total = 0;
+    for (const line of rfq.lines) {
+      const price = prices[line.productId];
+      if (price === null || price === undefined || Number.isNaN(price)) return null;
+      total += Math.round(price) * line.quantity;
+    }
+    return rfq.lines.length ? total : null;
+  }
+
+  private somePriced(rfq: HisHopeCommerceRfqDto): boolean {
+    const prices = this.draftFor(rfq).linePrices;
+    return rfq.lines.some((line) => prices[line.productId] !== null && prices[line.productId] !== undefined);
+  }
+
+  setLinePrice(rfq: HisHopeCommerceRfqDto, productId: string, value: number | string | null): void {
+    const draft = this.draftFor(rfq);
+    const price = value === null || value === "" ? null : Number(value);
+    this.updateDraft(rfq.id, { linePrices: { ...draft.linePrices, [productId]: price } });
+  }
 
   get pageSubtitle(): string {
     this.i18n.locale();
@@ -81,7 +115,10 @@ export class RfqsPageComponent implements OnInit {
 
     this.tenantContext.activeTenantKey$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadRfqs());
+      .subscribe(() => {
+        this.loadRfqs();
+        this.loadProductNames();
+      });
   }
 
   draftFor(rfq: HisHopeCommerceRfqDto) {
@@ -92,6 +129,7 @@ export class RfqsPageComponent implements OnInit {
       operatorNotes: rfq.operatorNotes ?? "",
       status: rfq.status === "submitted" || rfq.status === "pending" ? "quoted" : rfq.status,
       validUntil: rfq.validUntil ? rfq.validUntil.slice(0, 10) : "",
+      linePrices: Object.fromEntries(rfq.lines.map((line) => [line.productId, line.quotedUnitPrice ?? null])),
     };
   }
 
@@ -113,10 +151,18 @@ export class RfqsPageComponent implements OnInit {
   respond(rfq: HisHopeCommerceRfqDto): void {
     if (this.responding()) return;
     const draft = this.draftFor(rfq);
+    const lineTotal = draft.status === "quoted" ? this.lineTotal(rfq) : null;
+    if (draft.status === "quoted" && lineTotal === null && this.somePriced(rfq)) {
+      this.respondError.set("operator.rfq.linePricesIncomplete");
+      return;
+    }
+    this.respondError.set("");
     this.responding.set(rfq.id);
     this.api
       .respondToRfq(rfq.id, {
-        quotedTotal: draft.quotedTotal,
+        quotedTotal: lineTotal ?? draft.quotedTotal,
+        linePrices: lineTotal === null ? null
+          : rfq.lines.map((line) => ({ productId: line.productId, unitPrice: draft.linePrices[line.productId] as number })),
         operatorNotes: draft.operatorNotes,
         status: draft.status,
         // End of the chosen day, local time; empty lets the API use its 14-day default.
@@ -134,6 +180,20 @@ export class RfqsPageComponent implements OnInit {
           this.responding.set(null);
           this.cdr.markForCheck();
         },
+      });
+  }
+
+  private loadProductNames(): void {
+    this.api
+      .getAdminProducts()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (list) => {
+          this.productNames.set(Object.fromEntries(
+            (list.items ?? []).map((row) => [row.product.id, `${row.product.sku} · ${row.product.name}`])));
+          this.cdr.markForCheck();
+        },
+        error: () => this.productNames.set({}),
       });
   }
 

@@ -197,6 +197,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.QuotedUnitPrice).HasPrecision(18, 4);
             entity.HasIndex(x => new { x.RfqId, x.ProductId });
             entity.HasIndex(x => new { x.TenantKey, x.RfqId });
         });
@@ -353,6 +354,9 @@ public sealed class CommerceRfqEntity
     /// <summary>Postgres xmin, mapped as the concurrency token.</summary>
     public uint Version { get; set; }
 
+    /// <summary>The order the accepted quote became (at most one).</summary>
+    public Guid? OrderId { get; set; }
+
     public Guid Id { get; set; }
     public string TenantKey { get; set; } = "";
     public string BuyerUserId { get; set; } = "";
@@ -381,6 +385,8 @@ public sealed class CommerceRfqLineEntity
     public Guid ProductId { get; set; }
     public int Quantity { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Operator's unit price for this line; null when the quote is a total only.</summary>
+    public decimal? QuotedUnitPrice { get; set; }
 }
 
 public sealed class CommerceOutboxMessageEntity
@@ -430,7 +436,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             if (!await db.Orders.AnyAsync(x => x.Id == order.Id && x.TenantKey == tenantKey, cancellationToken))
             {
                 if (effects is not null)
-                    await ApplyPlacementEffectsAsync(db, tenantKey, effects, cancellationToken);
+                    await ApplyPlacementEffectsAsync(db, tenantKey, order.Id, effects, cancellationToken);
                 await CommerceAuditWriter.AppendAsync(db, tenantKey, "order", order.Id.ToString("D"), "order.placed",
                     CommerceAuditWriter.Diff(null, new Dictionary<string, object?>
                     {
@@ -512,14 +518,25 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         CommerceIdempotency.DeriveId("payment-request", tenantKey, "order", orderId.ToString("D"));
 
     /// <summary>Empties the cart the order was placed from and stores the buyer's notice (inside the order transaction).</summary>
-    private static async Task ApplyPlacementEffectsAsync(CommerceDbContext db, string tenantKey, CommerceOrderPlacementEffects effects, CancellationToken cancellationToken)
+    private static async Task ApplyPlacementEffectsAsync(CommerceDbContext db, string tenantKey, Guid orderId, CommerceOrderPlacementEffects effects, CancellationToken cancellationToken)
     {
-        var cart = await db.Carts.Include(x => x.Lines)
+        var cart = effects.CartOwnerKey is null ? null : await db.Carts.Include(x => x.Lines)
             .SingleOrDefaultAsync(x => x.TenantKey == tenantKey && x.UserId == effects.CartOwnerKey, cancellationToken);
         if (cart is not null)
         {
             db.CartLines.RemoveRange(cart.Lines);
             cart.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        if (effects.RfqId is { } rfqId)
+        {
+            // One order per accepted quote: the row lock makes a second, concurrent conversion wait and then fail here.
+            var rfq = await db.Rfqs.FromSqlInterpolated($"SELECT *, xmin FROM commerce_rfqs WHERE \"Id\" = {rfqId} AND \"TenantKey\" = {tenantKey} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken) ?? throw new InvalidOperationException("quote_not_found");
+            if (rfq.Status != "accepted" || rfq.OrderId is not null)
+                throw new InvalidOperationException("quote_not_orderable");
+            rfq.OrderId = orderId;
+            await CommerceAuditWriter.AppendAsync(db, tenantKey, "rfq", rfqId.ToString("D"), "rfq.ordered",
+                [new CommerceAuditChange("orderId", null, orderId.ToString("D"))], cancellationToken);
         }
         if (effects.Notification is { } notice &&
             !await db.Notifications.AnyAsync(x => x.Id == notice.Id, cancellationToken))
@@ -1127,7 +1144,11 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         return item is null ? null : ToSnapshot(item);
     }
 
-    public async Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default)
+    public Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default) =>
+        UpdateRfqQuoteAsync(id, tenantKey, status, quotedTotal, operatorNotes, null, cancellationToken);
+
+    public async Task<CommerceRfqSnapshot?> UpdateRfqQuoteAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes,
+        IReadOnlyDictionary<Guid, decimal>? linePrices, CancellationToken cancellationToken = default)
     {
         tenantKey = CommerceTenantGuard.Require(tenantKey);
         var normalized = CommerceRfqStatusPolicy.Normalize(status);
@@ -1145,6 +1166,9 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
             if (!CommerceRfqStatusPolicy.CanTransition(item.Status, normalized)) return null;
             var before = new Dictionary<string, object?> { ["status"] = item.Status, ["quotedTotal"] = item.QuotedTotal, ["operatorNotes"] = item.OperatorNotes };
             item.Status = normalized; item.QuotedTotal = quotedTotal; item.OperatorNotes = operatorNotes.Trim(); item.RespondedAt = DateTimeOffset.UtcNow;
+            // A new quote replaces the line prices of the previous one (a total-only quote clears them).
+            foreach (var line in item.Lines)
+                line.QuotedUnitPrice = linePrices is not null && linePrices.TryGetValue(line.ProductId, out var price) ? price : null;
             item.RespondedBy = CommerceAuditContext.Actor;
             await CommerceAuditWriter.AppendAsync(db, tenantKey, "rfq", item.Id.ToString("D"), "rfq.responded",
                 CommerceAuditWriter.Diff(before, new Dictionary<string, object?> { ["status"] = item.Status, ["quotedTotal"] = item.QuotedTotal, ["operatorNotes"] = item.OperatorNotes }),
@@ -1190,7 +1214,7 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         });
     }
 
-    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt, x.OrganizationId, x.Version);
+    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes, l.QuotedUnitPrice)).ToArray(), x.ValidUntil, x.BuyerDecidedAt, x.OrganizationId, x.Version, x.OrderId);
 
     public async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default)
     {
