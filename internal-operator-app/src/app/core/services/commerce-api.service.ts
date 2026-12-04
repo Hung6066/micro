@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { HttpClient } from "@angular/common/http";
+import { HttpClient, HttpParams } from "@angular/common/http";
 import {
   HisHopeCommerceRfqDto,
   HisHopeCommerceRfqListResponse,
@@ -70,6 +70,24 @@ export interface UpsertCommerceProductRequest {
   salesUomCode: string;
 }
 
+/** A buyer's commerce profile as operators see it (GET /commerce/admin/customers). */
+export interface CommerceCustomer {
+  tenantKey: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  companyName: string;
+  priceTier: "standard" | "wholesale" | "distributor" | string;
+}
+
+export interface CommerceCustomerPage {
+  items: CommerceCustomer[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
 @Injectable({ providedIn: "root" })
 export class CommerceApiService {
   private readonly http = inject(HttpClient);
@@ -84,7 +102,21 @@ export class CommerceApiService {
   }
 
   respondToRfq(rfqId: string, body: HisHopeRespondCommerceRfqRequest) {
-    return this.http.patch<HisHopeCommerceRfqDto>(`${this.base}/rfqs/${rfqId}/respond`, body);
+    return this.http.patch<HisHopeCommerceRfqDto>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}/respond`, body);
+  }
+
+  getCustomers(search: string, page: number, pageSize = 50) {
+    let params = new HttpParams().set("page", String(page)).set("pageSize", String(pageSize));
+    if (search.trim()) params = params.set("search", search.trim());
+    return this.http.get<CommerceCustomerPage>(`${this.base}/admin/customers`, { params });
+  }
+
+  /** Changes which unit price a buyer pays; recorded in the commerce audit trail. */
+  setCustomerPriceTier(userId: string, priceTier: string) {
+    return this.http.put<CommerceCustomer>(
+      `${this.base}/admin/customers/${encodeURIComponent(userId)}/price-tier`,
+      { priceTier },
+    );
   }
 
   getAdminProducts() {

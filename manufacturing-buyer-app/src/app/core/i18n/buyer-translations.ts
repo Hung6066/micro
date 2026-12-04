@@ -45,6 +45,11 @@ export const buyerTranslations = {
     "buyer.orders.empty": "Chưa có đơn hàng.",
     "buyer.orders.back": "← Quay lại đơn hàng",
     "buyer.orders.detailEyebrow": "Chi tiết đơn hàng",
+    "buyer.orders.status.pending": "Chờ xác nhận",
+    "buyer.orders.status.confirmed": "Đã xác nhận",
+    "buyer.orders.status.shipped": "Đã giao vận chuyển",
+    "buyer.orders.status.cancelled": "Đã hủy",
+    "buyer.orders.vatIncluded": "Trong đó VAT {{rate}}%",
     "buyer.profile.eyebrow": "Tài khoản buyer",
     "buyer.profile.title": "Thông tin liên hệ",
     "buyer.profile.loading": "Đang tải hồ sơ...",
@@ -194,6 +199,7 @@ export const buyerTranslations = {
     ,"buyer.rfq.errorLoad": "Không tải được danh mục. Vui lòng đăng nhập buyer portal."
     ,"buyer.rfq.errorSubmit": "Không gửi được RFQ. Vui lòng thử lại."
     ,"buyer.rfq.success": "Đã gửi yêu cầu báo giá. Nacoms sẽ liên hệ sớm."
+    ,"buyer.rfq.errorInvalid": "Vui lòng nhập nội dung và chọn sản phẩm với số lượng hợp lệ."
     ,"buyer.rfq.message": "Nội dung trao đổi"
     ,"buyer.rfq.lines": "Sản phẩm cần báo giá"
     ,"buyer.rfq.addLine": "Thêm dòng"
@@ -323,6 +329,11 @@ export const buyerTranslations = {
     "buyer.orders.empty": "You have no orders yet.",
     "buyer.orders.back": "← Back to orders",
     "buyer.orders.detailEyebrow": "Order detail",
+    "buyer.orders.status.pending": "Awaiting confirmation",
+    "buyer.orders.status.confirmed": "Confirmed",
+    "buyer.orders.status.shipped": "Shipped",
+    "buyer.orders.status.cancelled": "Cancelled",
+    "buyer.orders.vatIncluded": "Of which VAT {{rate}}%",
     "buyer.profile.eyebrow": "Buyer account",
     "buyer.profile.title": "Contact details",
     "buyer.profile.loading": "Loading profile...",
@@ -472,6 +483,7 @@ export const buyerTranslations = {
     ,"buyer.rfq.errorLoad": "We could not load the catalog. Please sign in to the buyer portal."
     ,"buyer.rfq.errorSubmit": "We could not submit your RFQ. Please try again."
     ,"buyer.rfq.success": "Quote request sent. Nacoms will contact you soon."
+    ,"buyer.rfq.errorInvalid": "Enter a message and choose products with a valid quantity."
     ,"buyer.rfq.message": "Message"
     ,"buyer.rfq.lines": "Products to quote"
     ,"buyer.rfq.addLine": "Add line"

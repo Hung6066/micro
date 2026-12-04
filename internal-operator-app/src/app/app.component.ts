@@ -85,6 +85,13 @@ const BASE_NAV: readonly PortalNavItem[] = [
     labelKey: "operator.rfq.nav",
     fallback: "B2B RFQs",
   },
+  {
+    id: "customers",
+    route: "/customers",
+    icon: "groups",
+    labelKey: "operator.customers.nav",
+    fallback: "B2B customers",
+  },
 ];
 
 const MANUFACTURING_NAV: readonly PortalNavItem[] = [

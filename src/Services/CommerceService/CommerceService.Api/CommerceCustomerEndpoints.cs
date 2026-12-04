@@ -87,13 +87,66 @@ internal static class CommerceCustomerEndpoints
                 request.DisplayName,
                 request.Phone,
                 request.CompanyName,
-                request.PriceTier,
                 context.RequestAborted);
             return Results.Ok(profile);
         })
         .RequireAuthorization(
             CommerceAuthorizationPolicies.BuyerWrite,
             AuthorizationPolicyNames.Permissions.CommerceProfileManage);
+
+        // Operator-only: the buyers of the tenant with their company and price tier.
+        commerce.MapGet("/admin/customers", async (
+            HttpContext context,
+            ICommerceProfilePersistence profiles,
+            string? search,
+            int? page,
+            int? pageSize) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
+            if (string.IsNullOrWhiteSpace(tenantKey))
+                return Results.Forbid();
+            var (current, size) = CommercePaging.Normalize(page, pageSize);
+            var rows = await profiles.ListProfilesAsync(tenantKey, search, (current - 1) * size, size + 1, context.RequestAborted);
+            return Results.Ok(new
+            {
+                items = rows.Take(size).ToArray(),
+                page = current,
+                pageSize = size,
+                hasMore = rows.Count > size,
+            });
+        })
+        .RequireAuthorization(
+            CommerceAuthorizationPolicies.OperatorFulfill,
+            AuthorizationPolicyNames.Permissions.CommerceOrdersView);
+
+        // Operator-only: the price tier decides which unit price a buyer pays, so the buyer
+        // cannot set it on their own profile.
+        commerce.MapPut("/admin/customers/{userId}/price-tier", async (
+            string userId,
+            HttpContext context,
+            ICommerceCustomerWorkflow workflow,
+            ILoggerFactory loggerFactory,
+            SetPriceTierRequest request) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
+            if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
+                return Results.Forbid();
+
+            var profile = await workflow.SetPriceTierAsync(tenantKey, userId.Trim(), request.PriceTier, context.RequestAborted);
+            if (profile is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["priceTier"] = ["Price tier must be standard, wholesale or distributor."],
+                });
+
+            loggerFactory.CreateLogger("Commerce.PriceTier").LogInformation(
+                "Price tier for buyer {BuyerUserId} in tenant {TenantKey} set to {PriceTier} by {ActorUserId}",
+                userId, tenantKey, profile.PriceTier, context.User.GetUserId());
+            return Results.Ok(profile);
+        })
+        .RequireAuthorization(
+            CommerceAuthorizationPolicies.OperatorFulfill,
+            AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
 
         commerce.MapGet("/notifications", async (
             HttpContext context,

@@ -55,7 +55,7 @@ public sealed class CommerceTenantRlsTests(CommerceTenantRlsFixture fixture, ITe
     public async Task Every_tenant_scoped_table_has_forced_rls_and_both_policies()
     {
         fixture.ScopedTables.Select(x => x.Table).Should().BeEquivalentTo(
-            "commerce_cart_lines", "commerce_carts", "commerce_manufacturing_products", "commerce_notifications",
+            "commerce_audit_events", "commerce_cart_lines", "commerce_carts", "commerce_manufacturing_products", "commerce_notifications",
             "commerce_order_lines", "commerce_orders", "commerce_products", "commerce_profiles",
             "commerce_rfq_lines", "commerce_rfqs", "commerce_shipments");
         fixture.ScopedTables.Should().OnlyContain(table => table.TenantColumn == "TenantKey");

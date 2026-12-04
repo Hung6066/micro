@@ -151,6 +151,12 @@ export const routes: Routes = [
       import("./features/content/content-page.component").then((m) => m.ContentPageComponent),
   },
   {
+    path: "customers",
+    canActivate: [authGuard, operatorPortalGuard],
+    loadComponent: () =>
+      import("./features/customers/customers-page.component").then((m) => m.CustomersPageComponent),
+  },
+  {
     path: "rfqs",
     canActivate: [authGuard, operatorPortalGuard],
     loadComponent: () =>

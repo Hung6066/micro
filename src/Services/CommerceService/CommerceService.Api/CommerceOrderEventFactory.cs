@@ -24,6 +24,7 @@ public static class CommerceOrderEventFactory
                     line.UnitPrice,
                     line.Uom))
                 .ToArray(),
-            CorrelationId: correlationId);
+            CorrelationId: correlationId,
+            Currency: order.Currency);
     }
 }

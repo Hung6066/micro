@@ -171,6 +171,39 @@ public sealed class CommerceOrderAllocationTests : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
+    [Fact]
+    public async Task Cancelling_an_allocated_order_releases_its_reservations_once()
+    {
+        var order = NewOrder(new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-MANGO", 20, 5));
+        (await store.AllocateCommerceOrderAsync(order)).Allocations.Should().ContainSingle();
+        var cancelled = new CommerceOrderCancelledV1(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, order.OrderId, "tenant-a", "operator-1");
+
+        var released = await store.ReleaseCommerceOrderAsync(cancelled);
+        var replay = await store.ReleaseCommerceOrderAsync(cancelled with { EventId = Guid.NewGuid() });
+
+        released.Should().Be(1);
+        replay.Should().Be(0);
+        await using var verify = NewDb();
+        (await verify.LotReservations.Where(x => x.ReferenceId == order.OrderId).Select(x => x.Status).ToListAsync())
+            .Should().OnlyContain(status => status == "Released");
+        (await verify.InventoryTransactions.CountAsync(x => x.TransactionType == "Unreserve")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_order_cancelled_before_its_placement_event_is_never_allocated()
+    {
+        var order = NewOrder(new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-MANGO", 20, 5));
+        (await store.ReleaseCommerceOrderAsync(
+            new CommerceOrderCancelledV1(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, order.OrderId, "tenant-a"))).Should().Be(0);
+
+        var outcome = await store.AllocateCommerceOrderAsync(order);
+
+        outcome.RejectionReason.Should().Be("order_cancelled");
+        await using var verify = NewDb();
+        (await verify.LotReservations.CountAsync(x => x.ReferenceId == order.OrderId)).Should().Be(0);
+        (await ReadAllocationResultAsync(verify, order.OrderId)).Status.Should().Be(CommerceOrderAllocationStatuses.Rejected);
+    }
+
     private static CommerceOrderPlacedV1 NewOrder(params CommerceOrderLineV1[] lines) =>
         new(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, Guid.NewGuid(), "tenant-a", "buyer-a", 100, lines);
 

@@ -165,9 +165,17 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
                 if (await db.EventReceipts.AnyAsync(x => x.EventType == eventType && x.AggregateId == aggregateId, cancellationToken))
                     return new([], null);
 
+                // The cancellation can overtake the order event: never reserve stock for an order
+                // Commerce has already cancelled.
+                var alreadyCancelled = await db.EventReceipts.AnyAsync(
+                    x => x.EventType == CommerceMessagingContract.OrderCancelledRoutingKey && x.AggregateId == aggregateId,
+                    cancellationToken);
+
                 var allocations = new List<SalesAllocationDto>();
                 var resultLines = new List<ManufacturingOrderAllocationLineV1>();
-                string? rejection = order.Lines.Count == 0 ? "invalid_commerce_order" : null;
+                string? rejection = alreadyCancelled
+                    ? "order_cancelled"
+                    : order.Lines.Count == 0 ? "invalid_commerce_order" : null;
                 string? failedSku = null;
                 foreach (var line in order.Lines)
                 {
@@ -247,6 +255,93 @@ public sealed class ManufacturingReservationStore(IDbContextFactory<Manufacturin
                     await transaction.RollbackAsync(cancellationToken);
                     return new(GetSalesAllocations(order.TenantKey, null, order.OrderId, 200), null);
                 }
+                });
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(hashtext({0}))", [lockKey], CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    /// <summary>
+    /// Releases every stock reservation held for a cancelled commerce order, once per order.
+    /// Runs under the same per-order advisory lock as <see cref="AllocateCommerceOrderAsync"/>, and
+    /// records a receipt that later allocation attempts honour, so the two events can arrive in
+    /// either order without leaving stock reserved.
+    /// </summary>
+    /// <returns>The number of reservations released (0 on a duplicate delivery).</returns>
+    public async Task<int> ReleaseCommerceOrderAsync(CommerceOrderCancelledV1 cancelled, CancellationToken cancellationToken = default)
+    {
+        if (cancelled.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(cancelled.TenantKey))
+            throw new InvalidOperationException("invalid_commerce_order_cancellation");
+
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+        var lockKey = cancelled.OrderId.ToString("D");
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(hashtext({0}))", [lockKey], cancellationToken);
+            try
+            {
+                return await strategy.ExecuteAsync<int>(async () =>
+                {
+                    db.ChangeTracker.Clear();
+                    await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                    const string eventType = CommerceMessagingContract.OrderCancelledRoutingKey;
+                    var aggregateId = cancelled.OrderId.ToString();
+                    if (await db.EventReceipts.AnyAsync(x => x.EventType == eventType && x.AggregateId == aggregateId, cancellationToken))
+                        return 0;
+
+                    var now = DateTimeOffset.UtcNow;
+                    var reservations = await db.LotReservations
+                        .Where(x => x.TenantKey == cancelled.TenantKey &&
+                                    x.ReferenceType == "SalesOrder" &&
+                                    x.ReferenceId == cancelled.OrderId &&
+                                    x.Status == "Reserved")
+                        .ToListAsync(cancellationToken);
+                    foreach (var reservation in reservations)
+                    {
+                        reservation.Status = ManufacturingStatusCodes.Released;
+                        db.InventoryTransactions.Add(new ManufacturingInventoryTransactionEntity
+                        {
+                            Id = Guid.NewGuid(), TenantKey = cancelled.TenantKey, LotId = reservation.LotId, TransactionType = "Unreserve",
+                            Quantity = reservation.Quantity, Uom = reservation.Uom, FacilityId = "default",
+                            StockStatus = ManufacturingStatusCodes.Released, CorrelationId = reservation.Id, OccurredAt = now
+                        });
+                        db.OutboxMessages.Add(new ManufacturingOutboxMessageEntity
+                        {
+                            Id = Guid.NewGuid(), Type = "Manufacturing.SalesAllocationReleased.v1",
+                            Content = JsonSerializer.Serialize(new { eventId = Guid.NewGuid(), schemaVersion = 1, occurredAt = now, correlationId = cancelled.CorrelationId, reservationId = reservation.Id, lotId = reservation.LotId, tenantKey = cancelled.TenantKey, quantity = reservation.Quantity, salesOrderId = cancelled.OrderId, reason = "order_cancelled" }, IntegrationJson),
+                            OccurredOn = now.UtcDateTime, Status = ManufacturingStatusCodes.Pending
+                        });
+                    }
+
+                    db.EventReceipts.Add(new ManufacturingEventReceiptEntity
+                    {
+                        Id = cancelled.EventId,
+                        TenantKey = cancelled.TenantKey,
+                        EventType = eventType,
+                        AggregateId = aggregateId,
+                        Content = JsonSerializer.Serialize(cancelled),
+                        ReceivedAt = DateTime.UtcNow,
+                    });
+                    try
+                    {
+                        await db.SaveChangesAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return reservations.Count;
+                    }
+                    catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        return 0;
+                    }
                 });
             }
             finally

@@ -28,6 +28,7 @@ import { environment } from "../../../environments/environment";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
 import { AdminDirectoryService, OperatorDirectoryUser } from "../../core/services/admin-directory.service";
+import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 
 @Component({
   standalone: true,
@@ -81,7 +82,7 @@ import { AdminDirectoryService, OperatorDirectoryUser } from "../../core/service
                       : "Buyer: {{buyer}} · {{amount}}"
                       : {
                           buyer: buyerLabel(order.buyerUserId),
-                          amount: (order.totalAmount | currency) ?? "",
+                          amount: (order.totalAmount | currency: (order.currency ?? "VND") : "symbol" : "1.0-0") ?? "",
                         }
                 }}
               </p>
@@ -132,6 +133,7 @@ export class OrdersPageComponent implements OnInit {
   private readonly directory = inject(AdminDirectoryService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
+  private readonly confirm = inject(OperatorConfirmService);
   private readonly errors = inject(ApiErrorMessageService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -190,12 +192,32 @@ export class OrdersPageComponent implements OnInit {
 
   buyerLabel(userId: string): string {
     const user = this.users.find((candidate) => candidate.id === userId);
-    if (!user) return "Buyer account";
+    if (!user) return this.i18n.t("operator.orders.buyerAccount", "Buyer account");
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
     return name || user.username || user.email;
   }
 
-  updateStatus(order: HisHopeCommerceOrderDto, status: string): void {
+  async updateStatus(order: HisHopeCommerceOrderDto, status: string): Promise<void> {
+    if (status === order.status) return;
+    const statusLabel = this.i18n.t(
+      `customerPortal.orderStatus${status.charAt(0).toUpperCase()}${status.slice(1)}`, status);
+    const params = { order: order.id.slice(0, 8), status: statusLabel };
+    const result = await this.confirm.ask({
+      title: this.i18n.t("operator.orders.confirmTitle", "Change the order status?"),
+      message: status === "cancelled"
+        ? this.i18n.t("operator.orders.confirmCancelMessage",
+            "Order {{order}} is cancelled and its reserved stock is released. This cannot be undone; the buyer is notified.", params)
+        : this.i18n.t("operator.orders.confirmMessage",
+            "Order {{order}} moves to \"{{status}}\". It cannot go back; the buyer is notified.", params),
+      confirmLabel: this.i18n.t("operator.orders.confirm", "Change status"),
+      danger: status === "cancelled",
+    });
+    if (!result.confirmed) {
+      // Re-render so the select shows the stored status again.
+      this.orders = this.orders.map((candidate) => (candidate.id === order.id ? { ...candidate } : candidate));
+      this.cdr.markForCheck();
+      return;
+    }
     this.http
       .patch<HisHopeCommerceOrderDto>(
         `${environment.commerceApiUrl}/orders/${order.id}/status`,

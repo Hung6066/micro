@@ -9,7 +9,8 @@ public interface ICommerceRfqWorkflow
         string buyerUserId,
         string message,
         IReadOnlyList<CommerceRfqLineSnapshot> lines,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? rfqId = null);
 
     Task<IReadOnlyList<CommerceRfqSnapshot>> GetManyAsync(
         string tenantKey,
@@ -17,6 +18,14 @@ public interface ICommerceRfqWorkflow
         CancellationToken cancellationToken = default);
 
     Task<CommerceRfqSnapshot?> GetAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default);
+
+    /// <summary>One page of RFQs, newest first.</summary>
+    Task<IReadOnlyList<CommerceRfqSnapshot>> GetPageAsync(
+        string tenantKey,
+        string? buyerUserId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default);
 
     Task<CommerceRfqSnapshot?> RespondAsync(
         Guid id,
@@ -36,8 +45,14 @@ public sealed class CommerceRfqWorkflow(
         string buyerUserId,
         string message,
         IReadOnlyList<CommerceRfqLineSnapshot> lines,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? rfqId = null)
     {
+        if (rfqId is { } replayId &&
+            await rfqPersistence.GetRfqAsync(replayId, tenantKey, cancellationToken) is { } replay &&
+            string.Equals(replay.BuyerUserId, buyerUserId, StringComparison.Ordinal))
+            return replay;
+
         if (lines.Count == 0)
             return null;
 
@@ -51,7 +66,7 @@ public sealed class CommerceRfqWorkflow(
             return null;
 
         var rfq = new CommerceRfqSnapshot(
-            Guid.NewGuid(),
+            rfqId ?? Guid.NewGuid(),
             tenantKey,
             buyerUserId,
             "submitted",
@@ -64,6 +79,14 @@ public sealed class CommerceRfqWorkflow(
         await rfqPersistence.SaveRfqAsync(rfq, cancellationToken);
         return rfq;
     }
+
+    public Task<IReadOnlyList<CommerceRfqSnapshot>> GetPageAsync(
+        string tenantKey,
+        string? buyerUserId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        rfqPersistence.GetRfqsPageAsync(tenantKey, buyerUserId, skip, take, cancellationToken);
 
     public Task<IReadOnlyList<CommerceRfqSnapshot>> GetManyAsync(
         string tenantKey,

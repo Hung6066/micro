@@ -117,6 +117,55 @@ public sealed class CommerceOrderPersistenceTests : IAsyncLifetime
         (await persistence.GetOrderAsync(orderId, "tenant-a"))!.Status.Should().BeOneOf("confirmed", "cancelled");
     }
 
+    [Fact]
+    public async Task Cancelling_an_order_writes_one_order_cancelled_event_with_the_status_change()
+    {
+        var orderId = Guid.NewGuid();
+        var order = new CommerceOrderSnapshot(
+            orderId, "tenant-a", "buyer-a", "pending", 10m, DateTimeOffset.UtcNow,
+            [new CommerceOrderLineSnapshot(Guid.NewGuid(), "SKU-1", "Product", 1, 10m)]);
+        await persistence.SaveOrderAndOutboxAsync(order, new CommerceOrderPlacedV1(
+            Guid.NewGuid(), 1, order.CreatedAt, orderId, order.TenantKey, order.BuyerUserId,
+            order.TotalAmount, [new CommerceOrderLineV1("SKU-1", "SKU-1", 1, 10m)]));
+
+        (await persistence.UpdateOrderStatusAsync(orderId, "tenant-a", "confirmed", "pending", "operator-1")).Should().NotBeNull();
+        (await db.OutboxMessages.CountAsync(x => x.Type == CommerceMessagingContract.OrderCancelledRoutingKey)).Should().Be(0);
+
+        (await persistence.UpdateOrderStatusAsync(orderId, "tenant-a", "cancelled", "confirmed", "operator-1")).Should().NotBeNull();
+        // A stale second cancel loses the compare-and-swap and must not publish again.
+        (await persistence.UpdateOrderStatusAsync(orderId, "tenant-a", "cancelled", "confirmed", "operator-1")).Should().BeNull();
+
+        var message = await db.OutboxMessages.SingleAsync(x => x.Type == CommerceMessagingContract.OrderCancelledRoutingKey);
+        var cancelled = System.Text.Json.JsonSerializer.Deserialize<CommerceOrderCancelledV1>(message.Content)!;
+        cancelled.OrderId.Should().Be(orderId);
+        cancelled.TenantKey.Should().Be("tenant-a");
+        cancelled.CancelledBy.Should().Be("operator-1");
+    }
+
+    [Fact]
+    public async Task Order_pages_are_newest_first_and_scoped_to_the_buyer()
+    {
+        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        for (var i = 0; i < 5; i++)
+        {
+            var id = Guid.NewGuid();
+            var order = new CommerceOrderSnapshot(id, "tenant-p", i % 2 == 0 ? "buyer-p" : "buyer-q", "pending", 10m, start.AddMinutes(i),
+                [new CommerceOrderLineSnapshot(Guid.NewGuid(), "SKU", "P", 1, 10m)]);
+            await persistence.SaveOrderAndOutboxAsync(order, new CommerceOrderPlacedV1(
+                Guid.NewGuid(), 1, order.CreatedAt, id, "tenant-p", order.BuyerUserId, 10m, [new CommerceOrderLineV1("SKU", "SKU", 1, 10m)]));
+        }
+
+        var firstPage = await persistence.GetOrdersPageAsync("tenant-p", null, 0, 2);
+        var secondPage = await persistence.GetOrdersPageAsync("tenant-p", null, 2, 2);
+        var buyerOnly = await persistence.GetOrdersPageAsync("tenant-p", "buyer-p", 0, 10);
+
+        firstPage.Select(x => x.CreatedAt).Should().BeInDescendingOrder();
+        firstPage.Should().HaveCount(2);
+        firstPage[0].Lines.Should().ContainSingle();
+        secondPage.Select(x => x.Id).Should().NotIntersectWith(firstPage.Select(x => x.Id));
+        buyerOnly.Should().HaveCount(3).And.OnlyContain(x => x.BuyerUserId == "buyer-p");
+    }
+
     private sealed class TestCommerceDbContextFactory(string connectionString)
         : IDbContextFactory<CommerceDbContext>
     {

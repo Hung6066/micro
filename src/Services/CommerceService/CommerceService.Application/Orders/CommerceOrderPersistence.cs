@@ -9,7 +9,10 @@ public sealed record CommerceOrderSnapshot(
     string Status,
     decimal TotalAmount,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<CommerceOrderLineSnapshot> Lines);
+    IReadOnlyList<CommerceOrderLineSnapshot> Lines,
+    string Currency = "VND",
+    decimal VatRate = 0,
+    decimal VatAmount = 0);
 
 /// <summary>Factory-side progress of an order, separate from the commercial status operators manage.</summary>
 public static class CommerceFulfillmentStatuses
@@ -104,7 +107,10 @@ public sealed record CommerceOrderView(
     IReadOnlyList<CommerceOrderLineSnapshot> Lines,
     string FulfillmentStatus = "",
     string? FulfillmentReason = null,
-    DateTimeOffset? FulfillmentUpdatedAt = null);
+    DateTimeOffset? FulfillmentUpdatedAt = null,
+    string Currency = "VND",
+    decimal VatRate = 0,
+    decimal VatAmount = 0);
 
 public interface ICommerceOrderPersistence
 {
@@ -118,6 +124,18 @@ public interface ICommerceOrderPersistence
         string? buyerUserId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// One page of orders, newest first. The default reads everything and pages in memory; the
+    /// PostgreSQL adapter pages in the database.
+    /// </summary>
+    async Task<IReadOnlyList<CommerceOrderView>> GetOrdersPageAsync(
+        string tenantKey,
+        string? buyerUserId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        (await GetOrdersAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
+
     Task<CommerceOrderView?> GetOrderAsync(
         Guid orderId,
         string tenantKey,
@@ -128,6 +146,7 @@ public interface ICommerceOrderPersistence
         string tenantKey,
         string status,
         string expectedCurrentStatus,
+        string? actorUserId = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -178,6 +197,18 @@ public interface ICommerceProfilePersistence
     Task SaveProfileAsync(
         CommerceProfileSnapshot profile,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Operator view: buyer profiles of a tenant, newest change first, optionally filtered by a
+    /// case-insensitive search over name, email and company. Adapters without storage list none.
+    /// </summary>
+    Task<IReadOnlyList<CommerceProfileSnapshot>> ListProfilesAsync(
+        string tenantKey,
+        string? search,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CommerceProfileSnapshot>>([]);
 }
 
 public interface ICommerceNotificationPersistence
@@ -191,6 +222,9 @@ public interface ICommerceRfqPersistence
 {
     Task SaveRfqAsync(CommerceRfqSnapshot rfq, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsAsync(string tenantKey, string? buyerUserId = null, CancellationToken cancellationToken = default);
+    /// <summary>One page of RFQs, newest first (see <see cref="ICommerceOrderPersistence.GetOrdersPageAsync"/>).</summary>
+    async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsPageAsync(string tenantKey, string? buyerUserId, int skip, int take, CancellationToken cancellationToken = default) =>
+        (await GetRfqsAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
     Task<CommerceRfqSnapshot?> GetRfqAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default);
     Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default);
 }

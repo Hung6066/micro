@@ -1,3 +1,4 @@
+using His.Hope.CommerceService.Application;
 using His.Hope.Authorization;
 using His.Hope.CommerceService.Application.Customer;
 using His.Hope.CommerceService.Application.Orders;
@@ -22,21 +23,41 @@ internal static class CommerceRfqEndpoints
             if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
                 return Results.Forbid();
 
-            var rfq = await workflow.CreateAsync(
-                tenantKey,
-                userId,
-                request.Message,
-                request.Lines.Select(line => new CommerceRfqLineSnapshot(line.ProductId, line.Quantity, line.Notes)).ToArray(),
-                context.RequestAborted);
+            if (!CommerceIdempotency.TryNormalizeKey(
+                    context.Request.Headers[CommerceIdempotency.HeaderName].FirstOrDefault(), out var idempotencyKey))
+                return Problem(StatusCodes.Status400BadRequest, "invalid_idempotency_key");
+            Guid? rfqId = idempotencyKey is null
+                ? null
+                : CommerceIdempotency.DeriveId("rfq", tenantKey, userId, idempotencyKey);
+
+            CommerceRfqSnapshot? rfq;
+            try
+            {
+                rfq = await workflow.CreateAsync(
+                    tenantKey,
+                    userId,
+                    request.Message,
+                    request.Lines.Select(line => new CommerceRfqLineSnapshot(line.ProductId, line.Quantity, line.Notes)).ToArray(),
+                    context.RequestAborted,
+                    rfqId);
+            }
+            catch (Exception) when (rfqId is not null)
+            {
+                // A concurrent call with the same key won the insert: answer with its RFQ.
+                rfq = await workflow.GetAsync(rfqId.Value, tenantKey, context.RequestAborted);
+                if (rfq is null || !string.Equals(rfq.BuyerUserId, userId, StringComparison.Ordinal))
+                    throw;
+            }
             if (rfq is null)
                 return Problem(StatusCodes.Status400BadRequest, "invalid_rfq");
+            His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordRfqSubmitted();
             return Results.Created($"/api/v1/commerce/rfqs/{rfq.Id}", ToRfqDto(rfq));
         })
         .RequireAuthorization(
             CommerceAuthorizationPolicies.BuyerWrite,
             AuthorizationPolicyNames.Permissions.CommerceRfqCreate);
 
-        rfqs.MapGet("/", async (HttpContext context, ICommerceRfqWorkflow workflow) =>
+        rfqs.MapGet("/", async (HttpContext context, ICommerceRfqWorkflow workflow, int? page, int? pageSize) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
             var userId = context.User.GetUserId();
@@ -44,8 +65,15 @@ internal static class CommerceRfqEndpoints
                 return Results.Forbid();
 
             var buyerOnly = !string.Equals(context.User.GetPortalClass(), PortalClassConstants.Operator, StringComparison.OrdinalIgnoreCase);
-            var items = await workflow.GetManyAsync(tenantKey, buyerOnly ? userId : null, context.RequestAborted);
-            return Results.Ok(new { items = items.Select(ToRfqDto).ToArray() });
+            var (current, size) = CommercePaging.Normalize(page, pageSize);
+            var rows = await workflow.GetPageAsync(tenantKey, buyerOnly ? userId : null, (current - 1) * size, size + 1, context.RequestAborted);
+            return Results.Ok(new
+            {
+                items = rows.Take(size).Select(ToRfqDto).ToArray(),
+                page = current,
+                pageSize = size,
+                hasMore = rows.Count > size,
+            });
         })
         .RequireAuthorization(AuthorizationPolicyNames.Permissions.CommerceRfqView);
 
@@ -78,9 +106,10 @@ internal static class CommerceRfqEndpoints
                 return Results.Forbid();
 
             var rfq = await workflow.RespondAsync(rfqId, tenantKey, request.Status, request.QuotedTotal, request.OperatorNotes, context.RequestAborted);
-            return rfq is null
-                ? Problem(StatusCodes.Status404NotFound, "not_found")
-                : Results.Ok(ToRfqDto(rfq));
+            if (rfq is null)
+                return Problem(StatusCodes.Status404NotFound, "not_found");
+            His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordRfqResponded(rfq.Status);
+            return Results.Ok(ToRfqDto(rfq));
         })
         .RequireAuthorization(
             CommerceAuthorizationPolicies.OperatorFulfill,

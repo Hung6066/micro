@@ -112,7 +112,7 @@ public sealed class CommerceHttpTenantContractTests : IAsyncLifetime
         (await catalog.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").GetArrayLength()
             .Should().BeGreaterThan(0, "the startup seed ran in the tenant's scope");
 
-        (await buyer.PutAsJsonAsync("/api/v1/commerce/cart", new { lines = new[] { new { productId = SeedProductId, quantity = 3 } } }))
+        (await buyer.PutAsJsonAsync("/api/v1/commerce/cart", new { lines = new[] { new { productId = SeedProductId, quantity = 10 } } }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         var created = await buyer.PostAsync("/api/v1/commerce/orders", content: null);
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());

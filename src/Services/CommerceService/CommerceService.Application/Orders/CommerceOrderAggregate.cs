@@ -1,3 +1,5 @@
+using His.Hope.CommerceService.Application.Pricing;
+
 namespace His.Hope.CommerceService.Application.Orders;
 
 public sealed class CommerceOrderAggregate
@@ -12,8 +14,11 @@ public sealed class CommerceOrderAggregate
         CommerceCartSnapshot cart,
         CommerceProfileSnapshot profile,
         IReadOnlyList<CommerceProductSnapshot> products,
-        DateTimeOffset? createdAt = null)
+        DateTimeOffset? createdAt = null,
+        Guid? orderId = null,
+        CommercePricingPolicy? pricing = null)
     {
+        var policy = (pricing ?? CommercePricingPolicy.Default).Normalize();
         if (string.IsNullOrWhiteSpace(tenantKey) ||
             string.IsNullOrWhiteSpace(buyerUserId) ||
             cart.Lines.Count == 0)
@@ -27,7 +32,8 @@ public sealed class CommerceOrderAggregate
             .Select(line =>
             {
                 var product = productsById[line.ProductId];
-                var unitPrice = ResolveUnitPrice(product, profile.PriceTier);
+                var unitPrice = CommercePricing.ResolveUnitPrice(
+                    product.UnitPrice, product.WholesaleUnitPrice, profile.PriceTier, policy.Currency);
                 return new CommerceOrderLineSnapshot(
                     product.Id,
                     product.Sku,
@@ -41,26 +47,44 @@ public sealed class CommerceOrderAggregate
         if (lines.Length == 0)
             return null;
 
+        var amounts = CommercePricing.Amounts(lines.Sum(line => line.UnitPrice * line.Quantity), policy);
         var snapshot = new CommerceOrderSnapshot(
-            Guid.NewGuid(),
+            orderId ?? Guid.NewGuid(),
             tenantKey,
             buyerUserId,
             "pending",
-            lines.Sum(line => line.UnitPrice * line.Quantity),
+            amounts.Total,
             createdAt ?? DateTimeOffset.UtcNow,
-            lines);
+            lines,
+            policy.Currency,
+            policy.VatRate,
+            amounts.Vat);
 
         return new CommerceOrderAggregate(snapshot);
     }
 
+    /// <summary>
+    /// The first cart line ordered below its product's minimum order quantity, or null. The
+    /// catalog validates MinOrderQty; an order must honour it too, not only the cart UI.
+    /// </summary>
+    public static CommerceProductSnapshot? FindBelowMinimumOrderQuantity(
+        string tenantKey,
+        CommerceCartSnapshot cart,
+        IReadOnlyList<CommerceProductSnapshot> products)
+    {
+        var productsById = products
+            .Where(product => string.Equals(product.TenantKey, tenantKey, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(product => product.Id);
+        foreach (var line in cart.Lines)
+        {
+            if (line.Quantity > 0 &&
+                productsById.TryGetValue(line.ProductId, out var product) &&
+                line.Quantity < Math.Max(product.MinOrderQty, 1))
+                return product;
+        }
+        return null;
+    }
+
     public bool CanTransitionTo(string requestedStatus) =>
         CommerceOrderStatusPolicy.CanTransition(Snapshot.Status, requestedStatus);
-
-    private static decimal ResolveUnitPrice(CommerceProductSnapshot product, string? priceTier) =>
-        priceTier?.Trim().ToLowerInvariant() switch
-        {
-            "distributor" => product.WholesaleUnitPrice * 0.92m,
-            "wholesale" => product.WholesaleUnitPrice,
-            _ => product.UnitPrice,
-        };
 }

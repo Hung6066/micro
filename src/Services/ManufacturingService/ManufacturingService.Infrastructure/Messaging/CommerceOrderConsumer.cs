@@ -56,6 +56,8 @@ public sealed class CommerceOrderConsumer(
         RabbitConsumerTopology.EnsureDeadLetteredQueue(
             connection, channel, Queue, DeadLetterExchange, $"dlq.{RoutingKey}");
         channel.QueueBind(Queue, Exchange, RoutingKey);
+        // Cancellations share the queue so one consumer, under one per-order lock, sees both events.
+        channel.QueueBind(Queue, Exchange, CommerceMessagingContract.OrderCancelledRoutingKey);
         channel.BasicQos(0, 10, false);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
@@ -66,6 +68,14 @@ public sealed class CommerceOrderConsumer(
             try
             {
                 var content = Encoding.UTF8.GetString(args.Body.ToArray());
+                if (string.Equals(args.RoutingKey, CommerceMessagingContract.OrderCancelledRoutingKey, StringComparison.Ordinal))
+                {
+                    await HandleCancellationAsync(args.BasicProperties.Headers, content, stoppingToken);
+                    channel.BasicAck(args.DeliveryTag, multiple: false);
+                    ManufacturingMetrics.RecordConsumerProcessed(Queue);
+                    return;
+                }
+
                 IntegrationEventTransportHeaders.Validate(
                     args.BasicProperties.Headers,
                     CommerceMessagingContract.OrderPlacedRoutingKey);
@@ -151,6 +161,54 @@ public sealed class CommerceOrderConsumer(
         finally
         {
             ManufacturingMetrics.SetConsumerConnected(Queue, connected: false);
+        }
+    }
+
+    /// <summary>
+    /// Releases the stock held for a cancelled order; a redelivered event is a no-op (inbox, then
+    /// the cancellation receipt).
+    /// </summary>
+    private async Task HandleCancellationAsync(
+        IDictionary<string, object>? headers,
+        string content,
+        CancellationToken stoppingToken)
+    {
+        IntegrationEventTransportHeaders.Validate(headers, CommerceMessagingContract.OrderCancelledRoutingKey);
+        var cancelled = JsonSerializer.Deserialize<CommerceOrderCancelledV1>(content, JsonOptions)
+            ?? throw new InvalidOperationException("commerce_order_cancelled_event_empty");
+        if (cancelled.EventId == Guid.Empty || cancelled.OrderId == Guid.Empty)
+            throw new InvalidOperationException("commerce_order_cancelled_event_identity_missing");
+
+        using var document = JsonDocument.Parse(content);
+        var tenantKey = ManufacturingAnalyticsConsumer.ResolveEnvelopeTenant(headers, document.RootElement);
+        if (!string.Equals(cancelled.TenantKey?.Trim(), tenantKey, StringComparison.Ordinal))
+            throw new ManufacturingEventValidationException("event_tenant_mismatch");
+
+        using var scope = scopeFactory.CreateScope();
+        var delivery = await InboxDeliveryGuard.TryBeginAsync(
+            scope.ServiceProvider.GetRequiredService<IInboxStore>(), cancelled.EventId, Queue, stoppingToken);
+        if (delivery is null)
+            return;
+
+        try
+        {
+            int released;
+            using (HisHopeTenantScope.Begin(tenantKey))
+            {
+                released = await scope.ServiceProvider
+                    .GetRequiredService<ManufacturingReservationStore>()
+                    .ReleaseCommerceOrderAsync(cancelled, stoppingToken);
+            }
+
+            logger.LogInformation(
+                "Commerce order {OrderId} cancelled: released {ReservationCount} reservation(s)",
+                cancelled.OrderId, released);
+            await delivery.CompleteAsync(stoppingToken);
+        }
+        catch
+        {
+            await delivery.DisposeAsync();
+            throw;
         }
     }
 

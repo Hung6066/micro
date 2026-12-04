@@ -29,7 +29,7 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
             <div>
               <p class="page-head__eyebrow">{{ 'buyer.orders.detailEyebrow' | hhTranslate }}</p>
               <h1>#{{ order.id.slice(0, 8) }}</h1>
-              <p>{{ i18n.formatDateTime(order.createdAt) }} · {{ order.status }}</p>
+              <p>{{ i18n.formatDateTime(order.createdAt) }} · {{ 'buyer.orders.status.' + order.status | hhTranslate: order.status }}</p>
             </div>
           </div>
           <article class="order fx-card">
@@ -37,14 +37,20 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
               @for (line of order.lines; track line.productId) {
                 <li>
                   <span>{{ line.name }} × {{ line.quantity }}</span>
-                  <strong>{{ i18n.formatCurrency(line.unitPrice * line.quantity, 'VND') }}</strong>
+                  <strong>{{ i18n.formatCurrency(line.unitPrice * line.quantity, order.currency || 'VND') }}</strong>
                 </li>
               }
             </ul>
             <div class="total">
               <span>{{ 'buyer.total' | hhTranslate }}</span>
-              <strong>{{ i18n.formatCurrency(order.totalAmount, 'VND') }}</strong>
+              <strong>{{ i18n.formatCurrency(order.totalAmount, order.currency || 'VND') }}</strong>
             </div>
+            @if (order.vatRate && order.vatAmount) {
+              <div class="vat">
+                <span>{{ 'buyer.orders.vatIncluded' | hhTranslate: 'VAT {{rate}}%' : { rate: vatPercent(order.vatRate) } }}</span>
+                <span>{{ i18n.formatCurrency(order.vatAmount, order.currency || 'VND') }}</span>
+              </div>
+            }
           </article>
         }
       </div>
@@ -58,6 +64,7 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
     ul { list-style: none; padding: 0; margin: 0 0 1rem; }
     li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border-default); }
     .total { display: flex; justify-content: space-between; font-size: var(--font-size-title-sm); }
+    .vat { display: flex; justify-content: space-between; margin-top: 0.5rem; color: var(--text-secondary); font-size: var(--font-size-caption); }
     .state { padding: 2rem; text-align: center; }
   `],
 })
@@ -72,6 +79,10 @@ export class OrderDetailPageComponent implements OnInit {
   loading = true;
   error = "";
   order: Order | null = null;
+
+  vatPercent(rate: number): string {
+    return String(Math.round(rate * 10000) / 100);
+  }
 
   ngOnInit(): void {
     const orderId = this.route.snapshot.paramMap.get("orderId");

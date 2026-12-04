@@ -16,6 +16,12 @@ export interface HisHopeCommerceOrderDto {
   totalAmount: number;
   createdAt: string;
   lines: HisHopeCommerceOrderLineDto[];
+  /** ISO 4217 code of every amount on the order (VND). */
+  currency?: string;
+  /** VAT rate in force when the order was placed (0.08 = 8 %). */
+  vatRate?: number;
+  /** VAT part of totalAmount. */
+  vatAmount?: number;
 }
 
 export interface HisHopeCommerceOrderListResponse {

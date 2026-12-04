@@ -163,6 +163,28 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("correlationId").GetString()));
     }
 
+    [Fact]
+    public async Task Cross_tenant_write_with_an_unverified_elevation_id_is_denied()
+    {
+        var client = CreateClient(
+            PortalClassConstants.Operator,
+            "source-tenant",
+            ["commerce.read", "commerce.orders.view", "commerce.orders.update"]);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            "/api/v1/commerce/orders/00000000-0000-0000-0000-000000000001/status");
+        request.Headers.Add("X-HisHope-Tenant", "target-tenant");
+        // Any GUID used to pass; only an elevation IdentityService approved may unlock the write.
+        request.Headers.Add("X-Support-Elevation-Id", Guid.NewGuid().ToString());
+        request.Content = JsonContent.Create(new { status = "confirmed" });
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("support_elevation_invalid", problem.GetProperty("errorCode").GetString());
+    }
+
     private HttpClient CreateClient(string portalClass, string tenantId, IEnumerable<string> permissions)
     {
         var client = _factory.CreateClient();
@@ -192,7 +214,7 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
             CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+    internal sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
     {
         public TestAuthHandler(
             IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -213,7 +235,7 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
 
             var claims = new List<Claim>
             {
-                new("sub", Guid.NewGuid().ToString()),
+                new("sub", Request.Headers["X-Test-User"].FirstOrDefault() ?? Guid.NewGuid().ToString()),
                 new(PortalClassConstants.Claim, portalClass.ToString()),
                 new("tenant_id", tenant),
                 new("client_id", "test-client"),

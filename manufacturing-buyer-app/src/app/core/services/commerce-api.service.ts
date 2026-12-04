@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { HttpClient } from "@angular/common/http";
+import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { map } from "rxjs";
 import {
   HisHopeCommerceProductCatalogItemDto,
@@ -58,6 +58,12 @@ export interface Order {
   totalAmount: number;
   createdAt: string;
   lines: OrderLine[];
+  /** ISO 4217 code of every amount (VND). */
+  currency?: string;
+  /** VAT rate in force when the order was placed (0.08 = 8 %). */
+  vatRate?: number;
+  /** VAT part of totalAmount. */
+  vatAmount?: number;
 }
 
 export interface Profile {
@@ -124,8 +130,15 @@ export class CommerceApiService {
     return this.http.put<{ tenantKey: string; lines: CartLine[] }>(`${this.base}/cart`, { lines });
   }
 
-  checkout() {
-    return this.http.post<Order>(`${this.base}/orders`, {});
+  /**
+   * Places the order from the server-side cart. Pass the same `idempotencyKey` when retrying
+   * one checkout: the API then answers with the order the first attempt placed instead of
+   * placing a second one.
+   */
+  checkout(idempotencyKey: string) {
+    return this.http.post<Order>(`${this.base}/orders`, {}, {
+      headers: new HttpHeaders({ "Idempotency-Key": idempotencyKey }),
+    });
   }
 
   getOrders() {
@@ -163,8 +176,11 @@ export class CommerceApiService {
     return this.http.get<Rfq>(`${this.base}/rfqs/${encodeURIComponent(rfqId)}`);
   }
 
-  createRfq(body: HisHopeCreateCommerceRfqRequest) {
-    return this.http.post<Rfq>(`${this.base}/rfqs`, body);
+  /** Same idempotency contract as {@link checkout}: reuse the key when retrying one request. */
+  createRfq(body: HisHopeCreateCommerceRfqRequest, idempotencyKey: string) {
+    return this.http.post<Rfq>(`${this.base}/rfqs`, body, {
+      headers: new HttpHeaders({ "Idempotency-Key": idempotencyKey }),
+    });
   }
 
   getAvailability(sku: string) {

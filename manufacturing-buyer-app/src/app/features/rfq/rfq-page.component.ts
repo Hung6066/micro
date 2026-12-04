@@ -17,6 +17,7 @@ import {
   ProductCatalogItem,
   Rfq,
 } from "../../core/services/commerce-api.service";
+import { newIdempotencyKey } from "../../core/utils/idempotency-key.util";
 
 interface RfqDraftLine {
   productId: string;
@@ -95,23 +96,48 @@ export class RfqPageComponent implements OnInit {
     }
   }
 
+  /** Reused across retries of one RFQ so a lost response cannot submit it twice. */
+  private submitKey = newIdempotencyKey();
+
+  /** The template marks fields required; the submit path must enforce the same rules. */
+  canSubmit(): boolean {
+    return (
+      this.message.trim().length > 0 &&
+      this.lines.length > 0 &&
+      this.lines.every((line) => !!line.productId && Number.isInteger(line.quantity) && line.quantity > 0)
+    );
+  }
+
   submit(): void {
+    if (this.submitting()) return;
+    if (!this.canSubmit()) {
+      this.statusKey.set("buyer.rfq.errorInvalid");
+      return;
+    }
     this.submitting.set(true);
     this.statusKey.set("");
     this.api
-      .createRfq({
-        message: this.message,
-        lines: this.lines.map((line) => ({
-          productId: line.productId,
-          quantity: line.quantity,
-          notes: line.notes || null,
-        })),
-      })
+      .createRfq(
+        {
+          message: this.message.trim(),
+          lines: this.lines.map((line) => ({
+            productId: line.productId,
+            quantity: line.quantity,
+            notes: line.notes || null,
+          })),
+        },
+        this.submitKey,
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          this.submitKey = newIdempotencyKey();
           this.statusKey.set("buyer.rfq.success");
           this.message = "";
+          this.lines = this.lines.slice(0, 1).map((line) => {
+            const product = this.products().find((item) => item.id === line.productId);
+            return { productId: line.productId, quantity: Math.max(product?.minOrderQty ?? 1, 1), notes: "" };
+          });
           this.submitting.set(false);
           this.loadRfqs();
         },

@@ -20,6 +20,7 @@ interface CartRow {
 }
 
 import { useFallbackImage } from "../../core/utils/product-media.util";
+import { newIdempotencyKey } from "../../core/utils/idempotency-key.util";
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -194,11 +195,16 @@ export class CartPageComponent implements OnInit {
     this.auth.login("/cart");
   }
 
+  /** Reused across retries of one checkout so a lost response cannot place a second order. */
+  private checkoutKey = newIdempotencyKey();
+
   checkout(): void {
+    if (this.busy()) return;
     this.busy.set(true);
     this.error.set("");
-    this.api.checkout().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.api.checkout(this.checkoutKey).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (order) => {
+        this.checkoutKey = newIdempotencyKey();
         this.cart.reset();
         void this.router.navigate(["/orders", order.id]);
       },

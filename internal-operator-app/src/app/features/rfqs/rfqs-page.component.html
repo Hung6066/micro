@@ -55,11 +55,11 @@
               {{ "operator.rfq.statusLabel" | hhTranslate }}
               <hh-select [id]="'rfq-status-' + rfq.id" [ngModel]="draftFor(rfq).status" (ngModelChange)="updateDraft(rfq.id, { status: $event })">
                 <option value="quoted">{{ "operator.rfq.status.quoted" | hhTranslate }}</option>
-                <option value="accepted">{{ "operator.rfq.status.accepted" | hhTranslate }}</option>
+                <option value="closed">{{ "operator.rfq.status.closed" | hhTranslate: "closed" }}</option>
                 <option value="declined">{{ "operator.rfq.status.declined" | hhTranslate }}</option>
               </hh-select>
             </label>
-            <hh-action-button kind="primary" icon="reply" type="submit" [label]="'operator.rfq.respond' | hhTranslate" />
+            <hh-action-button kind="primary" icon="reply" type="submit" [label]="'operator.rfq.respond' | hhTranslate" [disabled]="responding() !== null" />
           </form>
         </article>
       }

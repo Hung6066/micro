@@ -25,7 +25,13 @@ public interface ICommerceCustomerWorkflow
         string displayName,
         string phone,
         string companyName,
-        string? priceTier,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Operator-only: sets a buyer's price tier. Returns null for an unknown tier.</summary>
+    Task<CommerceProfileSnapshot?> SetPriceTierAsync(
+        string tenantKey,
+        string userId,
+        string priceTier,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<CommerceNotificationSnapshot>> GetNotificationsAsync(
@@ -40,7 +46,13 @@ public interface ICommerceCustomerWorkflow
         CancellationToken cancellationToken = default);
 }
 
-public sealed class CommerceCustomerWorkflow(
+public sealed partial class CommerceCustomerWorkflow
+{
+    /// <summary>B2B orders are pallets, not handfuls: the old 999 cap silently cut real orders.</summary>
+    public const int MaxCartLineQuantity = 100_000;
+}
+
+public sealed partial class CommerceCustomerWorkflow(
     ICommerceCartPersistence cartPersistence,
     ICommerceProfilePersistence profilePersistence,
     ICommerceNotificationPersistence notificationPersistence) : ICommerceCustomerWorkflow
@@ -56,7 +68,7 @@ public sealed class CommerceCustomerWorkflow(
     {
         var sanitized = lines
             .Where(line => line.Quantity > 0)
-            .Select(line => line with { Quantity = Math.Min(line.Quantity, 999) })
+            .Select(line => line with { Quantity = Math.Min(line.Quantity, MaxCartLineQuantity) })
             .ToArray();
         var cart = new CommerceCartSnapshot(tenantKey, userId, sanitized);
         await cartPersistence.SaveCartAsync(cart, cancellationToken);
@@ -77,17 +89,33 @@ public sealed class CommerceCustomerWorkflow(
         string displayName,
         string phone,
         string companyName,
-        string? priceTier,
         CancellationToken cancellationToken = default)
     {
         var existing = await profilePersistence.GetProfileAsync(tenantKey, userId, fallbackEmail, cancellationToken);
+        // The price tier is kept as stored: only SetPriceTierAsync (operator) may change it.
         var profile = existing with
         {
             DisplayName = displayName.Trim(),
             Phone = phone.Trim(),
             CompanyName = companyName.Trim(),
-            PriceTier = string.IsNullOrWhiteSpace(priceTier) ? existing.PriceTier : NormalizePriceTier(priceTier),
+            // An operator may have created the row (price tier) before the buyer had an email on it.
+            Email = string.IsNullOrWhiteSpace(existing.Email) ? fallbackEmail : existing.Email,
         };
+        await profilePersistence.SaveProfileAsync(profile, cancellationToken);
+        return profile;
+    }
+
+    public async Task<CommerceProfileSnapshot?> SetPriceTierAsync(
+        string tenantKey,
+        string userId,
+        string priceTier,
+        CancellationToken cancellationToken = default)
+    {
+        var tier = TryNormalizePriceTier(priceTier);
+        if (tier is null)
+            return null;
+        var existing = await profilePersistence.GetProfileAsync(tenantKey, userId, "", cancellationToken);
+        var profile = existing with { PriceTier = tier };
         await profilePersistence.SaveProfileAsync(profile, cancellationToken);
         return profile;
     }
@@ -105,10 +133,11 @@ public sealed class CommerceCustomerWorkflow(
         CancellationToken cancellationToken = default) =>
         notificationPersistence.MarkAsReadAsync(notificationId, tenantKey, userId, cancellationToken);
 
-    private static string NormalizePriceTier(string? tier) => tier?.Trim().ToLowerInvariant() switch
+    public static string? TryNormalizePriceTier(string? tier) => tier?.Trim().ToLowerInvariant() switch
     {
+        "standard" => "standard",
         "wholesale" => "wholesale",
         "distributor" => "distributor",
-        _ => "standard",
+        _ => null,
     };
 }

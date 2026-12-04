@@ -1,3 +1,5 @@
+using OpenTelemetry.Metrics;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using His.Hope.AspNetCore.Authentication;
 using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Authorization;
@@ -28,7 +30,14 @@ internal static class CommerceServiceHostExtensions
             () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(),
             tags: ["live", "ready"])
             .AddCheck<CommerceDatabaseHealthCheck>("commerce-database", timeout: TimeSpan.FromSeconds(5), tags: ["ready"]);
+        services.AddSingleton(sp =>
+            (sp.GetRequiredService<IConfiguration>().GetSection("Commerce:Pricing").Get<His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy>()
+             ?? His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy.Default).Normalize());
         services.AddSingleton<CommerceStore>();
+        services.ConfigureOpenTelemetryMeterProvider(
+            metrics => metrics.AddMeter(His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.MeterName));
+        services.TryAddSingleton<His.Hope.CommerceService.Api.Middleware.ICommerceSupportElevationVerifier,
+            His.Hope.CommerceService.Api.Middleware.DenyUnverifiableSupportElevationVerifier>();
 
         services.AddHisHopeRedisDataProtection(
             configuration,

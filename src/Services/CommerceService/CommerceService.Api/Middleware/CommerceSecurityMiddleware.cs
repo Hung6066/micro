@@ -21,7 +21,8 @@ public sealed class CommerceSecurityMiddleware
     private readonly IConnectionMultiplexer? _redis;
     private readonly int _maxRequestsPerClientTenant;
     private readonly TimeSpan _window;
-    private readonly bool _redisAvailable;
+    /// <summary>Per-pod fallback window used while Redis is unreachable, so the limit never simply switches off.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long WindowStart, int Count)> _localWindows = new();
 
     public CommerceSecurityMiddleware(
         RequestDelegate next,
@@ -34,7 +35,6 @@ public sealed class CommerceSecurityMiddleware
         _redis = redis;
         _maxRequestsPerClientTenant = configuration.GetValue("Commerce:RateLimit:MaxRequestsPerClientTenant", 120);
         _window = TimeSpan.FromMinutes(configuration.GetValue("Commerce:RateLimit:WindowMinutes", 1));
-        _redisAvailable = redis?.IsConnected == true;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -53,7 +53,9 @@ public sealed class CommerceSecurityMiddleware
 
         var clientId = ResolveClientId(context.User);
         var tenantId = context.User.GetTokenTenant() ?? "unknown";
-        var rateLimitKey = $"ratelimit:commerce:{clientId}:{tenantId}";
+        // Per signed-in user: every buyer of a tenant comes through the same client_id, so a
+        // client+tenant bucket would make all buyers share one budget.
+        var rateLimitKey = $"ratelimit:commerce:{clientId}:{tenantId}:{context.User.GetUserId() ?? "anonymous"}";
 
         if (!await IncrementAndCheckLimit(context, rateLimitKey, _maxRequestsPerClientTenant))
             return;
@@ -66,29 +68,51 @@ public sealed class CommerceSecurityMiddleware
         }
 
         if (IsMutation(context.Request.Method) &&
-            CommerceHttpExtensions.IsCrossTenant(context.User, resolvedTenant) &&
-            !HasElevationHeader(context))
+            CommerceHttpExtensions.IsCrossTenant(context.User, resolvedTenant))
         {
-            LogCrossTenantWriteAlert(context, clientId, tenantId, resolvedTenant);
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            context.Response.ContentType = "application/problem+json";
-            var problem = new ProblemDetails
+            if (!TryGetElevationId(context, out var elevationId))
             {
-                Type = "https://his-hope.com/errors/support_elevation_required",
-                Title = "Support elevation is required.",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "Cross-tenant commerce writes require an approved support elevation.",
-                Instance = context.Request.Path
-            };
-            problem.Extensions["errorCode"] = "support_elevation_required";
-            problem.Extensions["correlationId"] = context.TraceIdentifier;
-            problem.Extensions["traceId"] = context.TraceIdentifier;
-            await context.Response.WriteAsJsonAsync(problem);
-            return;
+                His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordSecurityDenial("support_elevation_required");
+                LogCrossTenantWriteAlert(context, clientId, tenantId, resolvedTenant);
+                await WriteElevationProblemAsync(
+                    context,
+                    "support_elevation_required",
+                    "Support elevation is required.",
+                    "Cross-tenant commerce writes require an approved support elevation.");
+                return;
+            }
+
+            var verifier = context.RequestServices.GetService<ICommerceSupportElevationVerifier>()
+                ?? new DenyUnverifiableSupportElevationVerifier();
+            if (!await verifier.IsApprovedAsync(context, elevationId, tenantId, resolvedTenant, context.RequestAborted))
+            {
+                _logger.LogWarning(
+                    "SECURITY_ALERT commerce_cross_tenant_write_unverified_elevation method={Method} path={Path} clientId={ClientId} sourceTenant={SourceTenant} targetTenant={TargetTenant} userId={UserId} elevationId={ElevationId}",
+                    context.Request.Method,
+                    context.Request.Path.Value,
+                    clientId,
+                    tenantId,
+                    resolvedTenant,
+                    context.User.GetUserId(),
+                    elevationId);
+                His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordSecurityDenial("support_elevation_invalid");
+                await WriteElevationProblemAsync(
+                    context,
+                    "support_elevation_invalid",
+                    "Support elevation could not be verified.",
+                    "The support elevation is unknown, expired, not approved, or not for this tenant.");
+                return;
+            }
         }
 
         var started = DateTimeOffset.UtcNow;
-        await _next(context);
+        // Every commerce change made while serving this request is audited under this user.
+        using (His.Hope.CommerceService.Infrastructure.Persistence.CommerceAuditContext.Begin(
+                   context.User.GetUserId() ?? clientId,
+                   context.Request.Headers[HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault() ?? context.TraceIdentifier))
+        {
+            await _next(context);
+        }
 
         _logger.LogInformation(
             "Commerce audit {Method} {Path} status={StatusCode} clientId={ClientId} tenantId={TenantId} resolvedTenant={ResolvedTenant} userId={UserId} durationMs={DurationMs}",
@@ -118,10 +142,31 @@ public sealed class CommerceSecurityMiddleware
             context.User.GetUserId());
     }
 
-    private static bool HasElevationHeader(HttpContext context) =>
-        context.Request.Headers.TryGetValue(ElevationHeader, out var values) &&
-        !string.IsNullOrWhiteSpace(values.FirstOrDefault()) &&
-        Guid.TryParse(values.FirstOrDefault(), out _);
+    private static bool TryGetElevationId(HttpContext context, out Guid elevationId)
+    {
+        elevationId = Guid.Empty;
+        return context.Request.Headers.TryGetValue(ElevationHeader, out var values) &&
+               Guid.TryParse(values.FirstOrDefault(), out elevationId) &&
+               elevationId != Guid.Empty;
+    }
+
+    private static async Task WriteElevationProblemAsync(HttpContext context, string errorCode, string title, string detail)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "application/problem+json";
+        var problem = new ProblemDetails
+        {
+            Type = $"https://his-hope.com/errors/{errorCode}",
+            Title = title,
+            Status = StatusCodes.Status403Forbidden,
+            Detail = detail,
+            Instance = context.Request.Path
+        };
+        problem.Extensions["errorCode"] = errorCode;
+        problem.Extensions["correlationId"] = context.TraceIdentifier;
+        problem.Extensions["traceId"] = context.TraceIdentifier;
+        await context.Response.WriteAsJsonAsync(problem);
+    }
 
     private static bool IsMutation(string method) =>
         HttpMethods.IsPost(method) ||
@@ -134,11 +179,28 @@ public sealed class CommerceSecurityMiddleware
         user.FindFirst(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthorizedParty)?.Value ??
         "anonymous";
 
+    private long IncrementLocalWindow(string key)
+    {
+        var windowTicks = _window.Ticks;
+        var now = DateTime.UtcNow.Ticks;
+        var entry = _localWindows.AddOrUpdate(
+            key,
+            _ => (now, 1),
+            (_, current) => now - current.WindowStart >= windowTicks ? (now, 1) : (current.WindowStart, current.Count + 1));
+        if (_localWindows.Count > 10_000)
+        {
+            foreach (var stale in _localWindows.Where(item => now - item.Value.WindowStart >= windowTicks).Select(item => item.Key).ToArray())
+                _localWindows.TryRemove(stale, out _);
+        }
+        return entry.Count;
+    }
+
     private async Task<bool> IncrementAndCheckLimit(HttpContext context, string key, int limit)
     {
         long currentCount = 0;
 
-        if (_redisAvailable)
+        // Checked per request: a multiplexer that was down at startup reconnects on its own.
+        if (_redis?.IsConnected == true)
         {
             try
             {
@@ -152,9 +214,13 @@ public sealed class CommerceSecurityMiddleware
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Commerce rate limit Redis failure for {Key}", key);
-                currentCount = 1;
+                _logger.LogWarning(ex, "Commerce rate limit Redis failure for {Key}; using the local window", key);
+                currentCount = IncrementLocalWindow(key);
             }
+        }
+        else
+        {
+            currentCount = IncrementLocalWindow(key);
         }
 
         context.Response.Headers["X-RateLimit-Limit"] = limit.ToString();

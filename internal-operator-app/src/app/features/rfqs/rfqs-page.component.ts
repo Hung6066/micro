@@ -82,7 +82,7 @@ export class RfqsPageComponent implements OnInit {
     return {
       quotedTotal: rfq.quotedTotal ?? 0,
       operatorNotes: rfq.operatorNotes ?? "",
-      status: rfq.status === "pending" ? "quoted" : rfq.status,
+      status: rfq.status === "submitted" || rfq.status === "pending" ? "quoted" : rfq.status,
     };
   }
 
@@ -98,18 +98,25 @@ export class RfqsPageComponent implements OnInit {
     });
   }
 
+  /** RFQ being answered: blocks a second click from sending the quote twice. */
+  readonly responding = signal<string | null>(null);
+
   respond(rfq: HisHopeCommerceRfqDto): void {
+    if (this.responding()) return;
     const draft = this.draftFor(rfq);
+    this.responding.set(rfq.id);
     this.api
       .respondToRfq(rfq.id, draft)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
           this.rfqs.set(this.rfqs().map((item) => (item.id === updated.id ? updated : item)));
+          this.responding.set(null);
           this.cdr.markForCheck();
         },
         error: (err) => {
           this.error.set(this.errors.message(err, "operator.rfq.error"));
+          this.responding.set(null);
           this.cdr.markForCheck();
         },
       });

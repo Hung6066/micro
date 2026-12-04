@@ -55,7 +55,10 @@ public sealed record OrderDto(
     DateTimeOffset CreatedAt,
     IReadOnlyList<OrderLineDto> Lines,
     string FulfillmentStatus = "",
-    string? FulfillmentReason = null);
+    string? FulfillmentReason = null,
+    string Currency = "VND",
+    decimal VatRate = 0,
+    decimal VatAmount = 0);
 
 public sealed record ProfileDto(
     string UserId,
@@ -77,11 +80,14 @@ public sealed record NotificationDto(
 
 public sealed record UpdateCartRequest(IReadOnlyList<CartLineDto> Lines);
 
+// PriceTier is deliberately absent: a buyer must never choose their own price tier.
+// Operators set it through PUT /commerce/admin/customers/{userId}/price-tier.
 public sealed record UpdateProfileRequest(
     string DisplayName,
     string Phone,
-    string CompanyName,
-    string? PriceTier);
+    string CompanyName);
+
+public sealed record SetPriceTierRequest(string PriceTier);
 
 public sealed record RfqLineDto(Guid ProductId, int Quantity, string? Notes);
 
@@ -111,8 +117,11 @@ public sealed class CommerceStore
     private readonly ConcurrentDictionary<string, ProfileDto> _profiles = new();
     private readonly ConcurrentDictionary<Guid, NotificationDto> _notifications = new();
 
-    public CommerceStore()
+    private readonly string _currency;
+
+    public CommerceStore(His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy? pricing = null)
     {
+        _currency = (pricing ?? His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy.Default).Normalize().Currency;
         SeedProducts();
     }
 
@@ -287,15 +296,11 @@ public sealed class CommerceStore
             _ => "standard",
         };
 
-    private static decimal ResolveUnitPrice(ProductDto product, string priceTier) =>
-        priceTier switch
-        {
-            "distributor" => product.WholesaleUnitPrice * 0.92m,
-            "wholesale" => product.WholesaleUnitPrice,
-            _ => product.UnitPrice,
-        };
+    private decimal ResolveUnitPrice(ProductDto product, string priceTier) =>
+        His.Hope.CommerceService.Application.Pricing.CommercePricing.ResolveUnitPrice(
+            product.UnitPrice, product.WholesaleUnitPrice, priceTier, _currency);
 
-    private static ProductCatalogItemDto ToCatalogItem(ProductDto product, string priceTier) =>
+    private ProductCatalogItemDto ToCatalogItem(ProductDto product, string priceTier) =>
         new(
             product.Id,
             product.Sku,

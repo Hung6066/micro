@@ -117,14 +117,11 @@ public sealed class SamlFederationController(
 
     private async Task ApplyMappedRolesAsync(User user, ClaimsIdentity identity, SamlRuntimeSettings settings, CancellationToken ct)
     {
-        var groups = identity.FindAll(settings.GroupClaim)
-            .SelectMany(claim => claim.Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .ToArray();
-        var mappedRoles = settings.GroupRoleMapping
-            .Where(mapping => groups.Any(group => group.Contains(mapping.Key, StringComparison.OrdinalIgnoreCase)))
-            .Select(mapping => mapping.Value)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        // Exact component match: a group that merely contains a key must not grant its role.
+        var groups = His.Hope.IdentityService.Application.Security.SamlGroupRoleMapper.SplitGroups(
+            identity.FindAll(settings.GroupClaim).Select(claim => claim.Value));
+        var mappedRoles = His.Hope.IdentityService.Application.Security.SamlGroupRoleMapper.MapRoles(
+            groups, settings.GroupRoleMapping);
         var roles = new List<string>();
         foreach (var role in mappedRoles)
             if (await roleManager.RoleExistsAsync(role))

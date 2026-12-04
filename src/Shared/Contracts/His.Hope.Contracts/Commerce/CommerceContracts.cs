@@ -9,6 +9,9 @@ public static class CommerceMessagingContract
     public const string ManufacturingExchange = "his-hope.manufacturing";
     public const string OrderPlacedRoutingKey = "Commerce.OrderPlaced.v1";
 
+    /// <summary>Commerce → Manufacturing: an operator cancelled the order; release its stock.</summary>
+    public const string OrderCancelledRoutingKey = "Commerce.OrderCancelled.v1";
+
     /// <summary>Manufacturing → Commerce: the product master (SKU, name, base UOM, active) changed.</summary>
     public const string ProductChangedRoutingKey = "Manufacturing.ProductChanged.v1";
 
@@ -31,7 +34,22 @@ public sealed record CommerceOrderPlacedV1(
     decimal TotalAmount,
     IReadOnlyList<CommerceOrderLineV1> Lines,
     string? CorrelationId = null,
-    string? CausationId = null);
+    string? CausationId = null,
+    string? Currency = null);
+
+/// <summary>
+/// Emitted, in the same transaction as the status change, when a commerce order is cancelled.
+/// Manufacturing releases every reservation it holds for the order, and refuses to allocate an
+/// order whose cancellation it has already seen (the events can arrive in either order).
+/// </summary>
+public sealed record CommerceOrderCancelledV1(
+    Guid EventId,
+    int SchemaVersion,
+    DateTimeOffset OccurredAt,
+    Guid OrderId,
+    string TenantKey,
+    string? CancelledBy = null,
+    string? CorrelationId = null);
 
 /// <param name="Uom">
 /// Unit the buyer ordered in (a Manufacturing UOM code, e.g. "bag"). Manufacturing converts it to the

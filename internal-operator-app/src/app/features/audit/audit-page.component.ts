@@ -19,7 +19,8 @@ interface AuditPage { items: AuditEvent[]; totalCount: number; page: number; pag
 interface ChainVerification { verified: boolean; checked: number; firstBrokenId: string | null; reason: string | null; }
 
 /**
- * Manufacturing audit trail (Part 11 / Annex 11 style): who changed what, the values before and after,
+ * Audit trail of Manufacturing records or of Commerce (prices, orders, RFQ quotes, buyer price
+ * tiers; both APIs answer in the same shape). Manufacturing audit trail (Part 11 / Annex 11 style): who changed what, the values before and after,
  * and a check that the tamper-evident hash chain is intact. Needs manufacturing.audit.read.
  */
 @Component({
@@ -36,6 +37,11 @@ interface ChainVerification { verified: boolean; checked: number; firstBrokenId:
 
       <section class="panel">
         <form class="toolbar" (ngSubmit)="search(1)">
+          <label class="field"><span>{{ 'operator.audit.source' | hhTranslate: 'Source' }}</span>
+            <select name="source" [(ngModel)]="source" (ngModelChange)="verification.set(null); search(1)">
+              <option value="manufacturing">{{ 'operator.audit.sourceManufacturing' | hhTranslate: 'Manufacturing' }}</option>
+              <option value="commerce">{{ 'operator.audit.sourceCommerce' | hhTranslate: 'Commerce (prices, orders, quotes)' }}</option>
+            </select></label>
           <label class="field"><span>{{ 'operator.audit.entityType' | hhTranslate: 'Record type' }}</span>
             <input name="entityType" [(ngModel)]="entityType" [placeholder]="'operator.audit.entityTypeHint' | hhTranslate: 'e.g. Lot, Deviation'" /></label>
           <label class="field"><span>{{ 'operator.audit.actor' | hhTranslate: 'User' }}</span>
@@ -99,7 +105,7 @@ interface ChainVerification { verified: boolean; checked: number; firstBrokenId:
     .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: flex-end; }
     .field { display: grid; gap: 4px; min-width: min(180px, 100%); }
     .field span { font-size: var(--font-size-caption); color: var(--text-secondary); }
-    input { min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-base, var(--surface-raised)); color: var(--text-primary); font: inherit; max-width: 100%; }
+    input, select { min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-base, var(--surface-raised)); color: var(--text-primary); font: inherit; max-width: 100%; }
     .verify { margin: var(--space-sm) 0 0; padding: var(--space-sm); border-radius: var(--radius-control); }
     .verify.ok { background: var(--color-success-subtle); color: var(--color-success); }
     .verify.bad { background: var(--color-danger-subtle, var(--surface-muted)); color: var(--color-danger); }
@@ -122,6 +128,8 @@ export class AuditPageComponent implements OnInit {
   readonly verification = signal<ChainVerification | null>(null);
   readonly busy = signal(false);
   readonly error = signal("");
+  /** Manufacturing records, or Commerce prices / orders / RFQ quotes / buyer price tiers. */
+  source: "manufacturing" | "commerce" = "manufacturing";
   entityType = "";
   actor = "";
   from = "";
@@ -164,6 +172,7 @@ export class AuditPageComponent implements OnInit {
   }
 
   private base(): string {
+    if (this.source === "commerce") return `${environment.commerceApiUrl}/admin`;
     const url = "manufacturingApiUrl" in environment ? (environment.manufacturingApiUrl as string | undefined) : undefined;
     if (!url) throw new Error("Manufacturing API is not configured for this shell.");
     return url;

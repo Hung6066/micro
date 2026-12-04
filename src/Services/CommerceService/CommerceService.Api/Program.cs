@@ -153,6 +153,7 @@ commerce.MapCommerceOrderQueryEndpoints();
 commerce.MapCommerceCustomerEndpoints();
 
 commerce.MapCommerceRfqEndpoints();
+commerce.MapCommerceAuditEndpoints();
 app.MapCommercePublicCatalogEndpoints();
 
 app.MapHisHopeHealthEndpoints();

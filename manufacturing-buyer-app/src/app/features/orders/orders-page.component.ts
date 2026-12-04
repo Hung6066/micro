@@ -41,9 +41,9 @@ import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-fou
                     <a [routerLink]="['/orders', order.id]"><strong>#{{ order.id.slice(0, 8) }}</strong></a>
                     <span>{{ i18n.formatDateTime(order.createdAt) }}</span>
                   </div>
-                  <span class="status">{{ order.status }}</span>
+                  <span class="status">{{ 'buyer.orders.status.' + order.status | hhTranslate: order.status }}</span>
                 </header>
-                <p class="amount">{{ i18n.formatCurrency(order.totalAmount, 'VND') }}</p>
+                <p class="amount">{{ i18n.formatCurrency(order.totalAmount, order.currency || 'VND') }}</p>
                 <ul>
                   @for (line of order.lines; track line.productId) {
                     <li>{{ line.name }} × {{ line.quantity }}</li>

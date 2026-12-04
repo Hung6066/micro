@@ -103,6 +103,7 @@ public sealed class ManufacturingEventsConsumer(
                             : CommerceFulfillmentStatuses.AllocationFailed;
                         using (HisHopeTenantScope.Begin(tenantKey))
                             await sync.ApplyAllocationResultAsync(tenantKey, result.OrderId, status, result.Reason, result.OccurredAt, stoppingToken);
+                            His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.RecordAllocationResult(result.Status, result.Reason);
                     }
                 }
 
