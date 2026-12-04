@@ -16,7 +16,7 @@ public sealed class CommerceBuyerInvitationOptions
     /// <summary>IdentityService base URL, e.g. http://identity-service:8080. Empty: invitations are off.</summary>
     public string IdentityBaseUrl { get; set; } = "";
 
-    /// <summary>OIDC token endpoint for the client-credentials grant.</summary>
+    /// <summary>OIDC token endpoint for the client-credentials grant. Empty: {IdentityBaseUrl}/connect/token.</summary>
     public string TokenEndpoint { get; set; } = "";
 
     public string ClientId { get; set; } = "";
@@ -28,8 +28,11 @@ public sealed class CommerceBuyerInvitationOptions
     public string BuyerTenantKey { get; set; } = "manufacturing";
 
     public bool Configured =>
-        !string.IsNullOrWhiteSpace(IdentityBaseUrl) && !string.IsNullOrWhiteSpace(TokenEndpoint) &&
+        !string.IsNullOrWhiteSpace(IdentityBaseUrl) &&
         !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+
+    public string ResolvedTokenEndpoint =>
+        string.IsNullOrWhiteSpace(TokenEndpoint) ? $"{IdentityBaseUrl.TrimEnd('/')}/connect/token" : TokenEndpoint;
 }
 
 public sealed record BuyerInvitationRequest(string Email, string? DisplayName, string Role, decimal? SpendingLimit);
@@ -99,7 +102,7 @@ public sealed class IdentityBuyerAccountProvisioner(
         {
             if (_token is not null && _tokenExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
                 return _token;
-            using var response = await client.PostAsync(settings.TokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+            using var response = await client.PostAsync(settings.ResolvedTokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
                 ["client_id"] = settings.ClientId,

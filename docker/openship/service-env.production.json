@@ -28,7 +28,10 @@
       "PLATFORM_PKI_FILE_PG_CLIENT_CRT": "${MICRO_PG_CLIENT_CRT}",
       "PLATFORM_PKI_FILE_PG_CLIENT_KEY": "${MICRO_PG_CLIENT_KEY}",
       "OpenIddict__Issuer": "${MICRO_OIDC_ISSUER}",
-      "Identity__BootstrapAdmin__Password": "${MICRO_IDENTITY_BOOTSTRAP_PASSWORD}"
+      "Identity__BootstrapAdmin__Password": "${MICRO_IDENTITY_BOOTSTRAP_PASSWORD}",
+      "Identity__BuyerProvisioning__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
+      "Identity__BuyerProvisioning__TenantKeys__0": "manufacturing",
+      "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}"
     },
     "commerceservice": {
       "ConnectionStrings__CommerceDb": "${MICRO_COMMERCE_DB_CONNECTION}",
@@ -41,6 +44,16 @@
       "EventBus__VirtualHost": "micro-production",
       "EventBus__UserName": "${MICRO_COMMERCE_RABBITMQ_USER}",
       "EventBus__Password": "${MICRO_COMMERCE_RABBITMQ_PASSWORD}",
+      "Commerce__Organizations__Enabled": "${MICRO_COMMERCE_ORGANIZATIONS_ENABLED:-false}",
+      "Commerce__Organizations__RequireMfaForCompanyAdmins": "true",
+      "Commerce__Organizations__ApprovalExpiryTenants__0": "manufacturing",
+      "Commerce__Pricing__Currency": "VND",
+      "Commerce__Pricing__VatRate": "${MICRO_COMMERCE_VAT_RATE:-0.08}",
+      "Commerce__Pricing__PricesIncludeVat": "true",
+      "Commerce__BuyerInvitations__IdentityBaseUrl": "${MICRO_COMMERCE_IDENTITY_URL:-}",
+      "Commerce__BuyerInvitations__ClientId": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
+      "Commerce__BuyerInvitations__ClientSecret": "${MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET:-}",
+      "Commerce__BuyerInvitations__BuyerTenantKey": "manufacturing",
       "EventBus__ClientCertificatePath": "/tmp/openship-pki/rabbitmq-client-crt.pem",
       "EventBus__ClientPrivateKeyPath": "/tmp/openship-pki/rabbitmq-client-key.pem",
       "EventBus__CaCertificatePath": "/tmp/openship-pki/rabbitmq-ca.pem",

@@ -1,6 +1,6 @@
 # Cấu hình production cho buyer B2B (công ty buyer, lời mời, e-mail, VAT, MISA)
 
-Trạng thái: **runbook, chưa áp dụng** (2026-12-04). Áp dụng sau khi các commit buyer B2B đã deploy (CI deploy theo thứ tự: ManufacturingService → IdentityService → CommerceService → hai app).
+Trạng thái: **khóa đã có trong repo, mặc định tắt** (2026-12-04). Các khóa ở mục 1 đã nằm trong `service-env.production.json` và workflow; chưa đặt biến nào thì hành vi không đổi. Bật theo thứ tự mục 2 → 6 sau khi các commit buyer B2B đã deploy (CI deploy theo thứ tự: ManufacturingService → IdentityService → CommerceService → hai app).
 
 ## 0. Cơ chế cấu hình
 
@@ -9,73 +9,49 @@ Trạng thái: **runbook, chưa áp dụng** (2026-12-04). Áp dụng sau khi c�
 - Bí mật dài hạn (mật khẩu SMTP, client secret, `app_id`/`access_code` MISA) đặt trong **Vault** hoặc GitHub secret; không ghi vào repo, không in ra log.
 - Mọi khóa dưới đây dùng dạng `${NAME:-mặc định}` với mặc định "tắt", để đẩy file trước khi có secret không làm hỏng deploy và không đổi hành vi.
 
-## 1. Đề xuất bổ sung vào `service-env.production.json`
+## 1. Khóa đã thêm vào `service-env.production.json`
 
 ```jsonc
 "identityservice": {
-  // … giữ nguyên các khóa hiện có …
-  // Lời mời buyer (bước 3). Rỗng = endpoint cấp tài khoản tắt.
+  // Lời mời buyer (bước 3). Client id rỗng = endpoint cấp tài khoản từ chối mọi lời gọi.
   "Identity__BuyerProvisioning__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
   "Identity__BuyerProvisioning__TenantKeys__0": "manufacturing",
-  "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_APP_ORIGIN:-}/account/activate",
-  // Gửi e-mail. noop = không gửi; đổi sang smtp khi đã có mật khẩu ứng dụng trong Vault.
-  "ExternalProviders__Email__Enabled": "${MICRO_EMAIL_ENABLED:-false}",
-  "ExternalProviders__Email__Provider": "${MICRO_EMAIL_PROVIDER:-noop}",
-  "ExternalProviders__Email__SmtpHost": "smtp.gmail.com",
-  "ExternalProviders__Email__SmtpPort": "587",
-  "ExternalProviders__Email__SmtpUsername": "${MICRO_EMAIL_SMTP_USERNAME:-}",
-  "ExternalProviders__Email__From": "${MICRO_EMAIL_FROM:-}",
-  "ExternalProviders__Email__ApiKeySecretPath": "${MICRO_EMAIL_SECRET_PATH:-}",
-  "ExternalProviders__Email__ApiKeySecretKey": "password"
+  // URL đầy đủ của trang kích hoạt. Rỗng = tạo tài khoản nhưng không gửi thư kích hoạt.
+  "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}"
 },
 "commerceservice": {
-  // … giữ nguyên các khóa hiện có …
   "Commerce__Organizations__Enabled": "${MICRO_COMMERCE_ORGANIZATIONS_ENABLED:-false}",
   "Commerce__Organizations__RequireMfaForCompanyAdmins": "true",
   "Commerce__Organizations__ApprovalExpiryTenants__0": "manufacturing",
   "Commerce__Pricing__Currency": "VND",
   "Commerce__Pricing__VatRate": "${MICRO_COMMERCE_VAT_RATE:-0.08}",
   "Commerce__Pricing__PricesIncludeVat": "true",
-  "Commerce__BuyerInvitations__IdentityBaseUrl": "${MICRO_JWT_AUTHORITY}",
-  "Commerce__BuyerInvitations__TokenEndpoint": "${MICRO_JWT_AUTHORITY}/connect/token",
+  // Rỗng = lời mời trả 503 invitations_not_configured. Token endpoint = {URL}/connect/token.
+  "Commerce__BuyerInvitations__IdentityBaseUrl": "${MICRO_COMMERCE_IDENTITY_URL:-}",
   "Commerce__BuyerInvitations__ClientId": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
   "Commerce__BuyerInvitations__ClientSecret": "${MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET:-}",
   "Commerce__BuyerInvitations__BuyerTenantKey": "manufacturing"
 }
 ```
 
+- Tiền tệ, VAT 8 % và "giá đã gồm VAT" trùng mặc định trong code, nên đẩy env không đổi cách tính giá.
+- **Không** thêm khóa `ExternalProviders__Email__*`: `appsettings.Production.json` của IdentityService đã bật e-mail qua Cloudflare (`no-reply@nacoms.com.vn`, khóa API ở Vault `email/cloudflare`). Đặt `Enabled=false`/`noop` qua env sẽ tắt thư quên mật khẩu đang chạy. Xem mục 4.
+
 Kiểm tra trước khi đẩy: `node scripts/openship/sync-service-env.mjs --project micro --env production --dry-run`.
 
 ## 2. GitHub variables / secrets cần tạo (repo `micro`)
 
-| Secret | Giá trị | Khi nào |
-|---|---|---|
-| `MICRO_BUYER_APP_ORIGIN` | origin công khai của buyer app, ví dụ `https://nacoms.com.vn` | trước khi mời |
-| `MICRO_COMMERCE_PROVISIONING_CLIENT_ID` | id client workload tạo ở bước 3 | trước khi mời |
-| `MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET` | secret của client đó | trước khi mời |
-| `MICRO_EMAIL_ENABLED` / `MICRO_EMAIL_PROVIDER` | `true` / `smtp` (hoặc `cloudflare`) | khi bật e-mail |
-| `MICRO_EMAIL_SMTP_USERNAME`, `MICRO_EMAIL_FROM` | địa chỉ Gmail gửi thư | khi bật e-mail |
-| `MICRO_EMAIL_SECRET_PATH` | đường dẫn Vault chứa mật khẩu ứng dụng, ví dụ `secret/his-hope/identity/email-smtp` | khi bật e-mail |
-| `MICRO_COMMERCE_VAT_RATE` | thuế suất kế toán xác nhận (0.08 / 0.1) | trước khi bật công ty |
-| `MICRO_COMMERCE_ORGANIZATIONS_ENABLED` | `true` | **bước cuối** (mục 6) |
+| Tên | Loại | Giá trị | Khi nào |
+|---|---|---|---|
+| `MICRO_COMMERCE_IDENTITY_URL` | variable | URL IdentityService mà pod Commerce gọi tới, ví dụ `https://identity-api.nacoms.com.vn` (không có `/` cuối) | trước khi mời |
+| `MICRO_BUYER_ACTIVATION_URL` | variable | URL đầy đủ, ví dụ `https://<origin buyer app>/account/activate` | trước khi mời |
+| `MICRO_COMMERCE_PROVISIONING_CLIENT_ID` | secret | id client workload tạo ở bước 3 | trước khi mời |
+| `MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET` | secret | secret của client đó | trước khi mời |
+| `MICRO_COMMERCE_VAT_RATE` | variable | thuế suất kế toán xác nhận (0.08 / 0.1) | trước khi bật công ty |
+| `MICRO_COMMERCE_ORGANIZATIONS_ENABLED` | variable | `true` | **bước cuối** (mục 6) |
 
-### 2a. Đưa biến vào workflow
-`scripts/openship/sync-service-env.mjs` chỉ đọc biến môi trường của bước chạy, nên phải thêm vào khối `env:` của bước "sync service env" trong `.github/workflows/openship-deploy.yml` (giá trị không bí mật dùng `vars`, bí mật dùng `secrets`):
-
-```yaml
-          MICRO_BUYER_APP_ORIGIN: ${{ vars.MICRO_BUYER_APP_ORIGIN }}
-          MICRO_COMMERCE_ORGANIZATIONS_ENABLED: ${{ vars.MICRO_COMMERCE_ORGANIZATIONS_ENABLED }}
-          MICRO_COMMERCE_VAT_RATE: ${{ vars.MICRO_COMMERCE_VAT_RATE }}
-          MICRO_EMAIL_ENABLED: ${{ vars.MICRO_EMAIL_ENABLED }}
-          MICRO_EMAIL_PROVIDER: ${{ vars.MICRO_EMAIL_PROVIDER }}
-          MICRO_EMAIL_SMTP_USERNAME: ${{ vars.MICRO_EMAIL_SMTP_USERNAME }}
-          MICRO_EMAIL_FROM: ${{ vars.MICRO_EMAIL_FROM }}
-          MICRO_EMAIL_SECRET_PATH: ${{ vars.MICRO_EMAIL_SECRET_PATH }}
-          MICRO_COMMERCE_PROVISIONING_CLIENT_ID: ${{ secrets.MICRO_COMMERCE_PROVISIONING_CLIENT_ID }}
-          MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET: ${{ secrets.MICRO_COMMERCE_PROVISIONING_CLIENT_SECRET }}
-```
-
-Biến chưa đặt sẽ rơi về mặc định trong `${NAME:-…}` (tính năng tắt), nên thêm khối này trước cũng an toàn.
+### 2a. Workflow
+Đã thêm vào khối `env:` của bước "Sync per-service environment" trong `.github/workflows/openship-deploy.yml`. Biến chưa đặt rơi về mặc định trong `${NAME:-…}` (tính năng tắt). Sau khi tạo biến, chạy lại workflow (hoặc push tiếp theo) để đẩy env; script sync khởi động lại service.
 
 ## 3. Client workload cho CommerceService (admin-app)
 
@@ -86,9 +62,9 @@ Biến chưa đặt sẽ rơi về mặc định trong `${NAME:-…}` (tính nă
 
 ## 4. E-mail kích hoạt (IdentityService)
 
-- Gmail: bật xác minh 2 bước, tạo **mật khẩu ứng dụng**; ghi vào Vault ở đường dẫn `MICRO_EMAIL_SECRET_PATH`, khóa `password` (IdentityService đọc qua Vault, không qua env).
-- Thứ tự: ghi Vault → đặt secrets → đẩy env → khởi động lại IdentityService (sync env tự làm) → gửi thư thử bằng "Quên mật khẩu" tới hộp thư nội bộ.
-- Giới hạn Gmail (khoảng vài trăm thư/ngày) và rủi ro rơi vào spam; khi có thể, chuyển sang `cloudflare` với tên miền nacoms.com.vn (`ExternalProviders__Email__AccountId`, token Cloudflare trong Vault).
+- Production đang gửi thư qua **Cloudflare Email** (cấu hình trong `appsettings.Production.json`). Thư kích hoạt buyer dùng cùng đường này; không cần Gmail.
+- Kiểm tra trước khi mời: "Quên mật khẩu" tới một hộp thư nội bộ phải nhận được thư; xem thư có vào spam không.
+- Chỉ khi cần chuyển sang Gmail SMTP: tạo mật khẩu ứng dụng Gmail, ghi vào Vault (khóa `password`), rồi thêm vào `services.identityservice` các khóa `ExternalProviders__Email__Provider=smtp`, `SmtpHost=smtp.gmail.com`, `SmtpPort=587`, `SmtpUsername`, `From`, `ApiKeySecretPath`, `ApiKeySecretKey=password` — giá trị cố định, không dùng mặc định `noop`.
 
 ## 5. Quyền và vai trò
 
