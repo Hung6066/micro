@@ -82,7 +82,7 @@ internal static class CommerceCustomerEndpoints
             if (!CommerceCustomerWorkflow.IsValidTaxCode(request.TaxCode))
                 return Results.ValidationProblem(new Dictionary<string, string[]>
                 {
-                    ["taxCode"] = ["Tax code must be 10 digits, optionally followed by -NNN for a branch."],
+                    ["taxCode"] = ["Tax code must be a 10-digit MST (optionally -NNN for a branch) or a 12-digit CCCD."],
                 });
             if (request.CompanyAddress is { Length: > 500 })
                 return Results.ValidationProblem(new Dictionary<string, string[]>

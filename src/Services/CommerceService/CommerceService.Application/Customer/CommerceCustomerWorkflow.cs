@@ -141,12 +141,14 @@ public sealed partial class CommerceCustomerWorkflow(
         notificationPersistence.MarkAsReadAsync(notificationId, tenantKey, userId, cancellationToken);
 
     /// <summary>
-    /// Vietnamese tax code (MST): 10 digits, or 10 digits and a 3-digit branch suffix
-    /// (0123456789-001). Empty means "not given".
+    /// Vietnamese tax identifier: an enterprise MST (10 digits, or 10 digits and a 3-digit branch
+    /// suffix such as 0123456789-001), or a 12-digit citizen ID (CCCD), which business households
+    /// and individuals use as their tax code (MISA lists it as "MST/CCCD chủ hộ"). Empty means
+    /// "not given".
     /// </summary>
     public static bool IsValidTaxCode(string? taxCode) =>
         string.IsNullOrWhiteSpace(taxCode) ||
-        System.Text.RegularExpressions.Regex.IsMatch(taxCode.Trim(), @"^\d{10}(-\d{3})?$");
+        System.Text.RegularExpressions.Regex.IsMatch(taxCode.Trim(), @"^(\d{10}(-\d{3})?|\d{12})$");
 
     public static string? TryNormalizePriceTier(string? tier) => tier?.Trim().ToLowerInvariant() switch
     {

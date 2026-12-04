@@ -72,6 +72,8 @@ public sealed class CommerceBuyerPricingSecurityTests : IClassFixture<WebApplica
     [Theory]
     [InlineData("0312345678", true)]
     [InlineData("0312345678-001", true)]
+    [InlineData("001203004567", true)] // CCCD of a business household
+    [InlineData("01201689656", false)]
     [InlineData("12345", false)]
     [InlineData("0312345678001", false)]
     public async Task Buyer_profile_validates_the_tax_code(string taxCode, bool accepted)

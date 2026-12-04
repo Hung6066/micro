@@ -36,7 +36,7 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
             <label>{{ 'buyer.profile.email' | hhTranslate }}<input [ngModel]="profile.email" name="email" disabled /></label>
             <label>{{ 'buyer.profile.phone' | hhTranslate }}<input [(ngModel)]="profile.phone" name="phone" /></label>
             <label>{{ 'buyer.profile.company' | hhTranslate }}<input [(ngModel)]="profile.companyName" name="companyName" /></label>
-            <label>{{ 'buyer.profile.taxCode' | hhTranslate }}<input [(ngModel)]="profile.taxCode" name="taxCode" inputmode="numeric" pattern="\d{10}(-\d{3})?" maxlength="14" placeholder="0123456789" /></label>
+            <label>{{ 'buyer.profile.taxCode' | hhTranslate }}<input [(ngModel)]="profile.taxCode" name="taxCode" inputmode="numeric" pattern="\d{10}(-\d{3})?|\d{12}" maxlength="14" placeholder="0123456789" /></label>
             <label>{{ 'buyer.profile.companyAddress' | hhTranslate }}<textarea [(ngModel)]="profile.companyAddress" name="companyAddress" rows="2" maxlength="500"></textarea></label>
             <button type="submit" class="fx-btn-primary" [disabled]="saving">
               {{ saving ? ('buyer.saving' | hhTranslate) : ('buyer.profile.save' | hhTranslate) }}
