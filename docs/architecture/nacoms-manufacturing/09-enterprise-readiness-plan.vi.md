@@ -97,4 +97,10 @@ lại** để token có quyền mới.
 | 2.5 | Xong ở API cho 17 danh sách (`page`/`pageSize`/`q`); trên operator mới áp cho bảng Lô |
 | 2.6 | Xong ở API (`rowVersion`, `If-Match`, 409 `concurrency_conflict`); operator chưa gửi `If-Match`, chỉ hiện thông báo khi xung đột |
 | 2.8 | Xong cho manufacturing: xóa mềm dòng đơn mua và kết quả kiểm nghiệm, job dọn dẹp sau 7 năm, không xóa nhật ký. Commerce chưa làm |
-| 3 | Chưa bắt đầu |
+| 3.1 | Unit test operator (30) và kiểm tra khóa dịch chạy trong CI, chặn deploy. Test tích hợp chặn deploy: chờ người dùng duyệt (phiên Speed up) |
+| 3.2 | `/metrics` cho manufacturing với số đo outbox, consumer, chữ ký, xung đột. Chưa có rule cảnh báo Discord |
+| 3.3 | Readiness kiểm tra database cho manufacturing, content, commerce |
+| 3.4 | Outbox: claim theo lô `SKIP LOCKED` có lease, publisher confirm, nhận lại dòng kẹt, thử lại tối đa 10 lần rồi `Failed` (migration 20261204011123). Chưa có công cụ đẩy lại dòng `Failed` |
+| 3.5 | HSTS/CSP operator xong; container non-root đã có. Thu hồi token: code sẵn sàng, cần bật `Authentication__Revocation__Enabled=true` trên env Openship sau khi áp grant Redis 8c2f74efe |
+| 3.6 | Gửi lỗi/vitals về `/api/v1/errors/client-telemetry`; bổ sung khóa dịch, nhãn tab, sửa placeholder |
+| 3.7 | Migration bằng job trước deploy: chờ người dùng duyệt (phiên Speed up) |

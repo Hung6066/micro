@@ -6,6 +6,7 @@ using His.Hope.Contracts.Messaging;
 using His.Hope.Infrastructure.Messaging;
 using His.Hope.Infrastructure.Saga;
 using His.Hope.Messaging;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using His.Hope.ManufacturingService.Infrastructure.Saga;
 using His.Hope.SharedKernel.Protocol;
 using RabbitMQ.Client;
@@ -80,6 +81,7 @@ public sealed class CommerceOrderConsumer(
                 if (delivery is null)
                 {
                     channel.BasicAck(args.DeliveryTag, multiple: false);
+                    ManufacturingMetrics.RecordConsumerProcessed(Queue);
                     return;
                 }
                 var saga = scope.ServiceProvider
@@ -101,6 +103,7 @@ public sealed class CommerceOrderConsumer(
 
                 await delivery.CompleteAsync(stoppingToken);
                 channel.BasicAck(args.DeliveryTag, multiple: false);
+                ManufacturingMetrics.RecordConsumerProcessed(Queue);
                 logger.LogInformation("Commerce order {OrderId} fulfillment saga accepted", order.OrderId);
             }
             catch (JsonException ex)
@@ -109,6 +112,7 @@ public sealed class CommerceOrderConsumer(
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping malformed Commerce order event");
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "malformed");
             }
             catch (ManufacturingEventValidationException ex)
             {
@@ -116,6 +120,7 @@ public sealed class CommerceOrderConsumer(
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping Commerce order event without a valid envelope tenant: {Reason}", ex.Message);
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "invalid");
             }
             catch (InvalidOperationException ex)
             {
@@ -123,6 +128,7 @@ public sealed class CommerceOrderConsumer(
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping invalid Commerce order event");
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "invalid");
             }
             catch (Exception ex)
             {
@@ -131,12 +137,21 @@ public sealed class CommerceOrderConsumer(
                 logger.LogError(ex, "Failed to process Commerce order event");
                 // The queue is DLX-backed; never requeue indefinitely and create a hot loop.
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "error");
             }
         };
 
         channel.BasicConsume(Queue, autoAck: false, consumer);
         logger.LogInformation("Commerce order consumer listening on {Queue}", Queue);
-        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+        ManufacturingMetrics.SetConsumerConnected(Queue, connected: true);
+        try
+        {
+            await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+        }
+        finally
+        {
+            ManufacturingMetrics.SetConsumerConnected(Queue, connected: false);
+        }
     }
 
     /// <summary>

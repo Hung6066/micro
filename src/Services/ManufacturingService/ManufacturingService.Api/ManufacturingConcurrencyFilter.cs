@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
@@ -44,6 +45,7 @@ internal sealed class ManufacturingConcurrencyFilter : IEndpointFilter
         }
         catch (DbUpdateConcurrencyException)
         {
+            ManufacturingMetrics.RecordConcurrencyConflict("save");
             return ConcurrencyConflict(currentRowVersion: null);
         }
 
@@ -74,7 +76,10 @@ internal sealed class ManufacturingConcurrencyFilter : IEndpointFilter
         if (current is null)
             return null; // Not found in this tenant: the endpoint returns its own 404.
         if (current.Value != expected)
+        {
+            ManufacturingMetrics.RecordConcurrencyConflict("if_match");
             return ConcurrencyConflict(current.Value, httpContext);
+        }
 
         ManufacturingConcurrency.Expect(httpContext, entityType, id, expected);
         return null;

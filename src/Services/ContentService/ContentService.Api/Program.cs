@@ -21,8 +21,9 @@ builder.Services.AddHisHopeTenantPlacement(builder.Configuration);
 builder.Services.AddContentInfrastructure(builder.Configuration);
 builder.Services.AddHisHopeServicePlatform(builder.Configuration, "content-service");
 builder.Services.AddHisHopeObjectStorage(builder.Configuration, builder.Environment);
+// Plan 3.3: /health/ready runs only "ready" checks; /health/live stays free of the database.
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<ContentDbContext>("content-db");
+    .AddCheck<ContentDatabaseHealthCheck>("content-db", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 builder.Services.AddHisHopeRedisDataProtection(
     builder.Configuration,
     builder.Environment,
