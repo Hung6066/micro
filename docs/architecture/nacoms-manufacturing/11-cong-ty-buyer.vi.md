@@ -1,6 +1,6 @@
 # Công ty buyer (BuyerOrganization) — thiết kế
 
-Trạng thái: **đang triển khai** — bước 1, 2, 4, 5, 6 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
+Trạng thái: **đang triển khai** — bước 1–6 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
 
 ## 1. Vấn đề
 
@@ -352,7 +352,7 @@ Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn
 |---|---|---|
 | 1. Mô hình + quản lý của operator | **Xong** | `CommerceService.Application/Organizations/BuyerOrganizations.cs`, `Infrastructure/Persistence/CommerceOrganizationPersistence.cs`, migration `AddBuyerOrganizations`, `Api/CommerceOrganizationAdminEndpoints.cs`, operator `features/organizations` |
 | 2. Backfill | **Xong** | `Infrastructure/Persistence/CommerceOrganizationBackfill.cs`; `POST /commerce/admin/organizations/backfill?dryRun=true` (mặc định chạy thử, trả báo cáo `tierRaised`, `needsReview`); migration `AddOrganizationToOrdersAndRfqs` |
-| 3. Endpoint Identity cấp tài khoản + lời mời | Chưa làm | — (hiện operator thêm thành viên bằng mã tài khoản đã có) |
+| 3. Endpoint Identity cấp tài khoản + lời mời | **Xong (cần cấu hình mới chạy)** | Identity: `Api/Endpoints/BuyerAccountProvisioningEndpoints.cs` (`POST /api/v1/provisioning/buyer-accounts`), `Application/Security/BuyerProvisioningCallerRule.cs`; đặt lại mật khẩu thành công thì xác nhận e-mail. Commerce: `Api/CommerceBuyerInvitations.cs` (`POST /admin/organizations/{id}/invitations`, `POST /organization/invitations`, `GET /organization/members`). Buyer app: `/account/activate`, `/company`; operator: form mời trên trang Công ty B2B |
 | 4. Ngữ cảnh công ty cho buyer | **Xong, sau cờ** `Commerce:Organizations:Enabled` | `Api/CommerceBuyerContext.cs` (header `X-Buyer-Organization`, cache thành viên `MembershipCacheSeconds`, mặc định 30 giây), `Api/CommerceBuyerOrganizationEndpoints.cs` (`GET /me/organizations`, `GET /organization`); đơn/RFQ/giỏ/giá theo công ty; buyer app: bộ chọn công ty, interceptor, chọn địa chỉ từ sổ địa chỉ |
 | 5. Phê duyệt | **Xong** (khi cờ bật) | `Application/Organizations/CommerceOrderApprovals.cs` (quy tắc số người duyệt), `Infrastructure/Persistence/CommerceOrderApprovalPersistence.cs`, migration `AddOrderApprovals`, `Api/CommerceOrderApprovalEndpoints.cs` (`GET /approvals`, `POST /orders/{id}/approval`); buyer app trang "Chờ duyệt"; operator chỉ được hủy, không duyệt hộ đơn `pending_approval` |
 | 6. Sổ công nợ + duyệt tín dụng | **Xong** | `Infrastructure/Persistence/CommerceReceivables.cs` (bảng `commerce_receivable_entries` chỉ thêm, có trigger; `CommerceCreditGate` khóa theo công ty), migration `AddReceivablesLedger`, `Api/CommerceCreditEndpoints.cs`; hóa đơn ghi khi đơn chuyển `shipped`, thanh toán ghi từ `PaymentCaptured` và operator; operator: phần Công nợ + hàng đợi Duyệt tín dụng trên trang Công ty B2B |
@@ -372,4 +372,12 @@ Ghi chú triển khai bước 6:
 - Cổng tín dụng chạy trong transaction lưu đơn (và ở lần duyệt cuối của buyer), dưới khóa advisory theo công ty: chỉ công ty trả sau (`net15/30/60`); vượt hạn mức hoặc có nợ quá hạn → `credit_review`, không phát `OrderPlaced`.
 - Quyền duyệt tín dụng và ghi công nợ tạm dùng `commerce.orders.update`; các quyền riêng `commerce.credit.approve`, `commerce.receivables.record` cần seed qua migration IdentityService (làm cùng bước 3).
 - Saga thanh toán hiện vẫn chạy cho mọi đơn khi đơn được đặt; với công ty trả sau, nên tắt bước thu tiền ngay — việc cần làm khi nối Billing thật.
+
+Ghi chú triển khai bước 3 (thay cho bảng `commerce_buyer_invitations` trong thiết kế ban đầu: token mời là token đặt lại mật khẩu do Identity phát, Commerce thêm thành viên ngay khi Identity trả `userId`):
+- Tài khoản mới được tạo **không có vai trò**, mật khẩu ngẫu nhiên không ai biết, chưa xác nhận e-mail; người được mời đặt mật khẩu qua liên kết `/account/activate` (dùng `POST /api/v1/auth/reset-password`), việc này xác nhận luôn e-mail.
+- Tài khoản đã có (cùng e-mail) chỉ được thêm membership tenant buyer và thành viên công ty; không gửi e-mail kích hoạt. Tài khoản đã khóa → `409 account_inactive`.
+- **Cấu hình cần làm trước khi dùng** (chưa có thì API mời trả `503 invitations_not_configured`):
+  1. admin-app → tạo client workload (client credentials) cho CommerceService, cấp scope `identity.buyer-accounts.provision` (tạo scope nếu chưa có).
+  2. IdentityService env: `Identity__BuyerProvisioning__AllowedClientIds__0=<client id>`, `Identity__BuyerProvisioning__ActivationUrl=https://<buyer app>/account/activate`, `Identity__BuyerProvisioning__TenantKeys__0=manufacturing`.
+  3. CommerceService env: `Commerce__BuyerInvitations__IdentityBaseUrl`, `__TokenEndpoint`, `__ClientId`, `__ClientSecret` (secret từ Vault), `__BuyerTenantKey`.
 

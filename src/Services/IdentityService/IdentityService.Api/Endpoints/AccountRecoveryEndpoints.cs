@@ -74,6 +74,14 @@ public static class AccountRecoveryEndpoints
                 // every existing session, access token and OIDC grant.
                 if (await userManager.FindByEmailAsync(request.Email) is { } resetUser)
                 {
+                    // The reset token only reached the address by e-mail, so using it proves the
+                    // address: an invited buyer account becomes able to sign in (confirmed e-mail
+                    // is required in production).
+                    if (!resetUser.EmailConfirmed)
+                    {
+                        resetUser.EmailConfirmed = true;
+                        await userManager.UpdateAsync(resetUser);
+                    }
                     await tokenBlacklist.RevokeAllUserTokensAsync(resetUser.Id.ToString(), ct);
                     await subjectRevoker.RevokeAllAsync(resetUser.Id, ct);
                 }

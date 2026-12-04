@@ -213,6 +213,16 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
               <hh-action-button kind="secondary" icon="person_add" type="submit" [label]="'operator.org.addMember' | hhTranslate: 'Add member'" [disabled]="busy() || !memberUserId.trim()" />
             </form>
 
+            <form class="inline" (ngSubmit)="invite(d.organization.id)">
+              <input name="inviteEmail" type="email" [(ngModel)]="inviteForm.email" [placeholder]="'operator.org.inviteEmail' | hhTranslate: 'E-mail to invite'" [attr.aria-label]="'operator.org.inviteEmail' | hhTranslate: 'E-mail to invite'" />
+              <input name="inviteName" [(ngModel)]="inviteForm.displayName" [placeholder]="'operator.org.inviteName' | hhTranslate: 'Full name'" [attr.aria-label]="'operator.org.inviteName' | hhTranslate: 'Full name'" />
+              <select name="inviteRole" [(ngModel)]="inviteForm.role" [attr.aria-label]="'operator.org.roleLabel' | hhTranslate: 'Role'">
+                @for (r of roles; track r) { <option [value]="r">{{ 'operator.org.role.' + r | hhTranslate: r }}</option> }
+              </select>
+              <hh-action-button kind="secondary" icon="forward_to_inbox" type="submit" [label]="'operator.org.invite' | hhTranslate: 'Invite by e-mail'" [disabled]="busy() || !inviteForm.email.trim()" />
+            </form>
+            @if (inviteNotice()) { <p role="status">{{ inviteNotice() | hhTranslate: inviteNotice() }}</p> }
+
             <h3>{{ 'operator.org.addresses' | hhTranslate: 'Addresses' }}</h3>
             <ul class="addresses">
               @for (a of d.addresses; track a.id) {
@@ -305,6 +315,8 @@ export class OrganizationsPageComponent implements OnInit {
   readonly creditReviews = signal<CreditReviewItem[]>([]);
   readonly credit = signal<{ position: CreditPosition; available: number | null; entries: ReceivableEntry[] } | null>(null);
   receivable = { kind: "payment", amount: 0, reference: "", note: "" };
+  inviteForm = { email: "", displayName: "", role: "admin", spendingLimit: null as number | null };
+  readonly inviteNotice = signal("");
 
   search = "";
   statusFilter = "";
@@ -412,6 +424,15 @@ export class OrganizationsPageComponent implements OnInit {
   saveAddress(id: string): void {
     this.run(this.api.saveOrganizationAddress(id, this.address), () => {
       this.address = { ...EMPTY_ADDRESS };
+      this.open(id);
+    });
+  }
+
+  invite(id: string): void {
+    this.inviteNotice.set("");
+    this.run(this.api.inviteOrganizationMember(id, { ...this.inviteForm, email: this.inviteForm.email.trim() }), (r) => {
+      this.inviteNotice.set(r.created ? "operator.org.invitedNew" : "operator.org.invitedExisting");
+      this.inviteForm = { email: "", displayName: "", role: "purchaser", spendingLimit: null };
       this.open(id);
     });
   }

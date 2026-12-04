@@ -237,6 +237,11 @@ export class CommerceApiService {
       `${this.base}/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { role, spendingLimit });
   }
 
+  /** Finds or creates the person's buyer account (activation e-mail for new accounts) and adds them. */
+  inviteOrganizationMember(id: string, body: { email: string; displayName: string; role: string; spendingLimit: number | null }) {
+    return this.http.post<{ created: boolean; activationSent: boolean }>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/invitations`, body);
+  }
+
   removeOrganizationMember(id: string, userId: string) {
     return this.http.delete<void>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`);
   }

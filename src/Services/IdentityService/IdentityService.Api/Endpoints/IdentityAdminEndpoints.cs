@@ -23,6 +23,7 @@ public static class IdentityAdminEndpoints
     public static void MapIdentityAdminEndpoints(this WebApplication app)
     {
         app.MapOpenShipClientProvisioningEndpoints();
+        app.MapBuyerAccountProvisioningEndpoints();
         app.MapOpenShipConsoleAccessEndpoints();
         app.MapAgentRootCertificateEndpoint();
         app.MapOperatorDeviceEndpoints();

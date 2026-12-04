@@ -103,6 +103,13 @@ export interface BuyerCompanyAddress {
   isDefault: boolean;
 }
 
+export interface BuyerCompanyMember {
+  userId: string;
+  role: string;
+  displayName: string;
+  email: string;
+}
+
 /** An order of the company waiting for this approver. */
 export interface PendingApproval {
   id: string;
@@ -197,6 +204,14 @@ export class CommerceApiService {
 
   getOrder(orderId: string) {
     return this.http.get<Order>(`${this.base}/orders/${encodeURIComponent(orderId)}`);
+  }
+
+  getCompanyMembers() {
+    return this.http.get<{ items: BuyerCompanyMember[] }>(`${this.base}/organization/members`);
+  }
+
+  inviteCompanyMember(email: string, displayName: string, role: string) {
+    return this.http.post<{ created: boolean; activationSent: boolean }>(`${this.base}/organization/invitations`, { email, displayName, role });
   }
 
   getPendingApprovals() {

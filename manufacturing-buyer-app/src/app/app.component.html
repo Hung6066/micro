@@ -82,6 +82,9 @@
             @if (userMenuOpen()) {
               <div class="user-menu" (click)="userMenuOpen.set(false)">
                 <a routerLink="/orders"><mat-icon>receipt_long</mat-icon>{{ 'buyer.nav.orders' | hhTranslate }}</a>
+                @if (organizations.companies().length) {
+                  <a routerLink="/company"><mat-icon>domain</mat-icon>{{ 'buyer.nav.company' | hhTranslate }}</a>
+                }
                 @if (organizations.canApprove()) {
                   <a routerLink="/approvals"><mat-icon>task_alt</mat-icon>{{ 'buyer.nav.approvals' | hhTranslate }}</a>
                 }

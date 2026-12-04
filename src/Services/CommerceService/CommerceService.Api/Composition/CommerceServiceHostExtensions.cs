@@ -37,6 +37,9 @@ internal static class CommerceServiceHostExtensions
         services.AddMemoryCache();
         services.AddOptions<CommerceOrganizationsOptions>().Bind(configuration.GetSection(CommerceOrganizationsOptions.SectionName));
         services.AddSingleton<CommerceBuyerContextResolver>();
+        services.AddOptions<CommerceBuyerInvitationOptions>().Bind(configuration.GetSection(CommerceBuyerInvitationOptions.SectionName));
+        services.AddHttpClient(IdentityBuyerAccountProvisioner.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<ICommerceBuyerAccountProvisioner, IdentityBuyerAccountProvisioner>();
         services.ConfigureOpenTelemetryMeterProvider(
             metrics => metrics.AddMeter(His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.MeterName));
         services.TryAddSingleton<His.Hope.CommerceService.Api.Middleware.ICommerceSupportElevationVerifier,

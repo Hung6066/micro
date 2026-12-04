@@ -1,6 +1,11 @@
 export const operatorCommerceTranslations = {
   "vi-VN": {
     "operator.rfq.nav": "Báo giá B2B",
+    "operator.org.inviteEmail": "E-mail người được mời",
+    "operator.org.inviteName": "Họ tên",
+    "operator.org.invite": "Mời qua e-mail",
+    "operator.org.invitedNew": "Đã tạo tài khoản và gửi e-mail kích hoạt.",
+    "operator.org.invitedExisting": "Đã thêm người có sẵn tài khoản.",
     "operator.credit.reviews": "Đơn chờ duyệt tín dụng",
     "operator.credit.exposure": "Dư nợ",
     "operator.credit.overdue": "Quá hạn",
@@ -206,6 +211,11 @@ export const operatorCommerceTranslations = {
   },
   "en-US": {
     "operator.rfq.nav": "B2B RFQs",
+    "operator.org.inviteEmail": "E-mail to invite",
+    "operator.org.inviteName": "Full name",
+    "operator.org.invite": "Invite by e-mail",
+    "operator.org.invitedNew": "Account created; activation e-mail sent.",
+    "operator.org.invitedExisting": "Added an existing account.",
     "operator.credit.reviews": "Orders waiting for a credit review",
     "operator.credit.exposure": "Exposure",
     "operator.credit.overdue": "Overdue",

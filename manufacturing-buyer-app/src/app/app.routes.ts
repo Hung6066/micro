@@ -45,6 +45,17 @@ export const routes: Routes = [
       import("./features/orders/orders-page.component").then((m) => m.OrdersPageComponent),
   },
   {
+    path: "account/activate",
+    loadComponent: () =>
+      import("./features/account/activate-page.component").then((m) => m.ActivatePageComponent),
+  },
+  {
+    path: "company",
+    canActivate: [authGuard, endUserPortalGuard],
+    loadComponent: () =>
+      import("./features/company/company-page.component").then((m) => m.CompanyPageComponent),
+  },
+  {
     path: "approvals",
     canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
