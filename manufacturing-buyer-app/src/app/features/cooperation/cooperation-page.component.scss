@@ -3,3 +3,15 @@
 .cooperation-form {
   padding: var(--space-xl) var(--space-2xl);
 }
+
+.privacy-notice {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--leading-body);
+}
+
+.privacy-notice a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}

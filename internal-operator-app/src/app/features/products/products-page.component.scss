@@ -387,3 +387,8 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.food-label .warning {
+  color: var(--color-warning, var(--text-primary));
+  font-weight: var(--font-weight-bold);
+}

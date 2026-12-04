@@ -1,0 +1,95 @@
+@use "../shared/buyer-page";
+
+.legal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs, 0.5rem) var(--space-lg, 1.25rem);
+  margin-top: var(--space-sm, 0.75rem);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.legal-body {
+  padding: var(--space-xl) var(--space-2xl);
+  line-height: var(--leading-body);
+}
+
+.legal-body section + section {
+  margin-top: var(--space-xl);
+}
+
+.legal-body h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--font-size-label, 1.1rem);
+  font-weight: var(--font-weight-bold);
+}
+
+.legal-body p {
+  margin: 0 0 var(--space-sm);
+}
+
+.legal-body ul,
+.legal-body ol {
+  margin: 0 0 var(--space-sm);
+  padding-left: 1.4rem;
+  display: grid;
+  gap: var(--space-2xs, 0.35rem);
+}
+
+.legal-related {
+  margin-top: var(--space-2xl);
+}
+
+.legal-related h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--font-size-body);
+}
+
+.legal-related ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.legal-related a,
+.legal-body a,
+.legal-hint a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal-hint {
+  margin-top: var(--space-lg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.legal-card {
+  padding: var(--space-xl) var(--space-2xl);
+}
+
+.legal-card + .legal-card {
+  margin-top: var(--space-lg);
+}
+
+.legal-card h2 {
+  margin: 0 0 var(--space-md, 1rem);
+  font-size: var(--font-size-label, 1.1rem);
+}
+
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 640px) {
+  .legal-body,
+  .legal-card {
+    padding: var(--space-lg);
+  }
+}

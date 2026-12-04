@@ -16,8 +16,7 @@ import {
   CommerceAdminProduct,
   CommerceApiService,
   ManufacturingCatalogProduct,
-  UpsertCommerceProductRequest,
-} from "../../core/services/commerce-api.service";
+  UpsertCommerceProductRequest, emptyFoodLabel, FoodLabel, REQUIRED_FOOD_LABEL_FIELDS } from "../../core/services/commerce-api.service";
 import { ContentApiService } from "../../core/services/content-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
@@ -37,7 +36,7 @@ function emptyDraft(): UpsertCommerceProductRequest {
   return {
     sku: "", name: "", description: "", unitPrice: 0, wholesaleUnitPrice: 0, minOrderQty: 1,
     supportsPrivateLabel: false, supportsExport: false, category: "", packSize: "",
-    imageUrl: "", galleryImageUrls: [], isActive: true, salesUomCode: "",
+    imageUrl: "", galleryImageUrls: [], isActive: true, salesUomCode: "", foodLabel: emptyFoodLabel(),
   };
 }
 
@@ -56,6 +55,14 @@ function emptyDraft(): UpsertCommerceProductRequest {
   styleUrl: "./products-page.component.scss",
 })
 export class ProductsPageComponent implements OnInit {
+  readonly foodLabelFields: (keyof FoodLabel)[] = ["netContent", "ingredients", "allergens", "usage", "storage", "shelfLife", "origin", "manufacturer", "foodSafetyDeclaration"];
+  readonly requiredFoodLabel = new Set<keyof FoodLabel>(REQUIRED_FOOD_LABEL_FIELDS);
+
+  /** Required label fields still empty in the form (shown as a warning; the label must match the real pack). */
+  missingLabel(): string[] {
+    return REQUIRED_FOOD_LABEL_FIELDS.filter((field) => !this.draft.foodLabel?.[field]?.trim());
+  }
+
   private readonly api = inject(CommerceApiService);
   private readonly content = inject(ContentApiService);
   private readonly tenant = inject(TenantContextService);
@@ -154,6 +161,7 @@ export class ProductsPageComponent implements OnInit {
       category: p.category ?? "", packSize: p.packSize ?? "", imageUrl: p.imageUrl ?? "",
       galleryImageUrls: [...(p.galleryImageUrls ?? [])], isActive: p.isActive,
       salesUomCode: p.salesUomCode ?? row.baseUomCode ?? "",
+      foodLabel: { ...emptyFoodLabel(), ...(p.foodLabel ?? {}) },
     };
     this.formError.set("");
     this.statusKey.set("");

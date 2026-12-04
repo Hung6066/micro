@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
+import { RouterLink } from "@angular/router";
 import {
   HisHopeApiErrorMessageService,
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { ContentApiService } from "../../core/services/content-api.service";
+import { legalPagePath } from "../../core/legal/merchant";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, HisHopeTranslatePipe],
+  imports: [FormsModule, RouterLink, MatButtonModule, HisHopeTranslatePipe],
   templateUrl: "./cooperation-page.component.html",
   styleUrls: ["./cooperation-page.component.scss"],
 })
@@ -26,6 +28,7 @@ export class CooperationPageComponent {
   readonly submitting = signal(false);
   readonly submitted = signal(false);
   readonly statusKey = signal("");
+  readonly privacyPath = legalPagePath("privacy");
 
   submit(): void {
     this.submitting.set(true);

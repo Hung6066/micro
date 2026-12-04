@@ -18,6 +18,8 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { NewsletterSignupComponent } from "./core/components/newsletter-signup.component";
+import { MerchantInfoComponent } from "./core/components/merchant-info.component";
+import { CONTACT_PAGE_PATH, LEGAL_PAGES, MERCHANT, telHref } from "./core/legal/merchant";
 
 interface NavItem {
   route: string;
@@ -45,6 +47,7 @@ interface CategoryLink {
     HisHopeLanguageSwitcherComponent,
     HisHopeTranslatePipe,
     NewsletterSignupComponent,
+    MerchantInfoComponent,
   ],
   templateUrl: "./app.component.html",
   styleUrls: ["./app.component.scss"],
@@ -60,6 +63,10 @@ export class AppComponent implements OnInit {
   readonly userMenuOpen = signal(false);
   readonly searchQuery = signal("");
   readonly isHome = signal(true);
+  readonly merchant = MERCHANT;
+  readonly hotlineHref = telHref(MERCHANT.hotline);
+  readonly legalPages = LEGAL_PAGES;
+  readonly contactPath = CONTACT_PAGE_PATH;
 
   /** Category chips open the catalog filtered by that category. */
   readonly categoryLinks: readonly CategoryLink[] = [

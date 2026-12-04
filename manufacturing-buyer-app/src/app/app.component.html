@@ -90,6 +90,7 @@
                 }
                 <a routerLink="/rfq"><mat-icon>request_quote</mat-icon>{{ 'buyer.nav.rfq' | hhTranslate }}</a>
                 <a routerLink="/notifications"><mat-icon>notifications</mat-icon>{{ 'buyer.notifications' | hhTranslate }}</a>
+                <a routerLink="/khieu-nai-cua-toi"><mat-icon>support_agent</mat-icon>{{ 'buyer.complaint.myTitle' | hhTranslate }}</a>
                 <a routerLink="/profile"><mat-icon>person</mat-icon>{{ 'buyer.profile' | hhTranslate }}</a>
                 <a routerLink="/account/security"><mat-icon>security</mat-icon>{{ 'buyer.nav.security' | hhTranslate }}</a>
                 <button type="button" (click)="onLogout()"><mat-icon>logout</mat-icon>{{ 'buyer.logout' | hhTranslate }}</button>
@@ -198,14 +199,36 @@
       <h4>{{ 'buyer.store.help' | hhTranslate }}</h4>
       <ul>
         <li><a routerLink="/orders">{{ 'buyer.store.trackOrder' | hhTranslate }}</a></li>
+        <li><a routerLink="/khieu-nai-cua-toi">{{ 'buyer.complaint.myTitle' | hhTranslate }}</a></li>
         <li><a routerLink="/blog">{{ 'buyer.nav.blog' | hhTranslate }}</a></li>
         <li><a routerLink="/home" fragment="cau-chuyen">{{ 'buyer.nav.story' | hhTranslate }}</a></li>
-        <li>{{ 'buyer.footer.hotline' | hhTranslate }}: <a href="tel:0912450440"><strong>0912 450 440</strong></a></li>
+        <li><a [routerLink]="contactPath">{{ 'buyer.legal.page.contact' | hhTranslate }}</a></li>
+        <li>{{ 'buyer.footer.hotline' | hhTranslate }}: <a [href]="hotlineHref"><strong>{{ merchant.hotline }}</strong></a></li>
       </ul>
     </div>
     <div>
       <app-newsletter-signup />
     </div>
+  </div>
+  <div class="fx-container footer-legal" data-testid="footer-legal">
+    <div>
+      <h4>{{ 'buyer.legal.footer.company' | hhTranslate }}</h4>
+      <app-merchant-info />
+    </div>
+    <nav [attr.aria-label]="'buyer.legal.footer.policies' | hhTranslate">
+      <h4>{{ 'buyer.legal.footer.policies' | hhTranslate }}</h4>
+      <ul class="footer-legal__links">
+        @for (page of legalPages; track page.id) {
+          <li><a [routerLink]="page.path">{{ page.labelKey | hhTranslate }}</a></li>
+        }
+        <li><a [routerLink]="contactPath">{{ 'buyer.legal.page.contact' | hhTranslate }}</a></li>
+      </ul>
+      @if (merchant.moitNotificationUrl) {
+        <a class="footer-legal__moit" [href]="merchant.moitNotificationUrl" target="_blank" rel="noopener">
+          <mat-icon>verified</mat-icon>{{ 'buyer.legal.footer.moit' | hhTranslate }}
+        </a>
+      }
+    </nav>
   </div>
   <div class="footer-bottom">
     <div class="fx-container footer-bottom__inner">

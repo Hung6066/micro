@@ -68,4 +68,13 @@ export class ContentApiService {
       { headers: this.tenantHeaders() },
     );
   }
+
+  /** Removes the e-mail from the newsletter list. Same answer (204) whether or not it was subscribed. */
+  unsubscribeNewsletter(email: string) {
+    return this.http.post<void>(
+      `${this.base}/public/newsletter/unsubscriptions`,
+      { email },
+      { headers: this.tenantHeaders() },
+    );
+  }
 }

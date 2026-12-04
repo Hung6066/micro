@@ -402,3 +402,55 @@
     white-space: nowrap;
   }
 }
+
+/* Merchant identity and policy links (Bộ Công Thương notification requirements). */
+.footer-legal {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 2rem;
+  padding: 1.5rem 0 2rem;
+  border-top: 1px solid color-mix(in srgb, var(--buyer-on-inverse) 14%, transparent);
+}
+
+.footer-legal h4 {
+  margin: 0 0 0.85rem;
+  color: var(--buyer-on-inverse);
+  font-size: var(--font-size-label);
+}
+
+.footer-legal__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 1.5rem;
+  font-size: var(--font-size-caption);
+}
+
+.footer-legal a {
+  color: var(--buyer-on-inverse-muted);
+}
+
+.footer-legal a:hover {
+  color: var(--buyer-on-inverse);
+}
+
+.footer-legal__moit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1rem;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.footer-legal__moit mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+@media (max-width: 960px) {
+  .footer-legal { grid-template-columns: 1fr; gap: 1.5rem; }
+}
+
+@media (max-width: 640px) {
+  .footer-legal__links { grid-template-columns: 1fr; }
+}

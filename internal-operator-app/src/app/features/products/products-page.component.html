@@ -162,6 +162,20 @@
             </div>
           </fieldset>
 
+          <fieldset class="food-label" data-testid="product-food-label">
+            <legend>{{ "operator.products.section.label" | hhTranslate: "Food label (as printed on the pack)" }}</legend>
+            <p class="hint">{{ "operator.products.labelHint" | hhTranslate: "Copy exactly from the product label and the self-declaration file; buyers see these fields on the product page." }}</p>
+            @for (field of foodLabelFields; track field) {
+              <label>
+                {{ "operator.products.label." + field | hhTranslate: field }}@if (requiredFoodLabel.has(field)) { * }
+                <textarea [(ngModel)]="draft.foodLabel[field]" [name]="'label-' + field" rows="2" maxlength="1000"></textarea>
+              </label>
+            }
+            @if (missingLabel().length) {
+              <p class="warning" role="status">{{ "operator.products.labelMissing" | hhTranslate: "Missing required label fields: {{count}}" : { count: missingLabel().length } }}</p>
+            }
+          </fieldset>
+
           <fieldset>
             <legend>{{ "operator.products.section.price" | hhTranslate: "Price and unit" }}</legend>
             <div class="row">

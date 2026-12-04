@@ -38,6 +38,11 @@
         <textarea [(ngModel)]="message" name="message" rows="5" required></textarea>
       </label>
 
+      <p class="privacy-notice" data-testid="cooperation-privacy-notice">
+        {{ "buyer.legal.cooperation.notice" | hhTranslate }}
+        <a [routerLink]="privacyPath">{{ "buyer.legal.privacyLink" | hhTranslate }}</a>
+      </p>
+
       @if (statusKey()) {
         <p class="form-status" [class.form-status--success]="submitted()">
           {{ statusKey() | hhTranslate }}

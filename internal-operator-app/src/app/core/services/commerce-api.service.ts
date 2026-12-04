@@ -28,6 +28,7 @@ export interface CommerceProduct {
   salesUomCode?: string | null;
   /** Row version; sent back as If-Match so a stale form cannot overwrite someone else's change. */
   version?: number;
+  foodLabel?: FoodLabel | null;
 }
 
 /** A selling product joined with the factory master row it is linked to by SKU. */
@@ -70,6 +71,42 @@ export interface UpsertCommerceProductRequest {
   galleryImageUrls: string[];
   isActive: boolean;
   salesUomCode: string;
+  foodLabel: FoodLabel;
+}
+
+export interface CommerceComplaint {
+  id: string;
+  buyerUserId: string;
+  organizationId: string | null;
+  orderId: string | null;
+  category: string;
+  message: string;
+  contactPhone: string;
+  status: "open" | "in_progress" | "resolved" | "rejected";
+  resolution: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+}
+
+/** Food label as printed on the pack; shown to buyers on the product page. */
+export interface FoodLabel {
+  ingredients: string;
+  netContent: string;
+  shelfLife: string;
+  storage: string;
+  usage: string;
+  origin: string;
+  manufacturer: string;
+  foodSafetyDeclaration: string;
+  allergens: string;
+}
+
+/** Label fields a pre-packaged food must carry (Nghị định 43/2017, 111/2021). */
+export const REQUIRED_FOOD_LABEL_FIELDS: (keyof FoodLabel)[] = ["ingredients", "netContent", "shelfLife", "storage", "origin", "manufacturer", "foodSafetyDeclaration"];
+
+export function emptyFoodLabel(): FoodLabel {
+  return { ingredients: "", netContent: "", shelfLife: "", storage: "", usage: "", origin: "", manufacturer: "", foodSafetyDeclaration: "", allergens: "" };
 }
 
 /** A buyer's commerce profile as operators see it (GET /commerce/admin/customers). */
@@ -303,6 +340,16 @@ export class CommerceApiService {
   eraseCustomerPersonalData(userId: string, reason: string) {
     return this.http.post<{ profileAnonymized: boolean; cartsDeleted: number; notificationsDeleted: number; membershipsRemoved: number; ordersKept: number; rfqsKept: number }>(
       `${this.base}/admin/customers/${encodeURIComponent(userId)}/erase`, { reason });
+  }
+
+  getComplaints(status: string, page: number) {
+    let params = new HttpParams().set("page", page);
+    if (status) params = params.set("status", status);
+    return this.http.get<{ items: CommerceComplaint[]; page: number; hasMore: boolean }>(`${this.base}/admin/complaints`, { params });
+  }
+
+  answerComplaint(id: string, status: string, resolution: string) {
+    return this.http.post<CommerceComplaint>(`${this.base}/admin/complaints/${encodeURIComponent(id)}/answer`, { status, resolution });
   }
 
   /** Bank statement lines → payments; dryRun only reports the matches. */

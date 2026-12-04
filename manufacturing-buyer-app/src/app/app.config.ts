@@ -27,6 +27,7 @@ import { tenantContextInterceptor } from "./core/interceptors/tenant-context.int
 import { buyerOrganizationInterceptor } from "./core/interceptors/buyer-organization.interceptor";
 import { environment } from "../environments/environment";
 import { buyerTranslations } from "./core/i18n/buyer-translations";
+import { buyerLegalTranslations } from "./core/i18n/buyer-legal-translations";
 
 function defaultRuntimeSource() {
   const browserDefault =
@@ -68,6 +69,9 @@ export const appConfig: ApplicationConfig = {
         const storedLocale = document.defaultView?.localStorage?.getItem("hh-locale");
         const i18n = new HisHopeI18nService(document, platformId);
         for (const [locale, translations] of Object.entries(buyerTranslations)) {
+          i18n.registerTranslations(locale, translations);
+        }
+        for (const [locale, translations] of Object.entries(buyerLegalTranslations)) {
           i18n.registerTranslations(locale, translations);
         }
         i18n.registerLocale("en-US", i18n.dictionaries["en"]);

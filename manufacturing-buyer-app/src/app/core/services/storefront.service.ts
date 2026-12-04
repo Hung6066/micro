@@ -1,7 +1,7 @@
 import { Injectable, inject } from "@angular/core";
 import { Observable, map, shareReplay, switchMap, take } from "rxjs";
 import { AuthService } from "./auth.service";
-import { CommerceApiService, ProductCatalogItem, PublicProduct } from "./commerce-api.service";
+import { CommerceApiService, FoodLabel, ProductCatalogItem, PublicProduct } from "./commerce-api.service";
 import { productCategoryKey, productImageUrl } from "../utils/product-media.util";
 
 /**
@@ -24,6 +24,7 @@ export interface StoreProduct {
   packSize: string;
   uom: string;
   images: string[];
+  foodLabel: FoodLabel | null;
 }
 
 @Injectable({ providedIn: "root" })
@@ -89,6 +90,7 @@ function fromPublicItem(item: PublicProduct): StoreProduct {
     packSize: item.packSize,
     uom: item.salesUomCode,
     images: images(item.sku, item.imageUrl, item.galleryImageUrls),
+    foodLabel: item.foodLabel ?? null,
   };
 }
 
@@ -108,5 +110,6 @@ function fromBuyerItem(item: ProductCatalogItem): StoreProduct {
     packSize: item.packSize ?? "",
     uom: item.salesUomCode ?? "",
     images: images(item.sku, item.imageUrl ?? "", item.galleryImageUrls),
+    foodLabel: item.foodLabel ?? null,
   };
 }

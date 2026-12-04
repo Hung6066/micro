@@ -76,6 +76,12 @@ public sealed class CommerceComplaintStore(IDbContextFactory<CommerceDbContext> 
     {
         tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        // The audit chain is written inside the change's transaction (and retried with it).
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = DateTimeOffset.UtcNow;
         var entity = new CommerceComplaintEntity
         {
@@ -93,7 +99,9 @@ public sealed class CommerceComplaintStore(IDbContextFactory<CommerceDbContext> 
         await CommerceAuditWriter.AppendAsync(db, tenantKey, "complaint", entity.Id.ToString("D"), "complaint.created",
             [new CommerceAuditChange("category", null, category), new CommerceAuditChange("orderId", null, orderId?.ToString("D"))], cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return ToView(entity);
+        });
     }
 
     public async Task<IReadOnlyList<CommerceComplaintView>> ListAsync(string tenantKey, string? buyerUserId, string? status, int skip, int take, CancellationToken cancellationToken)
@@ -112,6 +120,11 @@ public sealed class CommerceComplaintStore(IDbContextFactory<CommerceDbContext> 
     {
         tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var entity = await db.Complaints.SingleOrDefaultAsync(x => x.Id == id && x.TenantKey == tenantKey, cancellationToken);
         if (entity is null) return null;
         var before = entity.Status;
@@ -130,7 +143,9 @@ public sealed class CommerceComplaintStore(IDbContextFactory<CommerceDbContext> 
         await CommerceAuditWriter.AppendAsync(db, tenantKey, "complaint", entity.Id.ToString("D"), "complaint.answered",
             [new CommerceAuditChange("status", before, status), new CommerceAuditChange("resolution", null, entity.Resolution)], cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return ToView(entity);
+        await transaction.CommitAsync(cancellationToken);
+        return (CommerceComplaintView?)ToView(entity);
+        });
     }
 
     private static string StatusLabel(string status) => status switch

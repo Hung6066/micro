@@ -20,7 +20,8 @@ public sealed record PublicProductDto(
     string PackSize,
     string ImageUrl,
     IReadOnlyList<string> GalleryImageUrls,
-    string SalesUomCode);
+    string SalesUomCode,
+    His.Hope.CommerceService.Application.Orders.CommerceFoodLabel? FoodLabel = null);
 
 /// <summary>
 /// Anonymous storefront catalog. The tenant comes from the request header but only tenants listed
@@ -120,5 +121,6 @@ internal static class CommercePublicCatalogEndpoints
             product.PackSize,
             product.ImageUrl,
             product.GalleryImageUrls ?? [],
-            product.SalesUomCode);
+            product.SalesUomCode,
+            product.FoodLabel);
 }

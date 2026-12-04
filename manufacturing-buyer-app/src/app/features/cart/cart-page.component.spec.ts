@@ -40,12 +40,25 @@ describe("CartPageComponent checkout", () => {
     return api.checkout.calls.allArgs().map(([key]) => key);
   }
 
+  /** Puts the component on the review step with the terms ticked, as a buyer would. */
+  function readyToPlace(): void {
+    component.quote.set({ goodsTotal: 100_000, vatAmount: 7_407, shippingFee: 30_000, total: 130_000, currency: "VND", province: "Đồng Tháp",
+      freeShippingFrom: 1_000_000, remainingForFreeShipping: 900_000, paymentMethods: ["bank_transfer", "cod"], lines: [] });
+    component.paymentMethod = "cod";
+    component.province = "Đồng Tháp";
+    component.addressLine = "Ấp Tây";
+    component.ward = "xã Kim Sơn";
+    component.step.set("review");
+    component.acceptTerms = true;
+  }
+
   it("retries a failed checkout with the same Idempotency-Key, then uses a new key for the next order", () => {
     api.checkout.and.returnValues(
       throwError(() => ({ status: 504 })),
       of({ id: "o1" } as Order),
       of({ id: "o2" } as Order),
     );
+    readyToPlace();
 
     component.checkout();
     expect(component.error()).toBe("buyer.checkout.error");
@@ -56,6 +69,7 @@ describe("CartPageComponent checkout", () => {
     expect(router.navigate).toHaveBeenCalledOnceWith(["/orders", "o1"]);
 
     component.busy.set(false);
+    readyToPlace();
     component.checkout();
 
     const [first, retry, next] = keys();
@@ -65,25 +79,54 @@ describe("CartPageComponent checkout", () => {
   });
 
   it("ignores checkout while a request is in flight", () => {
+    readyToPlace();
     component.busy.set(true);
     component.checkout();
     expect(api.checkout).not.toHaveBeenCalled();
   });
 
-  it("sends the chosen company shipping address instead of a free-text address", () => {
-    api.checkout.and.returnValue(of({ id: "o1" } as Order));
-    component.poNumber = " PO-9 ";
-    component.note = " leave at gate ";
-    component.deliveryAddress = "ignored";
-    component.shippingAddressId = "addr-1";
+  it("does not place the order before the review step or without accepting the terms", () => {
+    readyToPlace();
+    component.acceptTerms = false;
     component.checkout();
-    expect(api.checkout.calls.mostRecent().args[1]).toEqual({ poNumber: "PO-9", note: "leave at gate", shippingAddressId: "addr-1" });
+    component.acceptTerms = true;
+    component.step.set("details");
+    component.checkout();
+    expect(api.checkout).not.toHaveBeenCalled();
   });
 
-  it("sends the trimmed delivery address for a purchase without an address book", () => {
+  it("sends the chosen company shipping address, payment method and accepted terms version", () => {
     api.checkout.and.returnValue(of({ id: "o1" } as Order));
-    component.deliveryAddress = " 12 Nguyen Hue ";
+    readyToPlace();
+    component.poNumber = " PO-9 ";
+    component.note = " leave at gate ";
+    component.shippingAddressId = "addr-1";
+    component.province = "";
     component.checkout();
-    expect(api.checkout.calls.mostRecent().args[1]).toEqual({ poNumber: "", deliveryAddress: "12 Nguyen Hue", note: "" });
+    expect(api.checkout.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({
+      poNumber: "PO-9", note: "leave at gate", shippingAddressId: "addr-1", paymentMethod: "cod", acceptTerms: true, termsVersion: "2026-12-04",
+    }));
+    expect(api.checkout.calls.mostRecent().args[1]).not.toEqual(jasmine.objectContaining({ deliveryAddress: jasmine.anything() }));
+  });
+
+  it("sends the new two-level address with its province for a purchase without an address book", () => {
+    api.checkout.and.returnValue(of({ id: "o1" } as Order));
+    readyToPlace();
+    component.addressLine = " 12 Nguyễn Huệ ";
+    component.ward = " phường Sài Gòn ";
+    component.province = "TP. Hồ Chí Minh";
+    component.checkout();
+    expect(api.checkout.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({
+      deliveryAddress: "12 Nguyễn Huệ, phường Sài Gòn", province: "TP. Hồ Chí Minh",
+    }));
+  });
+
+  it("only allows the review once the address, province, payment method and a shipping quote are set", () => {
+    expect(component.canReview()).toBeFalse();
+    readyToPlace();
+    component.step.set("details");
+    expect(component.canReview()).toBeTrue();
+    component.paymentMethod = "";
+    expect(component.canReview()).toBeFalse();
   });
 });

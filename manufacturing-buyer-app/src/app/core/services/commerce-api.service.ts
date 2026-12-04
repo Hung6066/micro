@@ -16,11 +16,25 @@ export type ProductCatalogItem = HisHopeCommerceProductCatalogItemDto & {
   imageUrl?: string;
   galleryImageUrls?: string[];
   salesUomCode?: string;
+  foodLabel?: FoodLabel | null;
 };
 export type Product = ProductCatalogItem & { unitPrice: number };
 export type Rfq = HisHopeCommerceRfqDto;
 
 /** Storefront product before sign-in: retail (list) price only. */
+/** Food label as printed on the pack (entered by Nacoms from the real label). */
+export interface FoodLabel {
+  ingredients: string;
+  netContent: string;
+  shelfLife: string;
+  storage: string;
+  usage: string;
+  origin: string;
+  manufacturer: string;
+  foodSafetyDeclaration: string;
+  allergens: string;
+}
+
 export interface PublicProduct {
   id: string;
   sku: string;
@@ -35,6 +49,7 @@ export interface PublicProduct {
   imageUrl: string;
   galleryImageUrls: string[];
   salesUomCode: string;
+  foodLabel?: FoodLabel | null;
 }
 
 export interface CartLine {
@@ -67,6 +82,15 @@ export interface Order {
   poNumber?: string;
   deliveryAddress?: string;
   deliveryNote?: string;
+  /** Included in totalAmount. */
+  shippingFee?: number;
+  shippingProvince?: string;
+  /** bank_transfer, cod or company_credit. */
+  paymentMethod?: string;
+  /** Version of the storefront terms the buyer accepted. */
+  termsVersion?: string;
+  organizationId?: string | null;
+  approvalStatus?: string;
 }
 
 export interface Profile {
@@ -89,6 +113,46 @@ export interface CheckoutDetails {
   note?: string;
   /** Address from the company's book; replaces deliveryAddress. */
   shippingAddressId?: string;
+  /** One of the 34 province-level units; decides the shipping fee. */
+  province?: string;
+  paymentMethod?: string;
+  acceptTerms?: boolean;
+  termsVersion?: string;
+}
+
+/** Shown before the buyer confirms: goods, VAT, shipping and the amount to pay. */
+export interface CheckoutQuote {
+  goodsTotal: number;
+  vatAmount: number;
+  shippingFee: number;
+  total: number;
+  currency: string;
+  province: string;
+  freeShippingFrom: number | null;
+  remainingForFreeShipping: number | null;
+  paymentMethods: string[];
+  lines: { productId: string; sku: string; name: string; quantity: number; unitPrice: number; uom?: string | null; lineTotal: number }[];
+}
+
+export interface ShippingProvinces {
+  items: string[];
+  local: string[];
+  localFee: number;
+  otherFee: number;
+  freeFrom: number | null;
+}
+
+export interface Complaint {
+  id: string;
+  orderId: string | null;
+  category: string;
+  message: string;
+  contactPhone: string;
+  status: "open" | "in_progress" | "resolved" | "rejected";
+  resolution: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
 }
 
 export interface BuyerCompanyAddress {
@@ -198,6 +262,27 @@ export class CommerceApiService {
     return this.http.post<Order>(`${this.base}/orders`, details, {
       headers: new HttpHeaders({ "Idempotency-Key": idempotencyKey }),
     });
+  }
+
+  getShippingProvinces() {
+    return this.http.get<ShippingProvinces>(`${this.base}/checkout/provinces`);
+  }
+
+  quoteCheckout(body: { province?: string; shippingAddressId?: string }) {
+    return this.http.post<CheckoutQuote>(`${this.base}/checkout/quote`, body);
+  }
+
+  /** Buyer cancels an order Nacoms has not confirmed yet. */
+  cancelOrder(orderId: string, reason = "") {
+    return this.http.post<Order>(`${this.base}/orders/${encodeURIComponent(orderId)}/cancel`, { reason });
+  }
+
+  createComplaint(body: { orderId?: string | null; category: string; message: string; contactPhone?: string }) {
+    return this.http.post<Complaint>(`${this.base}/complaints`, body);
+  }
+
+  getComplaints() {
+    return this.http.get<{ items: Complaint[] }>(`${this.base}/complaints`);
   }
 
   getOrders() {

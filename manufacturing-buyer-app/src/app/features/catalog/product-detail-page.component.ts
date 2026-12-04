@@ -146,6 +146,19 @@ import { useFallbackImage } from "../../core/utils/product-media.util";
             </dl>
           </section>
 
+          <section class="specs food-label" data-testid="food-label">
+            <h2>{{ 'buyer.label.title' | hhTranslate }}</h2>
+            @if (item.foodLabel; as label) {
+              <dl>
+                @for (field of labelFields; track field) {
+                  @if (label[field]) { <div><dt>{{ 'buyer.label.' + field | hhTranslate }}</dt><dd>{{ label[field] }}</dd></div> }
+                }
+              </dl>
+            } @else {
+              <p class="food-label__missing">{{ 'buyer.label.missing' | hhTranslate }}</p>
+            }
+          </section>
+
           @if (related().length) {
             <section class="related">
               <h2>{{ 'buyer.store.related' | hhTranslate }}</h2>
@@ -205,6 +218,8 @@ import { useFallbackImage } from "../../core/utils/product-media.util";
     .rfq-link strong { color: var(--text-primary); }
     .rfq-link mat-icon { flex: none; color: var(--color-primary); }
     .specs, .related { margin-top: 56px; }
+    .food-label dd { white-space: pre-line; text-align: right; }
+    .food-label__missing { color: var(--text-secondary); }
     .specs h2, .related h2 { margin: 0 0 16px; font-size: 1.35rem; color: var(--text-primary); }
     .specs dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 32px; margin: 0; }
     .specs dl div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border-default); }
@@ -224,6 +239,9 @@ import { useFallbackImage } from "../../core/utils/product-media.util";
   `],
 })
 export class ProductDetailPageComponent implements OnInit {
+  /** Label fields in the order a pre-packaged food label lists them. */
+  readonly labelFields = ["netContent", "ingredients", "allergens", "usage", "storage", "shelfLife", "origin", "manufacturer", "foodSafetyDeclaration"] as const;
+
   private readonly storefront = inject(StorefrontService);
   private readonly cart = inject(CartService);
   private readonly auth = inject(AuthService);

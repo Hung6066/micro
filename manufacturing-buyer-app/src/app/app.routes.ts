@@ -1,6 +1,7 @@
 import { Routes } from "@angular/router";
 import { authGuard } from "./core/guards/auth.guard";
 import { endUserPortalGuard } from "./core/guards/end-user-portal.guard";
+import { LEGAL_PAGES } from "./core/legal/merchant";
 
 // Storefront pages (home, catalog, product, cart, blog, cooperation) are public; checkout,
 // orders, RFQ and account pages require a signed-in end-user buyer.
@@ -82,6 +83,11 @@ export const routes: Routes = [
       import("./features/profile/profile-page.component").then((m) => m.ProfilePageComponent),
   },
   {
+    path: "khieu-nai-cua-toi",
+    canActivate: [authGuard, endUserPortalGuard],
+    loadComponent: () => import("./features/complaints/complaints-page.component").then((m) => m.ComplaintsPageComponent),
+  },
+  {
     path: "notifications",
     canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
@@ -111,6 +117,26 @@ export const routes: Routes = [
     canActivate: [authGuard, endUserPortalGuard],
     loadComponent: () =>
       import("./features/rfq/rfq-page.component").then((m) => m.RfqPageComponent),
+  },
+  // Merchant information and policies required for a website notified to the Ministry of
+  // Industry and Trade (Bộ Công Thương). Policy paths come from LEGAL_PAGES (core/legal/merchant.ts).
+  {
+    path: "lien-he",
+    loadComponent: () =>
+      import("./features/legal/contact-page.component").then((m) => m.ContactPageComponent),
+  },
+  ...LEGAL_PAGES.map((page) => ({
+    path: page.path.slice(1),
+    data: { policy: page.id },
+    loadComponent: () =>
+      import("./features/legal/policy-page.component").then((m) => m.PolicyPageComponent),
+  })),
+  {
+    path: "huy-nhan-tin",
+    loadComponent: () =>
+      import("./features/legal/newsletter-unsubscribe-page.component").then(
+        (m) => m.NewsletterUnsubscribePageComponent,
+      ),
   },
   { path: "**", redirectTo: "home" },
 ];

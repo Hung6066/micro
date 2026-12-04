@@ -8,14 +8,16 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormsModule } from "@angular/forms";
+import { RouterLink } from "@angular/router";
 import { CommerceApiService, Profile } from "../../core/services/commerce-api.service";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
+import { legalPagePath } from "../../core/legal/merchant";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, HisHopeTranslatePipe],
+  imports: [FormsModule, RouterLink, HisHopeTranslatePipe],
   template: `
     <section class="page-shell page-shell--narrow">
       <div class="fx-container">
@@ -32,6 +34,7 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
           <div class="state state--error">{{ error }}</div>
         } @else if (profile) {
           <form class="profile fx-card" (submit)="$event.preventDefault(); save()">
+            <p class="purpose" data-testid="profile-privacy-notice">{{ 'buyer.legal.profile.notice' | hhTranslate }} <a [routerLink]="privacyPath">{{ 'buyer.legal.privacyLink' | hhTranslate }}</a></p>
             <label>{{ 'buyer.profile.name' | hhTranslate }}<input [(ngModel)]="profile.displayName" name="displayName" /></label>
             <label>{{ 'buyer.profile.email' | hhTranslate }}<input [ngModel]="profile.email" name="email" disabled /></label>
             <label>{{ 'buyer.profile.phone' | hhTranslate }}<input [(ngModel)]="profile.phone" name="phone" /></label>
@@ -65,6 +68,8 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
       .privacy { padding: 1.25rem; margin-top: 1rem; max-width: 520px; }
       .privacy h2 { margin: 0 0 0.5rem; font-size: var(--font-size-body); }
       .privacy p { margin: 0 0 0.75rem; color: var(--text-secondary); }
+      .purpose { margin: 0; color: var(--text-secondary); font-size: var(--font-size-caption); }
+      .purpose a { color: var(--color-primary); text-decoration: underline; }
     `,
   ],
 })
@@ -74,6 +79,7 @@ export class ProfilePageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly errors = inject(ApiErrorMessageService);
 
+  readonly privacyPath = legalPagePath("privacy");
   loading = true;
   saving = false;
   profile: Profile | null = null;

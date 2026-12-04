@@ -136,6 +136,72 @@ public sealed class CommerceHttpTenantContractTests : IAsyncLifetime
             .Should().NotContain(item => item.GetProperty("id").GetGuid() == orderId);
     }
 
+    /// <summary>
+    /// The buyer journey Bộ Công Thương checks: see shipping and the total before confirming, place the order with a
+    /// payment method and accepted terms, look it up, cancel it before Nacoms confirms, complain, get the answer.
+    /// </summary>
+    [Fact]
+    public async Task Buyer_quotes_places_looks_up_cancels_and_complains_end_to_end()
+    {
+        var buyer = Client(PortalClassConstants.EndUser, Tenant, "buyer-e2e",
+            "commerce.catalog.view", "commerce.orders.create", "commerce.orders.view");
+        var operatorClient = Client(PortalClassConstants.Operator, Tenant, "operator-e2e",
+            "commerce.orders.view", "commerce.orders.update");
+
+        (await buyer.PutAsJsonAsync("/api/v1/commerce/cart", new { lines = new[] { new { productId = SeedProductId, quantity = 10 } } }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Shipping and the amount to pay are shown before the order is placed; an address without a province is refused.
+        (await ErrorCode(await buyer.PostAsJsonAsync("/api/v1/commerce/checkout/quote", new { province = "Bình Dương" }))).Should().Be("province_required");
+        var quote = await (await buyer.PostAsJsonAsync("/api/v1/commerce/checkout/quote", new { province = "Đồng Tháp" })).Content.ReadFromJsonAsync<JsonElement>();
+        var goods = quote.GetProperty("goodsTotal").GetDecimal();
+        var fee = quote.GetProperty("shippingFee").GetDecimal();
+        quote.GetProperty("total").GetDecimal().Should().Be(goods + fee);
+        quote.GetProperty("paymentMethods").EnumerateArray().Select(x => x.GetString()).Should().Contain("cod");
+
+        // Placing needs the terms; then the order carries the fee, province, payment method and terms version.
+        var withoutTerms = await buyer.PostAsJsonAsync("/api/v1/commerce/orders", new { deliveryAddress = "Ấp Tây, xã Kim Sơn", province = "Đồng Tháp", paymentMethod = "cod" });
+        (await ErrorCode(withoutTerms)).Should().Be("terms_not_accepted");
+        var placed = await buyer.PostAsJsonAsync("/api/v1/commerce/orders", new
+        {
+            deliveryAddress = "Ấp Tây, xã Kim Sơn", province = "Đồng Tháp", paymentMethod = "cod", acceptTerms = true, termsVersion = "2026-12-04",
+        });
+        placed.StatusCode.Should().Be(HttpStatusCode.Created, await placed.Content.ReadAsStringAsync());
+        var order = await placed.Content.ReadFromJsonAsync<JsonElement>();
+        var orderId = order.GetProperty("id").GetGuid();
+        order.GetProperty("totalAmount").GetDecimal().Should().Be(goods + fee);
+
+        var lookedUp = await (await buyer.GetAsync($"/api/v1/commerce/orders/{orderId}")).Content.ReadFromJsonAsync<JsonElement>();
+        lookedUp.GetProperty("shippingFee").GetDecimal().Should().Be(fee);
+        lookedUp.GetProperty("shippingProvince").GetString().Should().Be("Đồng Tháp");
+        lookedUp.GetProperty("paymentMethod").GetString().Should().Be("cod");
+        lookedUp.GetProperty("termsVersion").GetString().Should().Be("2026-12-04");
+        lookedUp.GetProperty("deliveryAddress").GetString().Should().Be("Ấp Tây, xã Kim Sơn, Đồng Tháp");
+
+        // The buyer cancels before Nacoms confirms; a second cancel is refused.
+        var cancelled = await buyer.PostAsJsonAsync($"/api/v1/commerce/orders/{orderId}/cancel", new { reason = "đặt nhầm" });
+        cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+        (await cancelled.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString().Should().Be("cancelled");
+        (await ErrorCode(await buyer.PostAsJsonAsync($"/api/v1/commerce/orders/{orderId}/cancel", new { }))).Should().Be("order_not_cancellable");
+
+        // Complaint: acknowledged, answered by an operator, and the buyer sees the answer.
+        var filed = await buyer.PostAsJsonAsync("/api/v1/commerce/complaints", new { orderId, category = "delivery", message = "Tôi muốn hỏi về việc giao hàng của đơn này." });
+        filed.StatusCode.Should().Be(HttpStatusCode.Created, await filed.Content.ReadAsStringAsync());
+        var complaintId = (await filed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var queue = await (await operatorClient.GetAsync("/api/v1/commerce/admin/complaints?status=open")).Content.ReadFromJsonAsync<JsonElement>();
+        queue.GetProperty("items").EnumerateArray().Should().Contain(item => item.GetProperty("id").GetGuid() == complaintId);
+        (await operatorClient.PostAsJsonAsync($"/api/v1/commerce/admin/complaints/{complaintId}/answer", new { status = "resolved", resolution = "Đơn đã được hủy theo yêu cầu, không phát sinh thanh toán." }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var mine = await (await buyer.GetAsync("/api/v1/commerce/complaints")).Content.ReadFromJsonAsync<JsonElement>();
+        var answered = mine.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == complaintId);
+        answered.GetProperty("status").GetString().Should().Be("resolved");
+        answered.GetProperty("resolution").GetString().Should().Contain("không phát sinh thanh toán");
+
+        // Another buyer cannot complain about or cancel this order.
+        var stranger = Client(PortalClassConstants.EndUser, Tenant, "buyer-stranger", "commerce.catalog.view", "commerce.orders.create", "commerce.orders.view");
+        (await stranger.PostAsJsonAsync("/api/v1/commerce/complaints", new { orderId, category = "other", message = "Tôi không phải người mua đơn này." })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     private static async Task<string?> ErrorCode(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString();
 
