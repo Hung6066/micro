@@ -1,3 +1,4 @@
+import { BankStatementImportComponent } from "./bank-statement-import.component";
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { DecimalPipe } from "@angular/common";
@@ -43,7 +44,7 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTranslatePipe],
+  imports: [BankStatementImportComponent, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTranslatePipe],
   template: `
     <hh-page-layout data-testid="operator-organizations">
       <hh-page-header hhPageHeader
@@ -96,6 +97,7 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
               <hh-action-button kind="secondary" icon="download" (pressed)="download(k)" [label]="'operator.misa.' + k | hhTranslate: k" [disabled]="busy()" />
             }
           </div>
+          <app-bank-statement-import />
           @if (items().length) {
             <ul class="rows">
               @for (org of items(); track org.id) {

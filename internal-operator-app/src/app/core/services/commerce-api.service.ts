@@ -156,6 +156,35 @@ export interface CreditPosition {
   aging: Record<string, number>;
 }
 
+/** One line of a bank statement as read from the operator's CSV; amount is positive for money received. */
+export interface BankStatementLineInput {
+  date: string | null;
+  amount: number;
+  description: string;
+  reference: string;
+}
+
+export interface BankStatementImportReport {
+  dryRun: boolean;
+  matched: number;
+  recorded: number;
+  alreadyRecorded: number;
+  unmatched: number;
+  ambiguous: number;
+  skipped: number;
+  lines: {
+    line: number;
+    status: "matched" | "unmatched" | "ambiguous" | "skipped" | "recorded" | "already_recorded";
+    rule: string;
+    organizationId: string | null;
+    organizationName: string | null;
+    orderId: string | null;
+    amount: number;
+    reference: string;
+    entryId: string | null;
+  }[];
+}
+
 export interface ReceivableEntry {
   id: string;
   kind: string;
@@ -263,6 +292,11 @@ export class CommerceApiService {
 
   recordReceivable(id: string, body: { kind: string; amount: number; reference: string; note: string }) {
     return this.http.post<ReceivableEntry>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/receivables`, body);
+  }
+
+  /** Bank statement lines → payments; dryRun only reports the matches. */
+  importBankStatement(lines: BankStatementLineInput[], dryRun: boolean) {
+    return this.http.post<BankStatementImportReport>(`${this.base}/admin/receivables/bank-statement`, { lines, dryRun });
   }
 
   /** CSV for MISA AMIS import: customers, sales vouchers or receipts of the period. */

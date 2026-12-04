@@ -10,6 +10,11 @@ public sealed record ReceivableEntryRequest(string Kind, decimal Amount, string?
 
 public sealed record CreditReviewRequest(string Decision, string? Reason);
 
+/// <param name="Amount">Money received (credit), positive; debit lines are skipped.</param>
+public sealed record BankStatementLineRequest(string? Reference, DateTimeOffset? Date, decimal Amount, string? Description);
+
+public sealed record BankStatementImportRequest(IReadOnlyList<BankStatementLineRequest> Lines, bool DryRun = true);
+
 /// <summary>
 /// Step 6 of docs/architecture/nacoms-manufacturing/11-cong-ty-buyer.vi.md: a company's receivables and credit
 /// position, recording payments / credit notes / adjustments, and the credit-review queue.
@@ -55,6 +60,26 @@ internal static class CommerceCreditEndpoints
             var entry = await store.RecordAsync(tenantKey, organizationId, kind, amount, request.Reference ?? "", request.Note ?? "", "operator",
                 request.OccurredAt ?? DateTimeOffset.UtcNow, cancellationToken: context.RequestAborted);
             return entry is null ? Problem(StatusCodes.Status404NotFound, "not_found") : Results.Ok(entry);
+        })
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceReceivablesRecord);
+
+        // Bank statement → payments: dry run (default) reports the matches, a real run records them once per bank reference.
+        commerce.MapPost("/admin/receivables/bank-statement", async (HttpContext context, BankStatementImportRequest request) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
+            if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+            if (request.Lines is not { Count: > 0 } || request.Lines.Count > CommerceBankStatementImport.MaxLines ||
+                request.Lines.Any(l => (l.Reference ?? "").Length > 150 || (l.Description ?? "").Length > 1000))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["lines"] = [$"1 to {CommerceBankStatementImport.MaxLines} lines; reference up to 150 and description up to 1000 characters."],
+                });
+            if (context.RequestServices.GetService<CommerceBankStatementImport>() is not { } import)
+                return Problem(StatusCodes.Status503ServiceUnavailable, "credit_needs_database");
+            var report = await import.ImportAsync(tenantKey,
+                request.Lines.Select(l => new BankStatementLine(l.Reference, l.Date, l.Amount, l.Description)).ToArray(),
+                request.DryRun, context.RequestAborted);
+            return Results.Ok(report);
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceReceivablesRecord);
 

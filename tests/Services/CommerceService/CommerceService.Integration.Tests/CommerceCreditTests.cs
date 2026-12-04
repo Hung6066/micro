@@ -39,6 +39,36 @@ public sealed class CommerceCreditTests : IAsyncLifetime
         (await organizations.CreateAsync(new BuyerOrganizationSnapshot(Guid.Empty, Tenant, "KH-" + Guid.NewGuid().ToString("N")[..8], "Credit Co", "",
             "active", "standard", terms, limit, "VND", null, null, "", default, default)))!.Id;
 
+    [Fact]
+    public async Task A_bank_statement_records_each_matched_payment_once()
+    {
+        var created = await organizations.CreateAsync(new BuyerOrganizationSnapshot(Guid.Empty, Tenant, "BANKCO", "Bank Co", "0312345678",
+            "active", "standard", "net30", 100_000_000m, "VND", null, null, "", default, default));
+        var import = new CommerceBankStatementImport(factory, receivables);
+        BankStatementLine[] lines =
+        [
+            new("FT001", DateTimeOffset.UtcNow, 5_000_000m, "CTY BANK CO MST 0312345678 TT CONG NO"),
+            new("FT002", DateTimeOffset.UtcNow, 2_000_000m, "khach le chuyen tien"),
+            new("FT003", DateTimeOffset.UtcNow, -300_000m, "phi ngan hang"),
+        ];
+
+        var dry = await import.ImportAsync(Tenant, lines, dryRun: true, default);
+        dry.Matched.Should().Be(1);
+        dry.Unmatched.Should().Be(1);
+        dry.Skipped.Should().Be(1);
+        (await receivables.PositionAsync(Tenant, created!.Id))!.Balance.Should().Be(0m);
+
+        var real = await import.ImportAsync(Tenant, lines, dryRun: false, default);
+        real.Recorded.Should().Be(1);
+        real.Lines[0].OrganizationId.Should().Be(created.Id);
+        (await receivables.PositionAsync(Tenant, created.Id))!.Balance.Should().Be(-5_000_000m);
+
+        var again = await import.ImportAsync(Tenant, lines, dryRun: false, default);
+        again.Recorded.Should().Be(0);
+        again.AlreadyRecorded.Should().Be(1);
+        (await receivables.PositionAsync(Tenant, created.Id))!.Balance.Should().Be(-5_000_000m);
+    }
+
     private async Task<CommerceOrderView> PlaceAsync(Guid organizationId, decimal total)
     {
         var id = Guid.NewGuid();
