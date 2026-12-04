@@ -464,6 +464,23 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             if (order.RequiredApprovals == 0 && !creditReview)
                 await AddPlacementOutboxAsync(db, @event, order.Currency, cancellationToken);
 
+            // Tell the company's approvers there is an order waiting for them.
+            if (order.RequiredApprovals > 0 && order.OrganizationId is { } approvingOrganizationId &&
+                !await db.Notifications.AnyAsync(x => x.TenantKey == tenantKey && x.Message.Contains(order.Id.ToString("D")), cancellationToken))
+            {
+                var approvers = await db.BuyerMembers.AsNoTracking()
+                    .Where(x => x.TenantKey == tenantKey && x.OrganizationId == approvingOrganizationId && x.Status == "active" &&
+                                (x.Role == "admin" || x.Role == "approver") && x.UserId != order.BuyerUserId)
+                    .Select(x => x.UserId).ToListAsync(cancellationToken);
+                foreach (var approver in approvers)
+                    db.Notifications.Add(new CommerceNotificationEntity
+                    {
+                        Id = Guid.NewGuid(), TenantKey = tenantKey, UserId = approver, Title = "Đơn chờ bạn duyệt",
+                        Message = $"Đơn {order.Id:D} ({order.TotalAmount:N0} {order.Currency}) cần bạn duyệt trong 7 ngày.",
+                        CreatedAt = DateTimeOffset.UtcNow,
+                    });
+            }
+
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
@@ -1201,6 +1218,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
         services.AddSingleton<CommerceOrganizationBackfill>();
         services.AddSingleton<CommerceReceivablesStore>();
+        services.AddHostedService<CommerceApprovalExpiryWorker>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrderApprovalPersistence, PostgresCommerceOrderApprovalPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();

@@ -56,6 +56,7 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
             if (now - order.CreatedAt > CommerceApprovalRules.Expiry)
             {
                 await CancelAsync(db, order, "expired", cancellationToken);
+                Notify(db, order, now, "Đơn hết hạn duyệt", $"Đơn {order.Id.ToString()[..8]} đã bị hủy vì chờ duyệt quá 7 ngày.");
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return (CommerceApprovalOutcome.Expired, null);
@@ -76,6 +77,8 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
             if (!approve)
             {
                 await CancelAsync(db, order, "rejected", cancellationToken);
+                Notify(db, order, now, "Đơn bị từ chối",
+                    $"Đơn {order.Id.ToString()[..8]} đã bị người duyệt của công ty từ chối{(comment.Trim().Length > 0 ? ": " + comment.Trim() : ".")}");
                 outcome = CommerceApprovalOutcome.Rejected;
             }
             else
@@ -107,6 +110,7 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
                         CorrelationId: CommerceAuditContext.CorrelationId,
                         Currency: order.Currency);
                     await PostgresCommerceOrderPersistence.AddPlacementOutboxAsync(db, placed, order.Currency, cancellationToken);
+                    Notify(db, order, now, "Đơn đã được duyệt", $"Đơn {order.Id.ToString()[..8]} đã được duyệt và gửi tới Nacoms.");
                     outcome = CommerceApprovalOutcome.Placed;
                 }
                 else
@@ -169,6 +173,52 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
             .Select(x => new CommerceApprovalDecision(x.ApproverUserId, x.Decision, x.Comment, x.DecidedAt))
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Cancels orders that waited for approval longer than <see cref="CommerceApprovalRules.Expiry"/> and tells
+    /// the person who placed them. Safe on several replicas: each order is re-checked under a row lock.
+    /// </summary>
+    public async Task<int> ExpireOverdueAsync(DateTimeOffset now, int batchSize = 100, CancellationToken cancellationToken = default)
+    {
+        var cutoff = now - CommerceApprovalRules.Expiry;
+        await using var scan = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var candidates = await scan.Orders.AsNoTracking()
+            .Where(x => x.Status == "pending_approval" && x.CreatedAt < cutoff)
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.TenantKey })
+            .Take(Math.Clamp(batchSize, 1, 500))
+            .ToListAsync(cancellationToken);
+        var expired = 0;
+        foreach (var candidate in candidates)
+        {
+            // Background work: the order's tenant scopes the change (RLS app.tenant_key, save-time tenant check).
+            using var tenantScope = His.Hope.AspNetCore.Tenancy.HisHopeTenantScope.Begin(candidate.TenantKey);
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var strategy = db.Database.CreateExecutionStrategy();
+            expired += await strategy.ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM commerce_orders WHERE \"Id\" = {candidate.Id} AND \"TenantKey\" = {candidate.TenantKey} FOR UPDATE", cancellationToken);
+                var order = await db.Orders.SingleOrDefaultAsync(x => x.Id == candidate.Id && x.TenantKey == candidate.TenantKey, cancellationToken);
+                if (order is null || order.Status != "pending_approval" || order.CreatedAt >= cutoff) return 0;
+                await CancelAsync(db, order, "expired", cancellationToken);
+                Notify(db, order, now, "Đơn hết hạn duyệt", $"Đơn {order.Id.ToString()[..8]} đã bị hủy vì chờ duyệt quá 7 ngày.");
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return 1;
+            });
+        }
+        return expired;
+    }
+
+    /// <summary>In-app notification to the person who placed the order (same transaction as the decision).</summary>
+    private static void Notify(CommerceDbContext db, CommerceOrderEntity order, DateTimeOffset now, string title, string message) =>
+        db.Notifications.Add(new CommerceNotificationEntity
+        {
+            Id = Guid.NewGuid(), TenantKey = order.TenantKey, UserId = order.BuyerUserId, Title = title, Message = message, CreatedAt = now,
+        });
 
     private static async Task CancelAsync(CommerceDbContext db, CommerceOrderEntity order, string reason, CancellationToken cancellationToken)
     {

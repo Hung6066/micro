@@ -124,6 +124,26 @@ public sealed class CommerceOrderApprovalTests : IAsyncLifetime
         (await PlacedEventsAsync(orderId)).Should().Be(1);
     }
 
+    [Fact]
+    public async Task Approvers_are_notified_and_overdue_orders_are_cancelled_in_the_background()
+    {
+        var store = new PostgresCommerceOrganizationPersistence(factory);
+        await store.UpsertMemberAsync(organizationId, Tenant, "approver-9", "approver", null);
+        var waiting = await PlaceAsync(requiredApprovals: 1);
+        var overdue = await PlaceAsync(requiredApprovals: 1, createdAt: DateTimeOffset.UtcNow.AddDays(-9));
+
+        await using (var db = factory.CreateDbContext())
+            (await db.Notifications.CountAsync(x => x.UserId == "approver-9" && x.Message.Contains(waiting.ToString("D")))).Should().Be(1);
+
+        (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow)).Should().BeGreaterThanOrEqualTo(1);
+        (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow)).Should().Be(0, "a second run finds nothing left");
+
+        (await orders.GetOrderAsync(overdue, Tenant))!.Status.Should().Be("cancelled");
+        (await orders.GetOrderAsync(waiting, Tenant))!.Status.Should().Be("pending_approval");
+        await using (var db = factory.CreateDbContext())
+            (await db.Notifications.CountAsync(x => x.UserId == "purchaser-1" && x.Title == "Đơn hết hạn duyệt")).Should().BeGreaterThanOrEqualTo(1);
+    }
+
     private sealed class Factory(string connectionString) : IDbContextFactory<CommerceDbContext>
     {
         public CommerceDbContext CreateDbContext() => new(new DbContextOptionsBuilder<CommerceDbContext>().UseNpgsql(connectionString).Options);
