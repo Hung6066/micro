@@ -155,6 +155,12 @@ public static class HisHopePermissions
         public const string RfqCreate = "commerce.rfq.create";
         public const string RfqView = "commerce.rfq.view";
         public const string RfqRespond = "commerce.rfq.respond";
+        /// <summary>Buyer companies: create, edit, status, members, invitations, price tiers.</summary>
+        public const string CustomersManage = "commerce.customers.manage";
+        /// <summary>Release or refuse orders held in credit review.</summary>
+        public const string CreditApprove = "commerce.credit.approve";
+        /// <summary>Record payments, credit notes and adjustments in a company's receivables.</summary>
+        public const string ReceivablesRecord = "commerce.receivables.record";
     }
 
     // ──────────────────────────────────────────────
@@ -295,6 +301,7 @@ public static class HisHopePermissions
         Commerce.CatalogView, Commerce.OrdersCreate, Commerce.OrdersView,
         Commerce.OrdersUpdate, Commerce.ProfileManage, Commerce.NotificationsView,
         Commerce.RfqCreate, Commerce.RfqView, Commerce.RfqRespond,
+        Commerce.CustomersManage, Commerce.CreditApprove, Commerce.ReceivablesRecord,
 
         // Content
         Content.Read, Content.Manage, Content.InquiriesView,
@@ -415,6 +422,9 @@ public static class HisHopePermissions
         new(Commerce.RfqCreate, "Tạo RFQ", "Commerce", "Gửi yêu cầu báo giá"),
         new(Commerce.RfqView, "Xem RFQ", "Commerce", "Xem yêu cầu báo giá"),
         new(Commerce.RfqRespond, "Phản hồi RFQ", "Commerce", "Trả lời báo giá cho buyer"),
+        new(Commerce.CustomersManage, "Quản lý công ty khách hàng", "Commerce", "Tạo/sửa công ty buyer, thành viên, lời mời, hạng giá, điều khoản thanh toán"),
+        new(Commerce.CreditApprove, "Duyệt tín dụng", "Commerce", "Cho đi tiếp hoặc từ chối đơn vượt hạn mức tín dụng"),
+        new(Commerce.ReceivablesRecord, "Ghi nhận công nợ", "Commerce", "Ghi thanh toán, giảm trừ, điều chỉnh công nợ khách hàng"),
 
         // Content
         new(Content.Read, "Xem nội dung", "Content", "Xem nội dung công khai đã publish"),

@@ -82,6 +82,9 @@ public static class AuthorizationPolicyNames
         public const string CommerceRfqCreate = "Permission:commerce.rfq.create";
         public const string CommerceRfqView = "Permission:commerce.rfq.view";
         public const string CommerceRfqRespond = "Permission:commerce.rfq.respond";
+        public const string CommerceCustomersManage = "Permission:commerce.customers.manage";
+        public const string CommerceCreditApprove = "Permission:commerce.credit.approve";
+        public const string CommerceReceivablesRecord = "Permission:commerce.receivables.record";
         public const string ContentRead = "Permission:content.read";
         public const string ContentManage = "Permission:content.manage";
         public const string ContentInquiriesView = "Permission:content.inquiries.view";

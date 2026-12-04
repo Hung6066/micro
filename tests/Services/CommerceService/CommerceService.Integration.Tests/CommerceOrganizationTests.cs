@@ -174,7 +174,7 @@ public sealed class CommerceOrganizationHttpTests : IClassFixture<WebApplication
     [Fact]
     public async Task Operator_creates_a_company_adds_members_and_activates_it()
     {
-        var client = Client(PortalClassConstants.Operator, "commerce.orders.view", "commerce.orders.update");
+        var client = Client(PortalClassConstants.Operator, "commerce.orders.view", "commerce.customers.manage");
 
         var created = await client.PostAsJsonAsync("/api/v1/commerce/admin/organizations", new
         {
@@ -202,7 +202,7 @@ public sealed class CommerceOrganizationHttpTests : IClassFixture<WebApplication
     [Fact]
     public async Task Invalid_company_input_is_rejected()
     {
-        var client = Client(PortalClassConstants.Operator, "commerce.orders.update");
+        var client = Client(PortalClassConstants.Operator, "commerce.customers.manage");
         var response = await client.PostAsJsonAsync("/api/v1/commerce/admin/organizations", new
         {
             code = "KH-X", legalName = "X", taxCode = "123", priceTier = "vip", paymentTerms = "net30",
@@ -215,7 +215,7 @@ public sealed class CommerceOrganizationHttpTests : IClassFixture<WebApplication
     [Fact]
     public async Task Buyers_cannot_manage_companies()
     {
-        var client = Client(PortalClassConstants.EndUser, "commerce.orders.view", "commerce.orders.update");
+        var client = Client(PortalClassConstants.EndUser, "commerce.orders.view", "commerce.customers.manage");
         (await client.GetAsync("/api/v1/commerce/admin/organizations")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await client.PostAsJsonAsync("/api/v1/commerce/admin/organizations", new { code = "K", legalName = "K", priceTier = "standard", paymentTerms = "prepaid" }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);

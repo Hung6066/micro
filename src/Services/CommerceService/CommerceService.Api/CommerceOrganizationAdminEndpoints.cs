@@ -75,7 +75,7 @@ internal static class CommerceOrganizationAdminEndpoints
                 ? Problem(StatusCodes.Status409Conflict, "duplicate_code_or_tax_code")
                 : Results.Created($"/api/v1/commerce/admin/organizations/{created.Id}", created);
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         // Step 2: merge existing buyer profiles into companies. dryRun (default true) reports without writing.
         organizations.MapPost("/backfill", async (HttpContext context, bool? dryRun) =>
@@ -99,7 +99,7 @@ internal static class CommerceOrganizationAdminEndpoints
                 groups = report.Groups,
             });
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapGet("/{organizationId:guid}", async (Guid organizationId, HttpContext context, ICommerceOrganizationPersistence store) =>
         {
@@ -130,7 +130,7 @@ internal static class CommerceOrganizationAdminEndpoints
                 _ => Problem(StatusCodes.Status409Conflict, error),
             };
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapPut("/{organizationId:guid}/status", async (Guid organizationId, HttpContext context, ICommerceOrganizationPersistence store, BuyerOrganizationStatusRequest request) =>
         {
@@ -147,7 +147,7 @@ internal static class CommerceOrganizationAdminEndpoints
                 _ => Problem(StatusCodes.Status409Conflict, error),
             };
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapPut("/{organizationId:guid}/members/{userId}", async (Guid organizationId, string userId, HttpContext context, ICommerceOrganizationPersistence store, BuyerMemberRequest request) =>
         {
@@ -160,7 +160,7 @@ internal static class CommerceOrganizationAdminEndpoints
             context.RequestServices.GetService<CommerceBuyerContextResolver>()?.Forget(tenantKey, userId.Trim());
             return member is null ? Problem(StatusCodes.Status404NotFound, "not_found") : Results.Ok(member);
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapDelete("/{organizationId:guid}/members/{userId}", async (Guid organizationId, string userId, HttpContext context, ICommerceOrganizationPersistence store) =>
         {
@@ -175,15 +175,15 @@ internal static class CommerceOrganizationAdminEndpoints
                 _ => Problem(StatusCodes.Status409Conflict, error),
             };
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapPost("/{organizationId:guid}/addresses", (Guid organizationId, HttpContext context, ICommerceOrganizationPersistence store, BuyerAddressRequest request) =>
             SaveAddressAsync(organizationId, Guid.Empty, context, store, request))
-            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         organizations.MapPut("/{organizationId:guid}/addresses/{addressId:guid}", (Guid organizationId, Guid addressId, HttpContext context, ICommerceOrganizationPersistence store, BuyerAddressRequest request) =>
             SaveAddressAsync(organizationId, addressId, context, store, request))
-            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
     }
 
     private static async Task<IResult> SaveAddressAsync(Guid organizationId, Guid addressId, HttpContext context, ICommerceOrganizationPersistence store, BuyerAddressRequest request)

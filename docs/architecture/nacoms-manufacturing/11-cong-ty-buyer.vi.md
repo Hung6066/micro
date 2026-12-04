@@ -370,7 +370,7 @@ Ghi chú triển khai bước 5:
 
 Ghi chú triển khai bước 6:
 - Cổng tín dụng chạy trong transaction lưu đơn (và ở lần duyệt cuối của buyer), dưới khóa advisory theo công ty: chỉ công ty trả sau (`net15/30/60`); vượt hạn mức hoặc có nợ quá hạn → `credit_review`, không phát `OrderPlaced`.
-- Quyền duyệt tín dụng và ghi công nợ tạm dùng `commerce.orders.update`; các quyền riêng `commerce.credit.approve`, `commerce.receivables.record` cần seed qua migration IdentityService (làm cùng bước 3).
+- Quyền riêng (migration IdentityService `20261204120000_SeedCommerceCustomerAndCreditPermissions`): `commerce.customers.manage` (công ty, thành viên, lời mời, hạng giá, backfill), `commerce.credit.approve` (duyệt tín dụng), `commerce.receivables.record` (ghi công nợ). Migration cấp cả ba cho mọi vai trò đang có `commerce.orders.update`, nên không ai mất quyền; quản trị có thể thu hẹp sau. Xem công nợ và hàng đợi vẫn cần `commerce.orders.view`.
 - Saga thanh toán hiện vẫn chạy cho mọi đơn khi đơn được đặt; với công ty trả sau, nên tắt bước thu tiền ngay — việc cần làm khi nối Billing thật.
 
 Ghi chú triển khai bước 3 (thay cho bảng `commerce_buyer_invitations` trong thiết kế ban đầu: token mời là token đặt lại mật khẩu do Identity phát, Commerce thêm thành viên ngay khi Identity trả `userId`):

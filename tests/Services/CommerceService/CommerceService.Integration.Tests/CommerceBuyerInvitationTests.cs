@@ -48,7 +48,7 @@ public sealed class CommerceBuyerInvitationTests : IClassFixture<WebApplicationF
     public async Task An_operator_invites_a_new_person_who_joins_with_the_role()
     {
         var org = await CompanyAsync("admin-op");
-        var operatorClient = Client(PortalClassConstants.Operator, "operator-1", "commerce.orders.update", "commerce.orders.view");
+        var operatorClient = Client(PortalClassConstants.Operator, "operator-1", "commerce.customers.manage", "commerce.orders.view");
 
         var response = await operatorClient.PostAsJsonAsync($"/api/v1/commerce/admin/organizations/{org}/invitations",
             new { email = "lan@taman.vn", displayName = "Nguyễn Lan", role = "approver", spendingLimit = 50_000_000m });
@@ -78,7 +78,7 @@ public sealed class CommerceBuyerInvitationTests : IClassFixture<WebApplicationF
     {
         var org = await CompanyAsync("admin-b");
         _provisioner.FailNextWith = "identity_unavailable";
-        var response = await Client(PortalClassConstants.Operator, "operator-1", "commerce.orders.update")
+        var response = await Client(PortalClassConstants.Operator, "operator-1", "commerce.customers.manage")
             .PostAsJsonAsync($"/api/v1/commerce/admin/organizations/{org}/invitations", new { email = "fail@taman.vn", role = "viewer" });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadGateway);

@@ -56,7 +56,7 @@ internal static class CommerceCreditEndpoints
                 request.OccurredAt ?? DateTimeOffset.UtcNow, cancellationToken: context.RequestAborted);
             return entry is null ? Problem(StatusCodes.Status404NotFound, "not_found") : Results.Ok(entry);
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceReceivablesRecord);
 
         // MISA AMIS import files: customers, sales (shipped company orders) and receipts, as CSV.
         commerce.MapGet("/admin/accounting/export/{kind}", async (string kind, HttpContext context, DateTimeOffset? from, DateTimeOffset? to) =>
@@ -106,7 +106,7 @@ internal static class CommerceCreditEndpoints
             var order = await approvals.DecideCreditReviewAsync(orderId, tenantKey, decision == "approve", reason, DateTimeOffset.UtcNow, context.RequestAborted);
             return order is null ? Problem(StatusCodes.Status409Conflict, "order_not_in_credit_review") : Results.Ok(new { order.Id, order.Status });
         })
-        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCreditApprove);
     }
 
     private static IResult Problem(int status, string errorCode) =>

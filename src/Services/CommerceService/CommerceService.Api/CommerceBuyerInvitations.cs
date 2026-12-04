@@ -135,7 +135,7 @@ internal static class CommerceBuyerInvitationEndpoints
     {
         commerce.MapPost("/admin/organizations/{organizationId:guid}/invitations", (Guid organizationId, HttpContext context, BuyerInvitationRequest request) =>
             InviteAsync(context, organizationId, request))
-            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+            .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         commerce.MapPost("/organization/invitations", async (HttpContext context, CommerceBuyerContextResolver buyers, BuyerInvitationRequest request) =>
         {

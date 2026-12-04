@@ -164,7 +164,7 @@ internal static class CommerceCustomerEndpoints
         })
         .RequireAuthorization(
             CommerceAuthorizationPolicies.OperatorFulfill,
-            AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+            AuthorizationPolicyNames.Permissions.CommerceCustomersManage);
 
         commerce.MapGet("/notifications", async (
             HttpContext context,

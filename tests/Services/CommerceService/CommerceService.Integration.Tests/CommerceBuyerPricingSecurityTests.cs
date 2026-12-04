@@ -112,7 +112,7 @@ public sealed class CommerceBuyerPricingSecurityTests : IClassFixture<WebApplica
     [Fact]
     public async Task Operator_sets_a_buyer_price_tier()
     {
-        var client = CreateClient(PortalClassConstants.Operator, "operator-1", ["commerce.orders.update"]);
+        var client = CreateClient(PortalClassConstants.Operator, "operator-1", ["commerce.customers.manage"]);
 
         var response = await client.PutAsJsonAsync("/api/v1/commerce/admin/customers/buyer-b/price-tier", new { priceTier = "Wholesale" });
 
@@ -123,7 +123,7 @@ public sealed class CommerceBuyerPricingSecurityTests : IClassFixture<WebApplica
     [Fact]
     public async Task Operator_price_tier_rejects_an_unknown_tier()
     {
-        var client = CreateClient(PortalClassConstants.Operator, "operator-1", ["commerce.orders.update"]);
+        var client = CreateClient(PortalClassConstants.Operator, "operator-1", ["commerce.customers.manage"]);
 
         var response = await client.PutAsJsonAsync("/api/v1/commerce/admin/customers/buyer-c/price-tier", new { priceTier = "vip" });
 
