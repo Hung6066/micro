@@ -1836,6 +1836,197 @@ namespace ManufacturingService.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingLotShipmentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuyerUserId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("OrderedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("OrderedUom")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid?>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PoNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReservationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SalesOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ShipTo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("ShippedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("TenantKey", "LotId");
+
+                    b.HasIndex("TenantKey", "SalesOrderId");
+
+                    b.HasIndex("TenantKey", "ShippedAt");
+
+                    b.ToTable("manufacturing_lot_shipments", null, t =>
+                        {
+                            t.Property("Id")
+                                .HasColumnName("id");
+
+                            t.Property("BuyerUserId")
+                                .HasColumnName("buyer_user_id");
+
+                            t.Property("CustomerId")
+                                .HasColumnName("customer_id");
+
+                            t.Property("CustomerName")
+                                .HasColumnName("customer_name");
+
+                            t.Property("EventId")
+                                .HasColumnName("event_id");
+
+                            t.Property("LotId")
+                                .HasColumnName("lot_id");
+
+                            t.Property("OrderNumber")
+                                .HasColumnName("order_number");
+
+                            t.Property("OrderedQuantity")
+                                .HasColumnName("ordered_quantity");
+
+                            t.Property("OrderedUom")
+                                .HasColumnName("ordered_uom");
+
+                            t.Property("OrganizationId")
+                                .HasColumnName("organization_id");
+
+                            t.Property("PoNumber")
+                                .HasColumnName("po_number");
+
+                            t.Property("Quantity")
+                                .HasColumnName("quantity");
+
+                            t.Property("ReceivedAt")
+                                .HasColumnName("received_at");
+
+                            t.Property("ReservationId")
+                                .HasColumnName("reservation_id");
+
+                            t.Property("SalesOrderId")
+                                .HasColumnName("sales_order_id");
+
+                            t.Property("ShipTo")
+                                .HasColumnName("ship_to");
+
+                            t.Property("ShippedAt")
+                                .HasColumnName("shipped_at");
+
+                            t.Property("Sku")
+                                .HasColumnName("sku");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
+
+                            t.Property("Uom")
+                                .HasColumnName("uom");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingLotStatusHistoryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7176,6 +7367,14 @@ namespace ManufacturingService.Api.Migrations
                         .HasForeignKey("LotId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ManufacturingLotShipmentEntity", b =>
+                {
+                    b.HasOne("ManufacturingLotEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ManufacturingLotStatusHistoryEntity", b =>

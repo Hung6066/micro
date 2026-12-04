@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 /// Recall report and mock recall drills (plan item 2.3). The report walks one step back and one step
 /// forward from a lot over the transformation genealogy, production batches and purchase receipts,
 /// and reuses <see cref="ManufacturingTraceabilityReadStore.GetRecallImpact"/> for the full downstream
-/// set whose commerce allocations are listed.
+/// set whose commerce allocations and shipments (<see cref="ManufacturingLotShipmentStore"/>) are listed.
 /// </summary>
 public sealed class ManufacturingRecallStore(
     IDbContextFactory<ManufacturingDbContext> dbFactory,
@@ -160,23 +160,40 @@ public sealed class ManufacturingRecallStore(
                 r.LotId == lotId ? "starting" : "downstream", r.Quantity, r.Uom, r.Status, r.CreatedAt);
         }).ToList();
 
+        // What actually left the factory (Commerce.OrderShipped.v1), for the lot and everything made from it.
+        var shipmentRows = await db.LotShipments.AsNoTracking().TagUseCase("Manufacturing.Recall.GetShipments")
+            .Where(x => x.TenantKey == tenantKey && x.LotId.HasValue && impactedLotIds.Contains(x.LotId.Value))
+            .OrderBy(x => x.ShippedAt).ThenBy(x => x.OrderNumber)
+            .ToListAsync(cancellationToken);
+        var shipments = shipmentRows.Select(x =>
+        {
+            var impacted = impactedLots[x.LotId!.Value];
+            return new RecallReportShipmentDto(x.SalesOrderId, x.OrderNumber, x.CustomerId, x.CustomerName, x.ShipTo, x.ShippedAt,
+                x.LotId.Value, impacted.LotCode, impacted.Sku, x.LotId == lotId ? "starting" : "downstream", x.Quantity, x.Uom);
+        }).ToList();
+        var shipped = shipmentRows.Where(x => x.LotId == lotId).Sum(x => x.Quantity);
+
         var consumedInProduction = consuming.SelectMany(t => t.Inputs).Where(i => i.LotId == lotId).Sum(i => i.Quantity);
         var inbound = await db.InventoryTransactions.AsNoTracking()
             .Where(x => x.TenantKey == tenantKey && x.LotId == lotId && InboundTransactionTypes.Contains(x.TransactionType))
             .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;
-        var produced = inbound > 0 ? inbound : lot.Quantity + consumedInProduction;
-        var allocated = salesReservations.Where(x => x.LotId == lotId && x.Status != ManufacturingStatusCodes.Released).Sum(x => x.Quantity);
+        // Without inbound transactions (legacy data) rebuild what was made from what is left, used and shipped.
+        var produced = inbound > 0 ? inbound : lot.Quantity + consumedInProduction + shipped;
+        // Open allocations only: a shipped reservation is Consumed and counts in QuantityShipped instead.
+        var allocated = salesReservations.Where(x => x.LotId == lotId && x.Status == "Reserved").Sum(x => x.Quantity);
         var totals = new RecallReportTotalsDto(lot.Uom, produced, consumedInProduction, lot.Quantity, allocated,
             inputLots.Select(x => x.LotId).Distinct().Count(), outputLots.Select(x => x.LotId).Distinct().Count(),
             supplierReceipts.Select(x => x.SupplierId).Distinct().Count(), impact.Lots.Count(x => x.LotId != lotId),
-            customerOrders.Select(x => x.SalesOrderId).Distinct().Count());
+            customerOrders.Select(x => x.SalesOrderId).Distinct().Count(),
+            shipped, shipments.Select(x => x.SalesOrderId).Distinct().Count(),
+            shipments.Select(x => x.CustomerId).Distinct(StringComparer.Ordinal).Count());
 
         var lotDto = new RecallReportLotDto(lot.Id, lot.Sku, lot.LotCode, lot.LotType, lot.Disposition, lot.QualityStatus, lot.Quantity, lot.Uom,
             lot.ManufacturedOn, lot.BestBefore, lot.ReceivedAt, lot.SourceLotCode);
         return new RecallReportDto(tenantKey, lotDto,
             new RecallReportBackwardDto(producedBy, inputLots, supplierReceipts),
             new RecallReportForwardDto(outputLots, forwardBatches),
-            customerOrders, impact.Lots, totals, DateTimeOffset.UtcNow, generatedBy);
+            customerOrders, impact.Lots, totals, DateTimeOffset.UtcNow, generatedBy, shipments);
     }
 
     public async Task<(RecallDrillDto? Drill, string? Error)> StartRecallDrillAsync(string tenantKey, string actor, StartRecallDrillRequest request, CancellationToken cancellationToken)

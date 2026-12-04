@@ -58,6 +58,9 @@ public sealed class CommerceOrderConsumer(
         channel.QueueBind(Queue, Exchange, RoutingKey);
         // Cancellations share the queue so one consumer, under one per-order lock, sees both events.
         channel.QueueBind(Queue, Exchange, CommerceMessagingContract.OrderCancelledRoutingKey);
+        // Plan 2.3: shipments share the queue too, so a shipment is applied after the allocation of
+        // the same order that was published before it.
+        channel.QueueBind(Queue, Exchange, CommerceMessagingContract.OrderShippedRoutingKey);
         channel.BasicQos(0, 10, false);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
@@ -71,6 +74,14 @@ public sealed class CommerceOrderConsumer(
                 if (string.Equals(args.RoutingKey, CommerceMessagingContract.OrderCancelledRoutingKey, StringComparison.Ordinal))
                 {
                     await HandleCancellationAsync(args.BasicProperties.Headers, content, stoppingToken);
+                    channel.BasicAck(args.DeliveryTag, multiple: false);
+                    ManufacturingMetrics.RecordConsumerProcessed(Queue);
+                    return;
+                }
+
+                if (string.Equals(args.RoutingKey, CommerceMessagingContract.OrderShippedRoutingKey, StringComparison.Ordinal))
+                {
+                    await HandleShipmentAsync(args.BasicProperties.Headers, content, stoppingToken);
                     channel.BasicAck(args.DeliveryTag, multiple: false);
                     ManufacturingMetrics.RecordConsumerProcessed(Queue);
                     return;
@@ -203,6 +214,54 @@ public sealed class CommerceOrderConsumer(
             logger.LogInformation(
                 "Commerce order {OrderId} cancelled: released {ReservationCount} reservation(s)",
                 cancelled.OrderId, released);
+            await delivery.CompleteAsync(stoppingToken);
+        }
+        catch
+        {
+            await delivery.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Records which lots left the factory to which customer (plan 2.3, recall report "shipped").
+    /// A redelivered event is a no-op (inbox, then the shipment receipt).
+    /// </summary>
+    private async Task HandleShipmentAsync(
+        IDictionary<string, object>? headers,
+        string content,
+        CancellationToken stoppingToken)
+    {
+        IntegrationEventTransportHeaders.Validate(headers, CommerceMessagingContract.OrderShippedRoutingKey);
+        var shipped = JsonSerializer.Deserialize<CommerceOrderShippedV1>(content, JsonOptions)
+            ?? throw new InvalidOperationException("commerce_order_shipped_event_empty");
+        if (shipped.EventId == Guid.Empty || shipped.OrderId == Guid.Empty)
+            throw new InvalidOperationException("commerce_order_shipped_event_identity_missing");
+
+        using var document = JsonDocument.Parse(content);
+        var tenantKey = ManufacturingAnalyticsConsumer.ResolveEnvelopeTenant(headers, document.RootElement);
+        if (!string.Equals(shipped.TenantKey?.Trim(), tenantKey, StringComparison.Ordinal))
+            throw new ManufacturingEventValidationException("event_tenant_mismatch");
+
+        using var scope = scopeFactory.CreateScope();
+        var delivery = await InboxDeliveryGuard.TryBeginAsync(
+            scope.ServiceProvider.GetRequiredService<IInboxStore>(), shipped.EventId, Queue, stoppingToken);
+        if (delivery is null)
+            return;
+
+        try
+        {
+            int recorded;
+            using (HisHopeTenantScope.Begin(tenantKey))
+            {
+                recorded = await scope.ServiceProvider
+                    .GetRequiredService<ManufacturingLotShipmentStore>()
+                    .RecordCommerceShipmentAsync(shipped, stoppingToken);
+            }
+
+            logger.LogInformation(
+                "Commerce order {OrderId} shipped: recorded {ShipmentRowCount} lot shipment row(s)",
+                shipped.OrderId, recorded);
             await delivery.CompleteAsync(stoppingToken);
         }
         catch

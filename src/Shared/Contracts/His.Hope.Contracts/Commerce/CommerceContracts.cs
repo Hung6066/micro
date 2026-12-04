@@ -12,6 +12,12 @@ public static class CommerceMessagingContract
     /// <summary>Commerce → Manufacturing: an operator cancelled the order; release its stock.</summary>
     public const string OrderCancelledRoutingKey = "Commerce.OrderCancelled.v1";
 
+    /// <summary>
+    /// Commerce → Manufacturing: the order left the warehouse (an operator moved it to "shipped").
+    /// Manufacturing records which lots went to which customer, for the recall report (plan 2.3).
+    /// </summary>
+    public const string OrderShippedRoutingKey = "Commerce.OrderShipped.v1";
+
     /// <summary>Manufacturing → Commerce: the product master (SKU, name, base UOM, active) changed.</summary>
     public const string ProductChangedRoutingKey = "Manufacturing.ProductChanged.v1";
 
@@ -50,6 +56,44 @@ public sealed record CommerceOrderCancelledV1(
     string TenantKey,
     string? CancelledBy = null,
     string? CorrelationId = null);
+
+/// <summary>
+/// Emitted, in the same transaction as the order's move to "shipped" (the only point where Commerce marks
+/// an order as shipped; one shipment per order, no partial shipments). Carries what a recall needs to
+/// reach the customer: who received the goods, where, when, and the SKUs and quantities.
+/// </summary>
+/// <param name="OrderNumber">Short order reference shown to buyers and operators (first 8 hex digits of the id, upper case).</param>
+/// <param name="CustomerId">Buyer company id when the order was placed for a company, otherwise the buyer user id.</param>
+/// <param name="CustomerName">Display name of the customer at the time of shipping (company legal name, or the buyer's profile).</param>
+/// <param name="ShipTo">Delivery address summary from the order; null when the order had none.</param>
+public sealed record CommerceOrderShippedV1(
+    Guid EventId,
+    int SchemaVersion,
+    DateTimeOffset OccurredAt,
+    Guid OrderId,
+    string TenantKey,
+    string OrderNumber,
+    string CustomerId,
+    string CustomerName,
+    string BuyerUserId,
+    Guid? OrganizationId,
+    string? ShipTo,
+    DateTimeOffset ShippedAt,
+    IReadOnlyList<CommerceOrderShippedLineV1> Lines,
+    string? PoNumber = null,
+    string? ShippedBy = null,
+    string? CorrelationId = null);
+
+/// <param name="Quantity">Quantity shipped, in <paramref name="Uom"/> (the unit the buyer ordered in).</param>
+/// <param name="LotIds">
+/// Manufacturing lots the line was picked from, when Commerce knows them. Commerce does not track lots
+/// today, so this is null and Manufacturing resolves the lots from the stock it reserved for the order.
+/// </param>
+public sealed record CommerceOrderShippedLineV1(
+    string Sku,
+    decimal Quantity,
+    string? Uom = null,
+    IReadOnlyList<Guid>? LotIds = null);
 
 /// <param name="Uom">
 /// Unit the buyer ordered in (a Manufacturing UOM code, e.g. "bag"). Manufacturing converts it to the

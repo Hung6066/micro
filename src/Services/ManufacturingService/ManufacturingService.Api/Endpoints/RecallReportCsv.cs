@@ -36,10 +36,12 @@ internal static class RecallReportCsv
         Row(csv, "Tổng hợp (Totals)");
         Row(csv, "ĐVT (UOM)", "Đã sản xuất/nhận (Produced)", "Đã dùng cho sản xuất (Consumed)", "Tồn kho (In stock)",
             "Đã phân bổ cho đơn hàng (Allocated)", "Lô đầu vào (Input lots)", "Lô đầu ra (Output lots)",
-            "Nhà cung cấp (Suppliers)", "Lô hạ nguồn (Downstream lots)", "Đơn hàng (Customer orders)");
+            "Nhà cung cấp (Suppliers)", "Lô hạ nguồn (Downstream lots)", "Đơn hàng (Customer orders)",
+            "Đã giao (Shipped)", "Đơn đã giao (Shipped orders)", "Khách hàng đã nhận (Customers shipped to)");
         Row(csv, totals.Uom, Number(totals.QuantityProduced), Number(totals.QuantityConsumedInProduction), Number(totals.QuantityInStock),
             Number(totals.QuantityAllocated), Count(totals.InputLotCount), Count(totals.OutputLotCount),
-            Count(totals.SupplierCount), Count(totals.DownstreamLotCount), Count(totals.CustomerOrderCount));
+            Count(totals.SupplierCount), Count(totals.DownstreamLotCount), Count(totals.CustomerOrderCount),
+            Number(totals.QuantityShipped), Count(totals.ShippedOrderCount), Count(totals.ShippedCustomerCount));
         csv.Append("\r\n");
 
         Row(csv, "Một bước trước: quá trình tạo ra lô (One step back: produced by)");
@@ -88,6 +90,14 @@ internal static class RecallReportCsv
         foreach (var order in report.CustomerOrders)
             Row(csv, order.SalesOrderId.ToString(), order.CustomerId, Time(order.OrderPlacedAt), order.LotCode, order.Sku, order.Relation,
                 Number(order.Quantity), order.Uom, order.ReservationStatus, Time(order.ReservedAt));
+        csv.Append("\r\n");
+
+        Row(csv, "Đã giao cho khách hàng (Shipped to customers)");
+        Row(csv, "Đơn hàng (Order)", "Mã đơn hệ thống (Order ID)", "Mã khách hàng (Customer ID)", "Khách hàng (Customer)",
+            "Địa chỉ giao (Ship to)", "Ngày giao UTC (Shipped at)", "Mã lô (Lot)", "SKU", "Quan hệ (Relation)", "Số lượng (Quantity)", "ĐVT (UOM)");
+        foreach (var shipment in report.Shipments ?? [])
+            Row(csv, shipment.OrderNumber, shipment.SalesOrderId.ToString(), shipment.CustomerId, shipment.CustomerName, shipment.ShipTo,
+                Time(shipment.ShippedAt), shipment.LotCode, shipment.Sku, shipment.Relation, Number(shipment.Quantity), shipment.Uom);
         csv.Append("\r\n");
 
         Row(csv, "Toàn bộ lô hạ nguồn bị ảnh hưởng (Downstream impact)");

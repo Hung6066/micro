@@ -105,6 +105,69 @@ public sealed class RecallReportHttpTests(RecallReportHttpFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task Shipped_order_appears_in_the_shipped_section_of_the_finished_and_raw_lot_reports_and_the_csv()
+    {
+        var chain = await fixture.SeedChainAsync(TenantA);
+        var finishedSku = "FG-MANGO-" + chain.FinishedLotCode["LOT-FG-".Length..];
+        var shippedAt = DateTimeOffset.UtcNow.AddHours(-2);
+        var shipped = new CommerceOrderShippedV1(
+            Guid.NewGuid(), 1, shippedAt, chain.SalesOrderId, TenantA, chain.SalesOrderId.ToString("N")[..8].ToUpperInvariant(),
+            "c0ffee00-0000-0000-0000-000000000001", "Công ty TNHH Bách Hóa Xanh", chain.BuyerUserId, null,
+            "12 Nguyễn Huệ, Quận 1, TP.HCM", shippedAt, [new CommerceOrderShippedLineV1(finishedSku, 12, "kg")]);
+
+        (await fixture.RecordShipmentAsync(shipped)).Should().Be(1);
+        // Redelivery, and a second event for the same order, change nothing.
+        (await fixture.RecordShipmentAsync(shipped)).Should().Be(0);
+        (await fixture.RecordShipmentAsync(shipped with { EventId = Guid.NewGuid() })).Should().Be(0);
+
+        var finished = await fixture.GetJsonAsync<RecallReportDto>($"{Base}/lots/{chain.FinishedLotId}/recall-report", TenantA, "qa-reader", Inspect);
+        var shipment = finished.Shipments.Should().ContainSingle().Subject;
+        shipment.SalesOrderId.Should().Be(chain.SalesOrderId);
+        shipment.OrderNumber.Should().Be(shipped.OrderNumber);
+        shipment.CustomerId.Should().Be(shipped.CustomerId);
+        shipment.CustomerName.Should().Be("Công ty TNHH Bách Hóa Xanh");
+        shipment.ShipTo.Should().Be("12 Nguyễn Huệ, Quận 1, TP.HCM");
+        shipment.ShippedAt.Should().BeCloseTo(shippedAt, TimeSpan.FromMilliseconds(1));
+        shipment.LotCode.Should().Be(chain.FinishedLotCode);
+        shipment.Relation.Should().Be("starting");
+        shipment.Quantity.Should().Be(12m);
+        shipment.Uom.Should().Be("kg");
+        finished.Totals.QuantityProduced.Should().Be(30m);
+        finished.Totals.QuantityShipped.Should().Be(12m);
+        // Shipping deducted the stock once (despite the redeliveries) and consumed the reservation.
+        finished.Lot.QuantityOnHand.Should().Be(18m);
+        finished.Totals.QuantityInStock.Should().Be(18m);
+        finished.Totals.QuantityAllocated.Should().Be(0m, "the shipped reservation is no longer an open allocation");
+        finished.CustomerOrders.Should().ContainSingle(x => x.SalesOrderId == chain.SalesOrderId).Which.ReservationStatus.Should().Be("Consumed");
+        await fixture.ExecuteAsync(TenantA, async db =>
+        {
+            var ships = await db.InventoryTransactions.Where(x => x.LotId == chain.FinishedLotId && x.TransactionType == "Ship").ToListAsync();
+            ships.Should().ContainSingle().Which.Quantity.Should().Be(12m);
+            ships[0].TenantKey.Should().Be(TenantA);
+        });
+        finished.Totals.ShippedOrderCount.Should().Be(1);
+        finished.Totals.ShippedCustomerCount.Should().Be(1);
+
+        // From the raw material the same delivery is downstream; none of the raw lot itself was shipped.
+        var raw = await fixture.GetJsonAsync<RecallReportDto>($"{Base}/lots/{chain.RawLotId}/recall-report", TenantA, "qa-reader", Inspect);
+        raw.Shipments.Should().ContainSingle().Which.Relation.Should().Be("downstream");
+        raw.Totals.QuantityShipped.Should().Be(0m);
+        raw.Totals.ShippedCustomerCount.Should().Be(1);
+
+        var csv = await fixture.SendAsync(HttpMethod.Get, $"{Base}/lots/{chain.RawLotId}/recall-report.csv", TenantA, "qa-reader", Inspect);
+        var text = Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync());
+        text.Should().Contain("Đã giao cho khách hàng (Shipped to customers)");
+        text.Should().Contain("Công ty TNHH Bách Hóa Xanh");
+        text.Should().Contain(shipped.OrderNumber);
+
+        // Another tenant sees none of it.
+        var chainB = await fixture.SeedChainAsync(TenantB);
+        var reportB = await fixture.GetJsonAsync<RecallReportDto>($"{Base}/lots/{chainB.FinishedLotId}/recall-report", TenantB, "other-qa", Inspect);
+        reportB.Shipments.Should().BeEmpty();
+        reportB.Totals.QuantityShipped.Should().Be(0m);
+    }
+
+    [Fact]
     public async Task Csv_export_is_utf8_with_bom_and_starts_with_the_lot_user_and_time_header()
     {
         var chain = await fixture.SeedChainAsync(TenantA);
@@ -310,6 +373,13 @@ public sealed class RecallReportHttpFixture : IAsyncLifetime
         var response = await SendAsync(HttpMethod.Get, url, tenant, user, permissions);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<T>(RecallReportHttpTests.Json))!;
+    }
+
+    /// <summary>What CommerceOrderConsumer does with a Commerce.OrderShipped.v1 delivery.</summary>
+    public async Task<int> RecordShipmentAsync(CommerceOrderShippedV1 shipped)
+    {
+        using var tenantScope = HisHopeTenantScope.Begin(shipped.TenantKey);
+        return await factory.Services.GetRequiredService<ManufacturingLotShipmentStore>().RecordCommerceShipmentAsync(shipped);
     }
 
     public async Task ExecuteAsync(string tenant, Func<ManufacturingDbContext, Task> action)

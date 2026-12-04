@@ -67,6 +67,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
     public DbSet<ManufacturingSopArtifactAcknowledgmentEntity> SopArtifactAcknowledgments => Set<ManufacturingSopArtifactAcknowledgmentEntity>();
     public DbSet<ManufacturingBusinessSignatureEntity> BusinessSignatures => Set<ManufacturingBusinessSignatureEntity>();
     public DbSet<ManufacturingRecallDrillEntity> RecallDrills => Set<ManufacturingRecallDrillEntity>();
+    public DbSet<ManufacturingLotShipmentEntity> LotShipments => Set<ManufacturingLotShipmentEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -816,6 +817,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
         });
 
         modelBuilder.Entity<ManufacturingRecallDrillEntity>(ManufacturingRecallDrillEntity.Configure);
+        modelBuilder.Entity<ManufacturingLotShipmentEntity>(ManufacturingLotShipmentEntity.Configure);
 
         HisHopeDataConventions.Apply(
             modelBuilder,

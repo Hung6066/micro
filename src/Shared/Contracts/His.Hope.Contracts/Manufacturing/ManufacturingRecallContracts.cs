@@ -4,7 +4,8 @@ namespace His.Hope.Contracts.Manufacturing;
 /// Recall report for one lot (ISO 22000 / FSSC 22000 / BRCGS traceability): the lot itself, one step
 /// back (what went into it and who supplied it), one step forward (what it went into), the commerce
 /// orders its stock (or stock made from it) was allocated to, and totals. Built on the recall-impact
-/// walk, which supplies <see cref="DownstreamImpact"/>.
+/// walk, which supplies <see cref="DownstreamImpact"/>. <see cref="Shipments"/> lists what was actually
+/// delivered to customers (from Commerce.OrderShipped.v1), as opposed to only allocated.
 /// </summary>
 public sealed record RecallReportDto(
     string TenantKey,
@@ -15,7 +16,8 @@ public sealed record RecallReportDto(
     IReadOnlyList<RecallImpactLotDto> DownstreamImpact,
     RecallReportTotalsDto Totals,
     DateTimeOffset GeneratedAt,
-    string GeneratedBy);
+    string GeneratedBy,
+    IReadOnlyList<RecallReportShipmentDto>? Shipments = null);
 
 public sealed record RecallReportLotDto(
     Guid LotId,
@@ -132,7 +134,29 @@ public sealed record RecallReportCustomerOrderDto(
     string ReservationStatus,
     DateTimeOffset ReservedAt);
 
-/// <summary>Quantities of the starting lot, in its own unit.</summary>
+/// <summary>
+/// Stock of the starting lot (<c>Relation = "starting"</c>) or of a downstream lot (<c>"downstream"</c>) that
+/// left the factory on a shipped commerce order. <see cref="Quantity"/> is in the lot's unit.
+/// </summary>
+public sealed record RecallReportShipmentDto(
+    Guid SalesOrderId,
+    string OrderNumber,
+    string CustomerId,
+    string CustomerName,
+    string? ShipTo,
+    DateTimeOffset ShippedAt,
+    Guid LotId,
+    string LotCode,
+    string Sku,
+    string Relation,
+    decimal Quantity,
+    string Uom);
+
+/// <summary>
+/// Quantities of the starting lot, in its own unit. <see cref="QuantityShipped"/> is what left the factory
+/// on shipped orders (compare with <see cref="QuantityProduced"/>); the shipped counts cover the starting
+/// lot and every downstream lot.
+/// </summary>
 public sealed record RecallReportTotalsDto(
     string Uom,
     decimal QuantityProduced,
@@ -143,7 +167,10 @@ public sealed record RecallReportTotalsDto(
     int OutputLotCount,
     int SupplierCount,
     int DownstreamLotCount,
-    int CustomerOrderCount);
+    int CustomerOrderCount,
+    decimal QuantityShipped = 0,
+    int ShippedOrderCount = 0,
+    int ShippedCustomerCount = 0);
 
 /// <param name="LotId">Lot the drill traces.</param>
 /// <param name="Scenario">What the drill simulates, e.g. "Foreign body complaint".</param>

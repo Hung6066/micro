@@ -718,7 +718,13 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             if (normalized == "shipped")
             {
                 var shipped = await db.Orders.AsNoTracking().SingleAsync(x => x.Id == orderId && x.TenantKey == tenantKey, cancellationToken);
-                await CommerceCreditGate.AddInvoiceForShippedOrderAsync(db, shipped, DateTimeOffset.UtcNow, cancellationToken);
+                var shippedAt = DateTimeOffset.UtcNow;
+                await CommerceCreditGate.AddInvoiceForShippedOrderAsync(db, shipped, shippedAt, cancellationToken);
+                // Plan 2.3: the move to "shipped" is the one point where Commerce marks an order as
+                // shipped; tell Manufacturing in the same transaction so the recall report can name
+                // the customers who received each lot.
+                if (expected != "shipped")
+                    await AddShippedOutboxAsync(db, shipped, order.Lines, shippedAt, actorUserId, cancellationToken);
             }
 
             if (publishCancellation)
@@ -751,6 +757,84 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             .Include(item => item.Lines)
             .SingleAsync(item => item.Id == orderId && item.TenantKey == tenantKey, cancellationToken);
         return ToView(updated);
+    }
+
+    /// <summary>
+    /// Writes Commerce.OrderShipped.v1. The event id is derived from the order, so a replayed
+    /// transition (which the status check already prevents) could never publish twice.
+    /// </summary>
+    internal static async Task AddShippedOutboxAsync(
+        CommerceDbContext db,
+        CommerceOrderEntity order,
+        IReadOnlyList<CommerceOrderLineEntity> lines,
+        DateTimeOffset shippedAt,
+        string? actorUserId,
+        CancellationToken cancellationToken)
+    {
+        var eventId = CommerceIdempotency.DeriveId("order-shipped", order.TenantKey, "order", order.Id.ToString("D"));
+        if (await db.OutboxMessages.AnyAsync(x => x.Id == eventId, cancellationToken))
+            return;
+
+        string customerId;
+        string? customerName = null;
+        if (order.OrganizationId is { } organizationId)
+        {
+            customerId = organizationId.ToString("D");
+            customerName = await db.BuyerOrganizations.AsNoTracking()
+                .Where(x => x.Id == organizationId && x.TenantKey == order.TenantKey)
+                .Select(x => x.LegalName)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+        else
+        {
+            customerId = order.BuyerUserId;
+        }
+
+        if (string.IsNullOrWhiteSpace(customerName))
+        {
+            var profile = await db.Profiles.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.TenantKey == order.TenantKey && x.UserId == order.BuyerUserId, cancellationToken);
+            customerName = !string.IsNullOrWhiteSpace(profile?.CompanyName) ? profile.CompanyName
+                : !string.IsNullOrWhiteSpace(profile?.DisplayName) ? profile.DisplayName
+                : order.BuyerUserId;
+        }
+
+        var shipped = new CommerceOrderShippedV1(
+            eventId,
+            1,
+            shippedAt,
+            order.Id,
+            order.TenantKey,
+            order.Id.ToString("N")[..8].ToUpperInvariant(),
+            customerId,
+            customerName.Trim(),
+            order.BuyerUserId,
+            order.OrganizationId,
+            ShipToSummary(order),
+            shippedAt,
+            lines.OrderBy(line => line.Id)
+                .Select(line => new CommerceOrderShippedLineV1(line.Sku, line.Quantity, string.IsNullOrEmpty(line.Uom) ? null : line.Uom))
+                .ToArray(),
+            string.IsNullOrWhiteSpace(order.PoNumber) ? null : order.PoNumber.Trim(),
+            actorUserId);
+        db.OutboxMessages.Add(new CommerceOutboxMessageEntity
+        {
+            Id = shipped.EventId,
+            Type = CommerceMessagingContract.OrderShippedRoutingKey,
+            Content = JsonSerializer.Serialize(shipped),
+            OccurredAt = shipped.OccurredAt,
+            Status = OutboxStatus.Pending,
+        });
+    }
+
+    /// <summary>The delivery address, with the checkout province appended when the address text does not name it.</summary>
+    private static string? ShipToSummary(CommerceOrderEntity order)
+    {
+        var address = order.DeliveryAddress.Trim();
+        var province = order.ShippingProvince.Trim();
+        if (province.Length > 0 && !address.Contains(province, StringComparison.OrdinalIgnoreCase))
+            address = address.Length == 0 ? province : $"{address}, {province}";
+        return address.Length == 0 ? null : address;
     }
 
     private static CommerceOrderView ToView(CommerceOrderEntity order) =>

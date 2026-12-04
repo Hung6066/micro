@@ -80,6 +80,7 @@ public sealed class CommerceOrderRabbitMqTests : IAsyncLifetime
         serviceCollection.AddSingleton<IDbContextFactory<ManufacturingDbContext>>(factory);
         serviceCollection.AddSingleton<IInboxStore, TestInboxStore>();
         serviceCollection.AddSingleton<ManufacturingReservationStore>();
+        serviceCollection.AddSingleton<ManufacturingLotShipmentStore>();
         serviceCollection.AddSingleton<ISagaStateStore, InMemorySagaStateStore>();
         serviceCollection.AddSingleton<ILockManager, InMemoryLockManager>();
         serviceCollection.AddSagaOptions(configuration);
@@ -150,7 +151,56 @@ public sealed class CommerceOrderRabbitMqTests : IAsyncLifetime
         (await final.EventReceipts.CountAsync(x => x.AggregateId == orderId.ToString())).Should().Be(1);
     }
 
-    private void Publish(CommerceOrderPlacedV1 order)
+    [Fact]
+    public async Task Shipped_event_over_rabbit_records_the_reserved_lot_for_the_customer_once()
+    {
+        var orderId = Guid.NewGuid();
+        Publish(new CommerceOrderPlacedV1(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, orderId, "tenant-rabbit", "buyer-ship", 30,
+            [new CommerceOrderLineV1(Guid.NewGuid().ToString(), "FG-RABBIT", 3, 10)]));
+        await EventuallyAsync(async () =>
+        {
+            await using var check = await new TestDbContextFactory(postgres.GetConnectionString()).CreateDbContextAsync();
+            return await check.LotReservations.CountAsync(x => x.ReferenceId == orderId) == 1;
+        });
+
+        var shipped = new CommerceOrderShippedV1(Guid.NewGuid(), 1, DateTimeOffset.UtcNow, orderId, "tenant-rabbit", "ABCD1234",
+            "org-1", "Nhà phân phối Miền Tây", "buyer-ship", null, "Cần Thơ", DateTimeOffset.UtcNow,
+            [new CommerceOrderShippedLineV1("FG-RABBIT", 3)]);
+        Publish(shipped, CommerceMessagingContract.OrderShippedRoutingKey);
+        await EventuallyAsync(async () =>
+        {
+            await using var check = await new TestDbContextFactory(postgres.GetConnectionString()).CreateDbContextAsync();
+            return await check.LotShipments.CountAsync(x => x.SalesOrderId == orderId) == 1;
+        });
+
+        // A redelivery with a new message id is applied once (the receipt is per order).
+        Publish(shipped with { EventId = Guid.NewGuid() }, CommerceMessagingContract.OrderShippedRoutingKey);
+        await Task.Delay(500);
+
+        await using var final = await new TestDbContextFactory(postgres.GetConnectionString()).CreateDbContextAsync();
+        var row = await final.LotShipments.SingleAsync(x => x.SalesOrderId == orderId);
+        var reservation = await final.LotReservations.SingleAsync(x => x.ReferenceId == orderId);
+        row.TenantKey.Should().Be("tenant-rabbit");
+        row.LotId.Should().Be(reservation.LotId);
+        row.ReservationId.Should().Be(reservation.Id);
+        row.Quantity.Should().Be(3);
+        row.Uom.Should().Be("kg");
+        row.CustomerName.Should().Be("Nhà phân phối Miền Tây");
+        // Stock dropped once by the shipped quantity; the reservation is consumed.
+        reservation.Status.Should().Be("Consumed");
+        (await final.Lots.SingleAsync(x => x.Id == reservation.LotId)).Quantity.Should().Be(17);
+        (await final.InventoryTransactions.CountAsync(x => x.CorrelationId == reservation.Id && x.TransactionType == "Ship")).Should().Be(1);
+        row.OrderNumber.Should().Be("ABCD1234");
+        (await final.EventReceipts.CountAsync(x => x.EventType == CommerceMessagingContract.OrderShippedRoutingKey && x.AggregateId == orderId.ToString()))
+            .Should().Be(1);
+        (await final.EventReceipts.SingleAsync(x => x.EventType == CommerceMessagingContract.OrderShippedRoutingKey && x.AggregateId == orderId.ToString()))
+            .TenantKey.Should().Be("tenant-rabbit");
+    }
+
+    private void Publish(CommerceOrderPlacedV1 order) =>
+        Publish(order, "Commerce.OrderPlaced.v1");
+
+    private void Publish<T>(T message, string type)
     {
         var factory = new ConnectionFactory
         {
@@ -165,12 +215,12 @@ public sealed class CommerceOrderRabbitMqTests : IAsyncLifetime
         var properties = channel.CreateBasicProperties();
         properties.Persistent = true;
         properties.ContentType = "application/json";
-        properties.Type = "Commerce.OrderPlaced.v1";
-        var content = JsonSerializer.Serialize(order);
+        properties.Type = type;
+        var content = JsonSerializer.Serialize(message);
         properties.Headers = IntegrationEventTransportHeaders.Create(properties.Type, content);
         channel.BasicPublish(
             "his-hope.manufacturing",
-            "Commerce.OrderPlaced.v1",
+            type,
             properties,
             Encoding.UTF8.GetBytes(content));
     }
