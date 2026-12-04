@@ -13,18 +13,19 @@ import { buildEntityWorkflowSteps, buildReferenceWorkflowSteps } from "../../cor
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
-import { ServerPagedList } from "../../core/utils/server-paged-list";
+import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, EntityStatusHistoryPanelComponent, HisHopeSelectComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, EntityStatusHistoryPanelComponent, HisHopeSelectComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
   template: `
     <hh-page-layout>
-      <hh-page-header hhPageHeader [title]="'customerPortal.deviationsTitle' | hhTranslate: 'Quality deviations'" [subtitle]="pageSubtitle" /><op-export-csv path="deviations.csv" permission="manufacturing.quality.inspect" />
+      <hh-page-header hhPageHeader [title]="'customerPortal.deviationsTitle' | hhTranslate: 'Quality deviations'" [subtitle]="pageSubtitle" /><op-export-csv path="deviations.csv" permission="manufacturing.quality.inspect" /><op-print-list list="deviations" permission="manufacturing.quality.inspect" [source]="deviationPrintSource" [search]="deviationList.query().search" />
       <section class="workflow-reference" data-testid="deviation-workflow-reference">
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowDeviation" | hhTranslate: "Deviation lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowDeviation' | hhTranslate: 'Deviation lifecycle'" [steps]="referenceWorkflowSteps" />
@@ -70,6 +71,8 @@ export class DeviationsPageComponent implements OnInit, AfterViewInit {
   private applyTabVisibility(): void { const sections = Array.from(document.querySelectorAll<HTMLElement>("section.section")); sections.forEach((section, index) => section.hidden = index !== (this.activeTab === "create" ? 0 : 1)); }
   private readonly api = inject(ManufacturingApiService); private readonly tenantContext = inject(TenantContextService); private readonly i18n = inject(HisHopeI18nService); private readonly errors = inject(ApiErrorMessageService); private readonly cdr = inject(ChangeDetectorRef); private readonly destroyRef = inject(DestroyRef);
   /** Plan 2.5: deviations come a page at a time from the API, searched there (`q`). */
+  /** Plan 2.4: the print reads the same list (all pages) as the table. */
+  readonly deviationPrintSource = (request: ManufacturingPageRequest) => this.api.getDeviationsPage(request);
   readonly deviationList = new ServerPagedList<HisHopeManufacturingDeviationDto>((request) => this.api.getDeviationsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.deviationsLoadFailed") });
   /** The last decision hit a deviation someone else changed (409 concurrency_conflict). */
   conflict = false;

@@ -12,20 +12,20 @@ export interface RecallReport {
     receivedAt: string | null; sourceLotCode: string | null;
   };
   oneStepBack: {
-    producedBy: { transformationId: string; processStep: string; batchNumber: string | null; productionOrderNumber: string | null; inputQuantity: number; outputQuantity: number; occurredAt: string }[];
-    inputLots: { lotId: string; sku: string; lotCode: string; disposition: string; quantityUsed: number; uom: string; batchNumber: string | null }[];
+    producedBy: { transformationId: string; processStep: string; batchNumber: string | null; batchStatus: string | null; productionOrderNumber: string | null; inputQuantity: number; outputQuantity: number; occurredAt: string }[];
+    inputLots: { lotId: string; sku: string; lotCode: string; lotType: string; disposition: string; quantityUsed: number; uom: string; batchNumber: string | null }[];
     supplierReceipts: {
-      lotId: string; lotCode: string; receiptNumber: string; receivedAt: string; acceptedQuantity: number; uom: string;
-      supplierLotCode: string; supplierCode: string; supplierName: string; supplierContactPhone: string | null;
+      lotId: string; lotCode: string; receiptNumber: string; receivedAt: string; quantity: number; acceptedQuantity: number; uom: string;
+      supplierLotCode: string; deliveryNoteNumber: string | null; supplierCode: string; supplierName: string; supplierContactPhone: string | null;
       purchaseOrderNumber: string; certificateOfAnalysisReference: string | null;
     }[];
   };
   oneStepForward: {
-    outputLots: { lotId: string; sku: string; lotCode: string; disposition: string; quantityOnHand: number; uom: string; quantityFromStartingLot: number; processStep: string; batchNumber: string | null; producedAt: string }[];
-    productionBatches: { productionBatchId: string; batchNumber: string; status: string; productionOrderNumber: string | null; productSku: string | null; quantityConsumed: number; outputLotCode: string | null }[];
+    outputLots: { lotId: string; sku: string; lotCode: string; lotType: string; disposition: string; quantityOnHand: number; uom: string; quantityFromStartingLot: number; processStep: string; batchNumber: string | null; producedAt: string }[];
+    productionBatches: { productionBatchId: string; batchNumber: string; status: string; productionOrderNumber: string | null; productSku: string | null; quantityConsumed: number; outputLotCode: string | null; startedAt: string | null; completedAt: string | null }[];
   };
-  customerOrders: { salesOrderId: string; customerId: string | null; orderPlacedAt: string | null; lotCode: string; sku: string; relation: string; quantity: number; uom: string; reservationStatus: string; reservedAt: string }[];
-  downstreamImpact: unknown[];
+  customerOrders: { salesOrderId: string; customerId: string | null; orderPlacedAt: string | null; lotId: string; lotCode: string; sku: string; relation: string; quantity: number; uom: string; reservationStatus: string; reservedAt: string }[];
+  downstreamImpact: { lotId: string; sku: string; lotCode: string; disposition: string; quantity: number; uom: string; relation: string; batchNumber: string | null }[];
   totals: {
     uom: string; quantityProduced: number; quantityConsumedInProduction: number; quantityInStock: number; quantityAllocated: number;
     inputLotCount: number; outputLotCount: number; supplierCount: number; downstreamLotCount: number; customerOrderCount: number;

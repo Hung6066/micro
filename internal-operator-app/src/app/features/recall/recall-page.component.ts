@@ -8,12 +8,15 @@ import { HisHopeLotDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { MfgPermission } from "../../core/services/operator-permission.service";
+import { TenantContextService } from "../../core/services/tenant-context.service";
+import { OperatorPrintService } from "../../core/print/operator-print.service";
 import { RecallApiService, RecallDrill, RecallReport } from "./recall-api.service";
+import { buildRecallPrintDocument, recallPrintRowCount } from "./recall-print";
 
 /**
  * Recall and mock recall (ISO 22000 / FSSC 22000 / BRCGS): pick a lot, see one step back
  * (inputs, suppliers, purchase orders) and one step forward (output lots, batches, customer orders),
- * download the report as CSV, and run timed recall drills.
+ * download the report as CSV or print it (save as PDF from the print dialog), and run timed recall drills.
  */
 @Component({
   standalone: true,
@@ -43,6 +46,8 @@ import { RecallApiService, RecallDrill, RecallReport } from "./recall-api.servic
           @if (report()) {
             <hh-action-button kind="secondary" icon="download" (pressed)="downloadCsv()"
               [label]="'operator.recall.downloadCsv' | hhTranslate: 'Download CSV'" [disabled]="busy()" />
+            <hh-action-button kind="secondary" icon="print" (pressed)="printReport()" data-testid="recall-print"
+              [label]="'operator.print.button' | hhTranslate: 'Print / PDF'" [disabled]="busy()" />
           }
         </form>
       </section>
@@ -158,7 +163,10 @@ export class RecallPageComponent implements OnInit {
   private readonly manufacturing = inject(ManufacturingApiService);
   private readonly errors = inject(HisHopeApiErrorMessageService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly printer = inject(OperatorPrintService);
   readonly i18n = inject(HisHopeI18nService);
+  private readonly tenantContext = inject(TenantContextService);
+  private tenantLabel: string | null = null;
 
   readonly lots = signal<HisHopeLotDto[]>([]);
   readonly lotId = signal("");
@@ -172,6 +180,7 @@ export class RecallPageComponent implements OnInit {
   notes: Record<string, string> = {};
 
   ngOnInit(): void {
+    this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => (this.tenantLabel = label));
     this.manufacturing.getLots({ limit: 100 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (lots) => this.lots.set(lots ?? []),
       error: (e) => this.fail(e),
@@ -208,6 +217,26 @@ export class RecallPageComponent implements OnInit {
     });
   }
 
+  /**
+   * Plan 2.3: prints the report on screen (the operator saves it as PDF from the print dialog).
+   * The print is recorded in the audit trail first; the printout names who printed it and when.
+   */
+  printReport(): void {
+    const report = this.report();
+    if (!report || this.busy()) return;
+    this.busy.set(true);
+    this.error.set("");
+    this.printer.logPrint({ recallLotId: report.lot.lotId }, { filters: { lotCode: report.lot.lotCode }, rowCount: recallPrintRowCount(report), truncated: false })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (log) => {
+          this.busy.set(false);
+          this.printer.print(buildRecallPrintDocument(this.i18n, report, log, this.tenantLabel));
+        },
+        error: (e) => this.fail(e, "operator.print.failed"),
+      });
+  }
+
   startDrill(): void {
     const lotId = this.lotId();
     if (!lotId) return;
@@ -238,8 +267,8 @@ export class RecallPageComponent implements OnInit {
     });
   }
 
-  private fail(error: unknown): void {
-    this.error.set(this.errors.message(error, "operator.recall.loadFailed"));
+  private fail(error: unknown, fallbackKey = "operator.recall.loadFailed"): void {
+    this.error.set(this.errors.message(error, fallbackKey));
     this.busy.set(false);
   }
 }

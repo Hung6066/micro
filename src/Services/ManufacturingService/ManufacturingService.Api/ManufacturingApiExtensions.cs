@@ -39,6 +39,7 @@ public static class ManufacturingApiExtensions
             .MapElectronicSignatureEndpoints()
             .MapRecallEndpoints()
             .MapExportEndpoints()
+            .MapPrintLogEndpoints()
             .MapAuditEndpoints();
     }
 }

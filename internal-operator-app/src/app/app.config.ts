@@ -34,6 +34,7 @@ import { operatorContentTranslations } from "./core/i18n/operator-content-transl
 import { operatorCommerceTranslations } from "./core/i18n/operator-commerce-translations";
 import { operatorGovernanceTranslations } from "./core/i18n/operator-governance-translations";
 import { operatorCommonTranslations } from "./core/i18n/operator-common-translations";
+import { operatorPrintTranslations } from "./core/i18n/operator-print-translations";
 import { CLIENT_TELEMETRY_OPTIONS, ClientTelemetryService } from "./core/services/client-telemetry.service";
 
 function defaultRuntimeSource() {
@@ -86,6 +87,9 @@ export const appConfig: ApplicationConfig = {
           i18n.registerTranslations(locale, translations);
         }
         for (const [locale, translations] of Object.entries(operatorCommonTranslations)) {
+          i18n.registerTranslations(locale, translations);
+        }
+        for (const [locale, translations] of Object.entries(operatorPrintTranslations)) {
           i18n.registerTranslations(locale, translations);
         }
         return i18n;

@@ -31,6 +31,8 @@ import { EntityCrossWorkflowPanelComponent } from "../../core/components/entity-
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
+import type { ManufacturingPageRequest } from "../../core/utils/server-paged-list";
 import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
@@ -38,7 +40,7 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -58,7 +60,7 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
         hhPageHeader
         [title]="'customerPortal.inventoryLotsTitle' | hhTranslate: 'Inventory lots'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="lots.csv" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" />
+      /><op-export-csv path="lots.csv" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" /><op-print-list list="lots" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" [source]="lotPrintSource" [filters]="{ disposition: dispositionFilter }" [search]="lotQuery.search" />
       <div class="filters">
         <hh-select [ngModel]="dispositionFilter" (ngModelChange)="onDispositionChange($event)">
           <option value="">{{ "customerPortal.dispositionAll" | hhTranslate: "All dispositions" }}</option>
@@ -166,6 +168,8 @@ export class LotsPageComponent implements OnInit {
   actionError = "";
   /** The last disposition change hit a newer version of the lot (409 concurrency_conflict). */
   conflict = false;
+  /** Plan 2.4: the print reads the same filtered list (all pages) as the table. */
+  readonly lotPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getLotsPage({ ...request, disposition: this.dispositionFilter || undefined });
   lots: HisHopeLotDto[] = []; totalLots = 0; lotQuery: HisHopePageQuery = { page: 1, pageSize: 50 };
   selectedLotId = "";
   nextDisposition = "Released";

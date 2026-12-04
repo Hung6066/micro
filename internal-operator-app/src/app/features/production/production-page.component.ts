@@ -45,15 +45,16 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
-import { ServerPagedList } from "../../core/utils/server-paged-list";
+import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, 
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -76,7 +77,7 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
         hhPageHeader
         [title]="'customerPortal.productionTitle' | hhTranslate: 'Production'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="production-orders.csv" permission="manufacturing.production.execute" /><op-export-csv path="production-batches.csv" permission="manufacturing.production.execute" />
+      /><op-export-csv path="production-orders.csv" permission="manufacturing.production.execute" /><op-print-list list="production-orders" permission="manufacturing.production.execute" [source]="orderPrintSource" [search]="orderList.query().search" /><op-export-csv path="production-batches.csv" permission="manufacturing.production.execute" /><op-print-list list="production-batches" permission="manufacturing.production.execute" [source]="batchPrintSource" [search]="batchList.query().search" />
       <section class="workflow-reference" [attr.data-testid]="'production-workflow-reference'">
         <h2 class="workflow-reference__title">
           {{
@@ -506,6 +507,9 @@ export class ProductionPageComponent implements OnInit {
   loading = true;
   error = "";
   /** Plan 2.5: production orders and batches come a page at a time from the API, searched there (`q`). */
+  /** Plan 2.4: the prints read the same lists (all pages) as the tables. */
+  readonly orderPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getProductionOrdersPage(request);
+  readonly batchPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getProductionBatchesPage(request);
   readonly orderList = new ServerPagedList<HisHopeProductionOrderDto>((request) => this.manufacturingApi.getProductionOrdersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed") });
   readonly batchList = new ServerPagedList<HisHopeProductionBatchDto>((request) => this.manufacturingApi.getProductionBatchesPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed"), onLoaded: (batches) => this.loadBatchCosts(batches) });
   /** Released orders for the "create batch" picker (not paged: only Released ones). */

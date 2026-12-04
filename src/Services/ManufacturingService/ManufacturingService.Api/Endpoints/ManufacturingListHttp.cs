@@ -65,6 +65,8 @@ internal static class ManufacturingListHttp
     public static RouteHandlerBuilder RequireAnyPermission(this RouteHandlerBuilder builder, params string[] permissionCodes)
     {
         ArgumentOutOfRangeException.ThrowIfZero(permissionCodes.Length);
+        // The metadata lets ManufacturingWritePermissions check a write route's "any of" decision.
+        builder.WithMetadata(new ManufacturingAnyPermissionMetadata(permissionCodes));
         return builder.AddEndpointFilter(async (context, next) =>
         {
             var authorization = context.HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
@@ -152,3 +154,6 @@ internal static class ManufacturingListHttp
         return used;
     }
 }
+
+/// <summary>Endpoint metadata: the route accepts any one of <paramref name="PermissionCodes"/> (see <see cref="ManufacturingListHttp.RequireAnyPermission"/>).</summary>
+internal sealed record ManufacturingAnyPermissionMetadata(IReadOnlyList<string> PermissionCodes);

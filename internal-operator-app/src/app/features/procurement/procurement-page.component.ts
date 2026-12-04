@@ -51,15 +51,16 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
-import { ServerPagedList } from "../../core/utils/server-paged-list";
+import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, 
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, 
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
@@ -83,7 +84,7 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
         hhPageHeader
         [title]="'customerPortal.procurementTitle' | hhTranslate: 'Procurement'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="purchase-orders.csv" permission="manufacturing.procurement.manage" />
+      /><op-export-csv path="purchase-orders.csv" permission="manufacturing.procurement.manage" /><op-print-list list="purchase-orders" permission="manufacturing.procurement.manage" [source]="purchaseOrderPrintSource" [filters]="{ status: purchaseOrderStatusFilter }" [search]="purchaseOrderList.query().search" />
       @if (activeTab === "purchase-orders") {
         <section class="workflow-reference" [attr.data-testid]="'procurement-workflow-reference'">
           <h2 class="workflow-reference__title">
@@ -521,6 +522,8 @@ export class ProcurementPageComponent implements OnInit {
   readonly supplierList = new ServerPagedList<HisHopeSupplierDto>((request) => this.manufacturingApi.getSuppliersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
   readonly rfqList = new ServerPagedList<HisHopeSupplierRfqDto>((request) => this.manufacturingApi.getSupplierRfqsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
   readonly materialList = new ServerPagedList<HisHopeMaterialDto>((request) => this.manufacturingApi.getMaterialsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
+  /** Plan 2.4: the print reads the same filtered purchase orders (all pages) as the table. */
+  readonly purchaseOrderPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getPurchaseOrdersPage(request, { status: this.purchaseOrderStatusFilter || undefined });
   readonly purchaseOrderList = new ServerPagedList<HisHopePurchaseOrderDto>((request) => this.manufacturingApi.getPurchaseOrdersPage(request, { status: this.purchaseOrderStatusFilter || undefined }), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
   /** The last write hit a supplier or purchase order someone else changed (409 concurrency_conflict). */
   conflict = false;

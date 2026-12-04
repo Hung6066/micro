@@ -322,6 +322,15 @@ public sealed class ManufacturingListExportFixture : IAsyncLifetime
         return client.SendAsync(request);
     }
 
+    public Task<HttpResponseMessage> PostJsonAsync(string url, object body, string tenant, string user, string permissions)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        request.Headers.Add(ListExportTestAuthHandler.UserHeader, user);
+        request.Headers.Add(ListExportTestAuthHandler.PermissionsHeader, permissions);
+        request.Headers.Add(ListExportTestAuthHandler.TenantHeader, tenant);
+        return client.SendAsync(request);
+    }
+
     public async Task<JsonElement> GetJsonAsync(string url, string tenant)
     {
         var response = await SendAsync(url, tenant, "list-reader", "none");

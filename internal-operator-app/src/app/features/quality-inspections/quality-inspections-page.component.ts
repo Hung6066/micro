@@ -13,18 +13,19 @@ import type { HisHopeManufacturingWorkflowEntityType } from "@his-hope/frontend-
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { PrintListButtonComponent } from "../../core/components/print-list-button.component";
 import { ListPagerComponent } from "../../core/components/list-pager.component";
 import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
 import { isConcurrencyConflict } from "../../core/http/row-version";
-import { ServerPagedList } from "../../core/utils/server-paged-list";
+import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExportCsvButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, HisHopeSelectComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
+  imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, HisHopeSelectComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
   template: `
     <hh-page-layout>
-      <hh-page-header hhPageHeader [title]="'customerPortal.inspectionsTitle' | hhTranslate: 'Quality inspections'" [subtitle]="pageSubtitle" /><op-export-csv path="quality-inspections.csv" permission="manufacturing.quality.inspect" />
+      <hh-page-header hhPageHeader [title]="'customerPortal.inspectionsTitle' | hhTranslate: 'Quality inspections'" [subtitle]="pageSubtitle" /><op-export-csv path="quality-inspections.csv" permission="manufacturing.quality.inspect" /><op-print-list list="quality-inspections" permission="manufacturing.quality.inspect" [source]="inspectionPrintSource" [filters]="{ lotId: selectedLot?.id }" [search]="inspectionList.query().search" />
       <section class="workflow-reference" [attr.data-testid]="'quality-workflow-reference-' + activeTab">
         <h2 class="workflow-reference__title">{{ referenceWorkflowTitle | hhTranslate: referenceWorkflowTitleFallback }}</h2>
         <hh-workflow-stepper [ariaLabel]="referenceWorkflowTitle | hhTranslate: referenceWorkflowTitleFallback" [steps]="referenceWorkflowSteps" />
@@ -66,6 +67,8 @@ export class QualityInspectionsPageComponent implements OnInit, AfterViewInit {
   private readonly api = inject(ManufacturingApiService); private readonly tenantContext = inject(TenantContextService); private readonly i18n = inject(HisHopeI18nService); private readonly errors = inject(ApiErrorMessageService); private readonly cdr = inject(ChangeDetectorRef); private readonly destroyRef = inject(DestroyRef);
   lots: HisHopeLotDto[] = []; plans: HisHopeInspectionPlanVersionDto[] = []; selectedLot: HisHopeLotDto | null = null; loading = true; saving = false; sampleBusy = false; error = ""; actionError = ""; tenantLabel: string | null = null;
   /** Plan 2.5: inspections (of the selected lot, or all) and samples come a page at a time from the API, searched there (`q`). */
+  /** Plan 2.4: the print reads the same inspections (of the selected lot, or all; all pages) as the table. */
+  readonly inspectionPrintSource = (request: ManufacturingPageRequest) => this.api.getQualityInspectionsPage(request, { lotId: this.selectedLot?.id });
   readonly inspectionList = new ServerPagedList<HisHopeQualityInspectionDto>((request) => this.api.getQualityInspectionsPage(request, { lotId: this.selectedLot?.id }), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.inspectionsLoadFailed") });
   readonly sampleList = new ServerPagedList<HisHopeQualitySampleDto>((request) => this.api.getQualitySamplesPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.inspectionsLoadFailed") });
   /** The last sample disposition hit a sample someone else changed (409 concurrency_conflict). */

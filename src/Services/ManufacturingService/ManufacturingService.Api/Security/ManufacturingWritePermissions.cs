@@ -18,6 +18,16 @@ internal static class ManufacturingWritePermissions
         ["POST /sop-artifacts/{artifactId:guid}/acknowledge"] = "each employee acknowledges SOPs",
     };
 
+    /// <summary>
+    /// Writes that accept any one of several permissions (enforced by <see cref="ManufacturingListHttp.RequireAnyPermission"/>);
+    /// the endpoint must declare exactly these codes or startup fails.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string[]> AnyOf = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        // Printing the lot list is logged like lots.csv, which inventory or QC may export (plan 2.4).
+        ["POST /exports/lots/print-log"] = [P.InventoryManage, P.QualityInspect],
+    };
+
     /// <summary>"METHOD /route-relative-to-/api/v1/manufacturing" to permission code.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Table = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -129,6 +139,15 @@ internal static class ManufacturingWritePermissions
         ["POST /sop-artifacts/{artifactId:guid}/approve"] = P.SopApprove,
         ["POST /sop-artifacts/{artifactId:guid}/retire"] = P.SopApprove,
         ["POST /business-signatures"] = P.BusinessSign,
+
+        // Print logs (plan 2.3/2.4): printing a document to PDF needs the permission of its CSV export.
+        ["POST /exports/production-orders/print-log"] = P.ProductionExecute,
+        ["POST /exports/production-batches/print-log"] = P.ProductionExecute,
+        ["POST /exports/quality-inspections/print-log"] = P.QualityInspect,
+        ["POST /exports/deviations/print-log"] = P.QualityInspect,
+        ["POST /exports/capas/print-log"] = P.QualityInspect,
+        ["POST /exports/purchase-orders/print-log"] = P.ProcurementManage,
+        ["POST /lots/{lotId:guid}/recall-report/print-log"] = P.QualityInspect,
     };
 
     private static readonly string[] WriteMethods = [HttpMethods.Post, HttpMethods.Put, HttpMethods.Patch, HttpMethods.Delete];
@@ -146,6 +165,14 @@ internal static class ManufacturingWritePermissions
 
             var key = Key(method, route.RoutePattern.RawText ?? "", prefix);
             if (AnyAuthenticatedUser.ContainsKey(key)) return;
+            if (AnyOf.TryGetValue(key, out var anyOf))
+            {
+                var declared = route.Metadata.OfType<ManufacturingAnyPermissionMetadata>().LastOrDefault();
+                if (declared is null || !declared.PermissionCodes.ToHashSet(StringComparer.Ordinal).SetEquals(anyOf))
+                    throw new InvalidOperationException(
+                        $"Manufacturing write endpoint '{key}' must call RequireAnyPermission({string.Join(", ", anyOf)}) as declared in {nameof(ManufacturingWritePermissions)}.{nameof(AnyOf)}.");
+                return;
+            }
             if (!Table.TryGetValue(key, out var permission))
                 throw new InvalidOperationException(
                     $"Manufacturing write endpoint '{key}' has no permission in {nameof(ManufacturingWritePermissions)}.");
