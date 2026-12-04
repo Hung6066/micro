@@ -38,6 +38,8 @@ internal static class CommerceServiceHostExtensions
         services.AddMemoryCache();
         services.AddOptions<CommerceOrganizationsOptions>().Bind(configuration.GetSection(CommerceOrganizationsOptions.SectionName));
         services.AddSingleton<CommerceBuyerContextResolver>();
+        services.AddOptions<His.Hope.CommerceService.Application.Pricing.CommerceShippingOptions>()
+            .Bind(configuration.GetSection(His.Hope.CommerceService.Application.Pricing.CommerceShippingOptions.SectionName));
         services.AddOptions<CommerceBuyerInvitationOptions>().Bind(configuration.GetSection(CommerceBuyerInvitationOptions.SectionName));
         services.AddHttpClient(CommerceIdentityTokens.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
         services.TryAddSingleton<CommerceIdentityTokens>();

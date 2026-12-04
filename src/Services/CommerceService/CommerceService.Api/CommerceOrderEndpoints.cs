@@ -144,6 +144,7 @@ internal static class CommerceOrderEndpoints
             ICommerceProfilePersistence profilePersistence,
             ICommerceCatalogPersistence catalogPersistence,
             His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing,
+            Microsoft.Extensions.Options.IOptions<His.Hope.CommerceService.Application.Pricing.CommerceShippingOptions> shipping,
             CommerceBuyerContextResolver buyers,
             His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence organizations,
             [Microsoft.AspNetCore.Mvc.FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CreateOrderRequest? request) =>
@@ -175,18 +176,23 @@ internal static class CommerceOrderEndpoints
                 return Results.Ok(replay);
             }
 
-            var deliveryAddress = (request?.DeliveryAddress ?? "").Trim();
-            if (request?.ShippingAddressId is { } shippingAddressId)
+            // An empty cart is the first answer, before any delivery detail is checked.
+            var persistedCart = await cartPersistence.GetCartAsync(tenantKey, buyer.CartOwnerKey, context.RequestAborted);
+            if (persistedCart.Lines.Count == 0)
             {
-                // A company orders to an address from its book; the address text is snapshotted on the order.
-                var book = buyer.Organization is { } organization
-                    ? await organizations.ListAddressesAsync(organization.Id, tenantKey, includeInactive: false, context.RequestAborted)
-                    : [];
-                var chosen = book.FirstOrDefault(a => a.Id == shippingAddressId && a.Kind == "shipping");
-                if (chosen is null) return CommerceProblem(StatusCodes.Status400BadRequest, "shipping_address_not_found");
-                deliveryAddress = string.Join(", ", new[] { chosen.Label, chosen.Recipient, chosen.Phone, chosen.Line, chosen.Ward, chosen.Province }
-                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+                CommerceMetrics.RecordOrderRejected("cart_empty");
+                return CommerceProblem(StatusCodes.Status400BadRequest, "cart_empty");
             }
+            var destination = await CommerceCheckoutRules.DestinationAsync(request?.ShippingAddressId, request?.DeliveryAddress, request?.Province,
+                buyer, organizations, tenantKey, context.RequestAborted);
+            if (destination.Error is not null) return CommerceProblem(StatusCodes.Status400BadRequest, destination.Error);
+            var deliveryAddress = destination.Address;
+            // The buyer confirms the order knowing the terms, the payment method and (below) the shipping fee.
+            if (request?.AcceptTerms != true || string.IsNullOrWhiteSpace(request.TermsVersion) || request.TermsVersion.Trim().Length > 30)
+                return CommerceProblem(StatusCodes.Status400BadRequest, "terms_not_accepted");
+            var paymentMethod = (request.PaymentMethod ?? "").Trim().ToLowerInvariant();
+            if (!His.Hope.CommerceService.Application.Pricing.CommercePaymentMethods.AllowedFor(buyer.Organization?.PaymentTerms).Contains(paymentMethod))
+                return CommerceProblem(StatusCodes.Status400BadRequest, "payment_method_not_allowed");
             var purchase = new CommerceOrderPurchaseDetails(
                 (request?.PoNumber ?? "").Trim(),
                 deliveryAddress,
@@ -194,7 +200,6 @@ internal static class CommerceOrderEndpoints
             if (purchase.PoNumber.Length > 100 || purchase.DeliveryAddress.Length > 500 || purchase.Note.Length > 1000)
                 return CommerceProblem(StatusCodes.Status400BadRequest, "purchase_details_too_long");
 
-            var persistedCart = await cartPersistence.GetCartAsync(tenantKey, buyer.CartOwnerKey, context.RequestAborted);
             var persistedProfile = await profilePersistence.GetProfileAsync(
                 tenantKey,
                 userId,
@@ -239,6 +244,14 @@ internal static class CommerceOrderEndpoints
             }
 
             var orderSnapshot = orderAggregate.Snapshot;
+            // Shipping is computed here, never taken from the client, and added to the amount to pay.
+            var shippingFee = His.Hope.CommerceService.Application.Pricing.CommerceShipping.FeeFor(
+                destination.Province, orderSnapshot.TotalAmount, shipping.Value, orderSnapshot.Currency);
+            orderSnapshot = orderSnapshot with
+            {
+                TotalAmount = orderSnapshot.TotalAmount + shippingFee,
+                Delivery = new CommerceOrderDelivery(shippingFee, destination.Province, paymentMethod, request.TermsVersion.Trim()),
+            };
             var order = PlacedOrderDto(orderSnapshot, purchase);
 
             var correlationId = context.Request.Headers[His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Headers.CorrelationId].FirstOrDefault();
@@ -302,7 +315,11 @@ internal static class CommerceOrderEndpoints
         purchase.Note,
         orderSnapshot.OrganizationId,
         orderSnapshot.RequiredApprovals,
-        orderSnapshot.RequiredApprovals > 0 ? "pending" : "not_required");
+        orderSnapshot.RequiredApprovals > 0 ? "pending" : "not_required",
+        orderSnapshot.Delivery?.ShippingFee ?? 0m,
+        orderSnapshot.Delivery?.Province ?? "",
+        orderSnapshot.Delivery?.PaymentMethod ?? "",
+        orderSnapshot.Delivery?.TermsVersion ?? "");
 
     private static async Task<OrderDto?> FindOwnOrderAsync(
         ICommerceOrderPersistence orders,
@@ -347,5 +364,9 @@ internal static class CommerceOrderEndpoints
             order.Purchase?.Note ?? "",
             order.OrganizationId,
             order.RequiredApprovals,
-            order.ApprovalStatus);
+            order.ApprovalStatus,
+            order.Delivery?.ShippingFee ?? 0m,
+            order.Delivery?.Province ?? "",
+            order.Delivery?.PaymentMethod ?? "",
+            order.Delivery?.TermsVersion ?? "");
 }

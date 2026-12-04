@@ -103,7 +103,8 @@ public sealed class CommerceIdempotencyTests : IClassFixture<WebApplicationFacto
         var client = CreateClient("buyer-po");
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commerce/orders")
         {
-            Content = JsonContent.Create(new { poNumber = "PO-2026-118", deliveryAddress = "KCN Tân Bình, TP.HCM", note = "Giao giờ hành chính" }),
+            Content = JsonContent.Create(new { poNumber = "PO-2026-118", deliveryAddress = "Lô 12 KCN Tân Bình, phường Tây Thạnh", note = "Giao giờ hành chính",
+                province = "TP. Hồ Chí Minh", paymentMethod = "cod", acceptTerms = true, termsVersion = "2026-12-04" }),
         };
 
         var response = await client.SendAsync(request);
@@ -112,7 +113,7 @@ public sealed class CommerceIdempotencyTests : IClassFixture<WebApplicationFacto
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("PO-2026-118", body.GetProperty("poNumber").GetString());
         var saved = _orders.Saved.Single(order => order.BuyerUserId == "buyer-po");
-        Assert.Equal(new CommerceOrderPurchaseDetails("PO-2026-118", "KCN Tân Bình, TP.HCM", "Giao giờ hành chính"), saved.Purchase);
+        Assert.Equal(new CommerceOrderPurchaseDetails("PO-2026-118", "Lô 12 KCN Tân Bình, phường Tây Thạnh, TP. Hồ Chí Minh", "Giao giờ hành chính"), saved.Purchase);
     }
 
     [Fact]
@@ -126,9 +127,17 @@ public sealed class CommerceIdempotencyTests : IClassFixture<WebApplicationFacto
             .Should().BeNull();
     }
 
+    internal static readonly object CheckoutBody = new
+    {
+        deliveryAddress = "Ấp Tây, xã Kim Sơn", province = "Đồng Tháp", paymentMethod = "bank_transfer", acceptTerms = true, termsVersion = "2026-12-04",
+    };
+
     private static Task<HttpResponseMessage> PostOrderAsync(HttpClient client, string key)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commerce/orders");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commerce/orders")
+        {
+            Content = JsonContent.Create(CheckoutBody),
+        };
         request.Headers.TryAddWithoutValidation(CommerceIdempotency.HeaderName, key);
         return client.SendAsync(request);
     }

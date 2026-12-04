@@ -19,7 +19,8 @@ public sealed record UpsertCommerceProductRequest(
     string? ImageUrl,
     IReadOnlyList<string>? GalleryImageUrls,
     bool IsActive,
-    string? SalesUomCode = null);
+    string? SalesUomCode = null,
+    CommerceFoodLabel? FoodLabel = null);
 
 /// <summary>A selling product joined with the factory master row it is linked to (by SKU).</summary>
 public sealed record CommerceAdminProductDto(
@@ -35,13 +36,13 @@ internal static class CommerceCatalogMapping
         new(product.Id, product.TenantKey, product.Sku, product.Name, product.Description, product.UnitPrice,
             product.WholesaleUnitPrice, product.MinOrderQty, product.SupportsPrivateLabel, product.SupportsExport,
             product.Category, product.PackSize, product.ImageUrl, product.GalleryImageUrls ?? [], product.IsActive,
-            product.SalesUomCode);
+            product.SalesUomCode, product.Version, product.FoodLabel);
 
     public static ProductDto ToDto(CommerceProductSnapshot product) =>
         new(product.Id, product.Sku, product.Name, product.Description, product.UnitPrice, product.WholesaleUnitPrice,
             product.MinOrderQty, product.SupportsPrivateLabel, product.SupportsExport, product.TenantKey,
             product.Category, product.PackSize, product.ImageUrl, product.GalleryImageUrls ?? [], product.IsActive,
-            product.SalesUomCode, product.Version);
+            product.SalesUomCode, product.Version, product.FoodLabel);
 }
 
 /// <summary>
@@ -255,7 +256,8 @@ internal static class CommerceCatalogAdminEndpoints
             (request.ImageUrl ?? "").Trim(),
             (request.GalleryImageUrls ?? []).Select(url => url.Trim()).Distinct().ToArray(),
             request.IsActive,
-            (request.SalesUomCode ?? "").Trim().ToLowerInvariant());
+            (request.SalesUomCode ?? "").Trim().ToLowerInvariant(),
+            FoodLabel: request.FoodLabel?.Trimmed());
 
     private static IResult Problem(int statusCode, string errorCode) => Results.Problem(
         statusCode: statusCode,

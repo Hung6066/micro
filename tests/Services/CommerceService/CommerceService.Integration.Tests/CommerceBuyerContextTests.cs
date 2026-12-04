@@ -60,7 +60,7 @@ public sealed class CommerceBuyerContextTests : IClassFixture<WebApplicationFact
         await store.UpsertMemberAsync(b, Tenant, "agent", "admin", null);
         await store.UpsertMemberAsync(a, Tenant, "viewer", "viewer", null);
         await store.UpsertMemberAsync(inactive, Tenant, "pending-buyer", "admin", null);
-        await store.UpsertAddressAsync(new BuyerAddressSnapshot(Guid.Empty, Tenant, a, "shipping", "Kho Bình Dương", "Chị Lan", "0909", "KCN VSIP", "", "Bình Dương", true, true));
+        await store.UpsertAddressAsync(new BuyerAddressSnapshot(Guid.Empty, Tenant, a, "shipping", "Kho Bình Dương", "Chị Lan", "0909", "KCN VSIP", "phường Thuận An", "TP. Hồ Chí Minh", true, true));
         return (a, b, inactive);
     }
 
@@ -91,9 +91,9 @@ public sealed class CommerceBuyerContextTests : IClassFixture<WebApplicationFact
         var detail = await (await Send(client, HttpMethod.Get, "/api/v1/commerce/organization", a.ToString())).Content.ReadFromJsonAsync<JsonElement>();
         var shippingId = detail.GetProperty("addresses").EnumerateArray().Single(x => x.GetProperty("kind").GetString() == "shipping").GetProperty("id").GetGuid();
 
-        var placedA = await Send(client, HttpMethod.Post, "/api/v1/commerce/orders", a.ToString(), new { shippingAddressId = shippingId, poNumber = "PO-A" });
+        var placedA = await Send(client, HttpMethod.Post, "/api/v1/commerce/orders", a.ToString(), new { shippingAddressId = shippingId, poNumber = "PO-A", province = "Đồng Tháp", paymentMethod = "bank_transfer", acceptTerms = true, termsVersion = "2026-12-04" });
         placedA.StatusCode.Should().Be(HttpStatusCode.Created);
-        var placedB = await Send(client, HttpMethod.Post, "/api/v1/commerce/orders", b.ToString(), new { });
+        var placedB = await Send(client, HttpMethod.Post, "/api/v1/commerce/orders", b.ToString(), CommerceIdempotencyTests.CheckoutBody);
         placedB.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var orderA = _orders.Saved.Single(o => o.OrganizationId == a);
@@ -128,7 +128,7 @@ public sealed class CommerceBuyerContextTests : IClassFixture<WebApplicationFact
         var client = Client("retail-buyer");
         await client.PutAsJsonAsync("/api/v1/commerce/cart", new { lines = new[] { new { productId = ProductId, quantity = 1 } } });
 
-        var placed = await client.PostAsJsonAsync("/api/v1/commerce/orders", new { });
+        var placed = await client.PostAsJsonAsync("/api/v1/commerce/orders", CommerceIdempotencyTests.CheckoutBody);
         placed.StatusCode.Should().Be(HttpStatusCode.Created, await placed.Content.ReadAsStringAsync());
 
         var order = _orders.Saved.Single(o => o.BuyerUserId == "retail-buyer");

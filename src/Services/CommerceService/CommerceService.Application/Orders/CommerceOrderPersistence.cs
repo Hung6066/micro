@@ -15,7 +15,17 @@ public sealed record CommerceOrderSnapshot(
     decimal VatAmount = 0,
     CommerceOrderPurchaseDetails? Purchase = null,
     Guid? OrganizationId = null,
-    int RequiredApprovals = 0);
+    int RequiredApprovals = 0,
+    CommerceOrderDelivery? Delivery = null);
+
+/// <summary>
+/// Shipping and payment the buyer saw and accepted at checkout: the fee is included in TotalAmount; TermsVersion is
+/// the version of the storefront terms and policies in force when the order was placed.
+/// </summary>
+public sealed record CommerceOrderDelivery(decimal ShippingFee, string Province, string PaymentMethod, string TermsVersion)
+{
+    public static CommerceOrderDelivery None { get; } = new(0m, "", "", "");
+}
 
 /// <summary>
 /// Operator list filters. <paramref name="Search"/> matches the start of the order id (the 8-character code shown
@@ -92,7 +102,44 @@ public sealed record CommerceProductSnapshot(
     IReadOnlyList<string>? GalleryImageUrls = null,
     bool IsActive = true,
     string SalesUomCode = "",
-    uint Version = 0);
+    uint Version = 0,
+    CommerceFoodLabel? FoodLabel = null);
+
+/// <summary>
+/// What the food label and product file say (Nghị định 43/2017 and 111/2021 on labelling; Nghị định 15/2018 on
+/// self-declared products): shown to buyers exactly as entered by Nacoms from the real label.
+/// </summary>
+public sealed record CommerceFoodLabel(
+    string Ingredients = "",
+    string NetContent = "",
+    string ShelfLife = "",
+    string Storage = "",
+    string Usage = "",
+    string Origin = "",
+    string Manufacturer = "",
+    string FoodSafetyDeclaration = "",
+    string Allergens = "")
+{
+    public const int MaxFieldLength = 1000;
+
+    public CommerceFoodLabel Trimmed() => new(
+        Cut(Ingredients), Cut(NetContent), Cut(ShelfLife), Cut(Storage), Cut(Usage), Cut(Origin), Cut(Manufacturer),
+        Cut(FoodSafetyDeclaration), Cut(Allergens));
+
+    /// <summary>The fields a pre-packaged food label must carry that are still empty.</summary>
+    public IReadOnlyList<string> MissingRequired() =>
+        new (string Name, string Value)[]
+        {
+            ("ingredients", Ingredients), ("netContent", NetContent), ("shelfLife", ShelfLife), ("storage", Storage),
+            ("origin", Origin), ("manufacturer", Manufacturer), ("foodSafetyDeclaration", FoodSafetyDeclaration),
+        }.Where(f => string.IsNullOrWhiteSpace(f.Value)).Select(f => f.Name).ToArray();
+
+    private static string Cut(string? value)
+    {
+        var text = (value ?? "").Trim();
+        return text.Length > MaxFieldLength ? text[..MaxFieldLength] : text;
+    }
+}
 
 /// <summary>Read-only copy of a Manufacturing product master row (source of truth: ManufacturingService).</summary>
 public sealed record CommerceManufacturingProductSnapshot(
@@ -172,7 +219,8 @@ public sealed record CommerceOrderView(
     CommerceOrderPurchaseDetails? Purchase = null,
     Guid? OrganizationId = null,
     int RequiredApprovals = 0,
-    string ApprovalStatus = "not_required");
+    string ApprovalStatus = "not_required",
+    CommerceOrderDelivery? Delivery = null);
 
 /// <summary>
 /// What placing an order changes besides the order itself: the buyer's cart is emptied (checkout) or the quote

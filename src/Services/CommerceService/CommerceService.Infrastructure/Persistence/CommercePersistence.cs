@@ -38,11 +38,13 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceBuyerMemberEntity> BuyerMembers => Set<CommerceBuyerMemberEntity>();
     public DbSet<CommerceOrderApprovalEntity> OrderApprovals => Set<CommerceOrderApprovalEntity>();
     public DbSet<CommerceReceivableEntryEntity> ReceivableEntries => Set<CommerceReceivableEntryEntity>();
+    public DbSet<CommerceComplaintEntity> Complaints => Set<CommerceComplaintEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         CommerceOrganizationModel.Configure(modelBuilder);
         CommerceReceivablesModel.Configure(modelBuilder);
+        CommerceComplaintEntity.Configure(modelBuilder);
         modelBuilder.Entity<CommerceManufacturingProductEntity>(entity =>
         {
             entity.ToTable("commerce_manufacturing_products");
@@ -70,6 +72,10 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.ApprovalStatus).HasMaxLength(20).IsRequired().HasDefaultValue("not_required");
             entity.Property(x => x.DeliveryAddress).HasMaxLength(500).IsRequired().HasDefaultValue("");
             entity.Property(x => x.DeliveryNote).HasMaxLength(1000).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.ShippingFee).HasPrecision(18, 4).HasDefaultValue(0m);
+            entity.Property(x => x.ShippingProvince).HasMaxLength(60).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.PaymentMethod).HasMaxLength(30).IsRequired().HasDefaultValue("");
+            entity.Property(x => x.TermsVersion).HasMaxLength(30).IsRequired().HasDefaultValue("");
             entity.HasIndex(x => new { x.TenantKey, x.CreatedAt });
             // The buyer's own order list filters on BuyerUserId.
             entity.HasIndex(x => new { x.TenantKey, x.BuyerUserId, x.CreatedAt });
@@ -82,6 +88,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.ToTable("commerce_products");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Version).IsRowVersion(); // Postgres xmin: optimistic concurrency, no column
+            entity.Property(x => x.FoodLabelJson).HasColumnType("text").IsRequired().HasDefaultValue("");
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Sku).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(500).IsRequired();
@@ -252,6 +259,11 @@ public sealed class CommerceOrderEntity
     public string PoNumber { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
     public string DeliveryNote { get; set; } = "";
+    /// <summary>Included in TotalAmount.</summary>
+    public decimal ShippingFee { get; set; }
+    public string ShippingProvince { get; set; } = "";
+    public string PaymentMethod { get; set; } = "";
+    public string TermsVersion { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public string FulfillmentStatus { get; set; } = "";
     public string? FulfillmentReason { get; set; }
@@ -280,6 +292,8 @@ public sealed class CommerceProductEntity
     public string[] GalleryImageUrls { get; set; } = [];
     public bool IsActive { get; set; } = true;
     public string SalesUomCode { get; set; } = "";
+    /// <summary>JSON of <see cref="CommerceFoodLabel"/>; empty when not entered yet.</summary>
+    public string FoodLabelJson { get; set; } = "";
 }
 
 public sealed class CommerceManufacturingProductEntity
@@ -466,6 +480,10 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     PoNumber = order.Purchase?.PoNumber ?? "",
                     DeliveryAddress = order.Purchase?.DeliveryAddress ?? "",
                     DeliveryNote = order.Purchase?.Note ?? "",
+                    ShippingFee = order.Delivery?.ShippingFee ?? 0m,
+                    ShippingProvince = order.Delivery?.Province ?? "",
+                    PaymentMethod = order.Delivery?.PaymentMethod ?? "",
+                    TermsVersion = order.Delivery?.TermsVersion ?? "",
                     CreatedAt = order.CreatedAt,
                     FulfillmentStatus = CommerceFulfillmentStatuses.AwaitingAllocation,
                     Lines = order.Lines.Select(line => new CommerceOrderLineEntity
@@ -762,7 +780,8 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             new CommerceOrderPurchaseDetails(order.PoNumber, order.DeliveryAddress, order.DeliveryNote),
             order.OrganizationId,
             order.RequiredApprovals,
-            order.ApprovalStatus);
+            order.ApprovalStatus,
+            new CommerceOrderDelivery(order.ShippingFee, order.ShippingProvince, order.PaymentMethod, order.TermsVersion));
 
     public Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
         string tenantKey,
@@ -873,6 +892,9 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
                 .ToArray();
             entity.IsActive = product.IsActive;
             entity.SalesUomCode = product.SalesUomCode.Trim().ToLowerInvariant();
+            // A save without a label (older clients, seeding) keeps the label already stored.
+            if (product.FoodLabel is { } label)
+                entity.FoodLabelJson = JsonSerializer.Serialize(label.Trimmed());
 
             var changes = CommerceAuditWriter.Diff(before, AuditValues(entity));
             if (changes.Count > 0)
@@ -901,7 +923,8 @@ public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<Commerc
 
     private static CommerceProductSnapshot ToSnapshot(CommerceProductEntity x) => new(
         x.Id, x.TenantKey, x.Sku, x.Name, x.Description, x.UnitPrice, x.WholesaleUnitPrice, x.MinOrderQty,
-        x.SupportsPrivateLabel, x.SupportsExport, x.Category, x.PackSize, x.ImageUrl, x.GalleryImageUrls, x.IsActive, x.SalesUomCode, x.Version);
+        x.SupportsPrivateLabel, x.SupportsExport, x.Category, x.PackSize, x.ImageUrl, x.GalleryImageUrls, x.IsActive, x.SalesUomCode, x.Version,
+        string.IsNullOrEmpty(x.FoodLabelJson) ? null : JsonSerializer.Deserialize<CommerceFoodLabel>(x.FoodLabelJson));
 }
 
 public sealed class PostgresCommerceCartPersistence(IDbContextFactory<CommerceDbContext> dbFactory)
@@ -1319,6 +1342,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceReceivablesStore>();
         services.AddSingleton<CommerceBankStatementImport>();
         services.AddSingleton<CommercePersonalData>();
+        services.AddSingleton<CommerceComplaintStore>();
         services.AddHostedService<CommerceRetentionWorker>();
         services.AddSingleton<CommerceAccountingExport>();
         services.AddHostedService<CommerceApprovalExpiryWorker>();

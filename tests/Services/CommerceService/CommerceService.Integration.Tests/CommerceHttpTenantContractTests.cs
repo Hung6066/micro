@@ -114,7 +114,7 @@ public sealed class CommerceHttpTenantContractTests : IAsyncLifetime
 
         (await buyer.PutAsJsonAsync("/api/v1/commerce/cart", new { lines = new[] { new { productId = SeedProductId, quantity = 10 } } }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        var created = await buyer.PostAsync("/api/v1/commerce/orders", content: null);
+        var created = await buyer.PostAsJsonAsync("/api/v1/commerce/orders", CommerceIdempotencyTests.CheckoutBody);
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         var orderId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         (await buyer.GetAsync($"/api/v1/commerce/orders/{orderId}")).StatusCode.Should().Be(HttpStatusCode.OK);

@@ -19,7 +19,8 @@ public sealed record ProductDto(
     IReadOnlyList<string>? GalleryImageUrls = null,
     bool IsActive = true,
     string SalesUomCode = "",
-    uint Version = 0);
+    uint Version = 0,
+    His.Hope.CommerceService.Application.Orders.CommerceFoodLabel? FoodLabel = null);
 
 public sealed record ProductCatalogItemDto(
     Guid Id,
@@ -38,7 +39,8 @@ public sealed record ProductCatalogItemDto(
     string PackSize,
     string ImageUrl,
     IReadOnlyList<string> GalleryImageUrls,
-    string SalesUomCode);
+    string SalesUomCode,
+    His.Hope.CommerceService.Application.Orders.CommerceFoodLabel? FoodLabel = null);
 
 public sealed record CartLineDto(Guid ProductId, int Quantity);
 
@@ -65,7 +67,11 @@ public sealed record OrderDto(
     string DeliveryNote = "",
     Guid? OrganizationId = null,
     int RequiredApprovals = 0,
-    string ApprovalStatus = "not_required");
+    string ApprovalStatus = "not_required",
+    decimal ShippingFee = 0,
+    string ShippingProvince = "",
+    string PaymentMethod = "",
+    string TermsVersion = "");
 
 public sealed record OrderApprovalRequest(string Decision, string? Comment);
 
@@ -99,7 +105,12 @@ public sealed record UpdateProfileRequest(
     string? CompanyAddress = null);
 
 /// <summary>Optional purchase details sent with a checkout (an empty body is still accepted).</summary>
-public sealed record CreateOrderRequest(string? PoNumber = null, string? DeliveryAddress = null, string? Note = null, Guid? ShippingAddressId = null);
+/// <param name="Province">Delivery province (one of the 34); the shipping fee depends on it. Taken from the address book entry when ShippingAddressId is given.</param>
+/// <param name="AcceptTerms">The buyer ticked "I agree to the terms and policies" (TermsVersion is what they saw).</param>
+public sealed record CreateOrderRequest(string? PoNumber = null, string? DeliveryAddress = null, string? Note = null, Guid? ShippingAddressId = null,
+    string? Province = null, string? PaymentMethod = null, bool AcceptTerms = false, string? TermsVersion = null);
+
+public sealed record CheckoutQuoteRequest(string? Province = null, Guid? ShippingAddressId = null);
 
 public sealed record SetPriceTierRequest(string PriceTier);
 
@@ -342,7 +353,8 @@ public sealed class CommerceStore
             product.PackSize,
             product.ImageUrl,
             product.GalleryImageUrls ?? [],
-            product.SalesUomCode);
+            product.SalesUomCode,
+            product.FoodLabel);
 
     private static string CartKey(string tenantKey, string userId) => $"{tenantKey}:{userId}";
 
