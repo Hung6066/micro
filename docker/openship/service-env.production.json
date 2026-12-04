@@ -31,7 +31,8 @@
       "Identity__BootstrapAdmin__Password": "${MICRO_IDENTITY_BOOTSTRAP_PASSWORD}",
       "Identity__BuyerProvisioning__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
       "Identity__BuyerProvisioning__TenantKeys__0": "manufacturing",
-      "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}"
+      "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}",
+      "Identity__SupportElevationVerification__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}"
     },
     "commerceservice": {
       "ConnectionStrings__CommerceDb": "${MICRO_COMMERCE_DB_CONNECTION}",

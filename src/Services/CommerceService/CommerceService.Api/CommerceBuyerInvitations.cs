@@ -47,24 +47,18 @@ public interface ICommerceBuyerAccountProvisioner
 
 /// <summary>Calls IdentityService's buyer-account provisioning endpoint with a client-credentials token.</summary>
 public sealed class IdentityBuyerAccountProvisioner(
-    IHttpClientFactory httpClientFactory,
-    IOptionsMonitor<CommerceBuyerInvitationOptions> options,
+    CommerceIdentityTokens identity,
     ILogger<IdentityBuyerAccountProvisioner> logger) : ICommerceBuyerAccountProvisioner
 {
-    public const string HttpClientName = "commerce-identity-provisioning";
     private const string Scope = "identity.buyer-accounts.provision";
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _tokenExpiresAt;
 
     public async Task<(ProvisionedBuyerAccount? Account, string? Error)> ProvisionAsync(string email, string? displayName, string companyName, CancellationToken cancellationToken)
     {
-        var settings = options.CurrentValue;
+        var settings = identity.Settings;
         if (!settings.Configured)
             return (null, "invitations_not_configured");
 
-        var client = httpClientFactory.CreateClient(HttpClientName);
-        var token = await TokenAsync(client, settings, cancellationToken);
+        var token = await identity.TokenAsync(Scope, cancellationToken);
         if (token is null)
             return (null, "identity_unavailable");
 
@@ -73,7 +67,7 @@ public sealed class IdentityBuyerAccountProvisioner(
             Content = JsonContent.Create(new { email, displayName, tenantKey = settings.BuyerTenantKey, companyName }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await client.SendAsync(request, cancellationToken);
+        using var response = await identity.CreateClient().SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -91,39 +85,6 @@ public sealed class IdentityBuyerAccountProvisioner(
             root.GetProperty("userId").GetString()!,
             root.GetProperty("created").GetBoolean(),
             root.TryGetProperty("activationSent", out var sent) && sent.GetBoolean()), null);
-    }
-
-    private async Task<string?> TokenAsync(HttpClient client, CommerceBuyerInvitationOptions settings, CancellationToken cancellationToken)
-    {
-        if (_token is not null && _tokenExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
-            return _token;
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            if (_token is not null && _tokenExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
-                return _token;
-            using var response = await client.PostAsync(settings.ResolvedTokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "client_credentials",
-                ["client_id"] = settings.ClientId,
-                ["client_secret"] = settings.ClientSecret,
-                ["scope"] = Scope,
-            }), cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning("Client-credentials token request for buyer provisioning failed with {Status}", (int)response.StatusCode);
-                return null;
-            }
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-            _token = document.RootElement.GetProperty("access_token").GetString();
-            var lifetime = document.RootElement.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 300;
-            _tokenExpiresAt = DateTimeOffset.UtcNow.AddSeconds(lifetime);
-            return _token;
-        }
-        finally
-        {
-            _gate.Release();
-        }
     }
 }
 

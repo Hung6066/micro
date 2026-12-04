@@ -128,6 +128,8 @@ public static class IdentityServiceRegistrationExtensions
         builder.Services.AddScoped<His.Hope.IdentityService.Application.Interfaces.IEmailSender, ConfiguredEmailSender>();
         builder.Services.AddOptions<His.Hope.IdentityService.Api.Endpoints.BuyerAccountProvisioningOptions>()
             .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Api.Endpoints.BuyerAccountProvisioningOptions.SectionName));
+        builder.Services.AddOptions<His.Hope.IdentityService.Api.Endpoints.SupportElevationVerificationOptions>()
+            .Bind(builder.Configuration.GetSection(His.Hope.IdentityService.Api.Endpoints.SupportElevationVerificationOptions.SectionName));
         builder.Services.AddScoped<IPushDeliveryService, PushDeliveryService>();
         builder.Services.AddScoped<OidcLoginCompletionService>();
         builder.Services.AddScoped<LoginAttemptGuard>();

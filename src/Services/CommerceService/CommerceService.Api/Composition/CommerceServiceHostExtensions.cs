@@ -38,12 +38,13 @@ internal static class CommerceServiceHostExtensions
         services.AddOptions<CommerceOrganizationsOptions>().Bind(configuration.GetSection(CommerceOrganizationsOptions.SectionName));
         services.AddSingleton<CommerceBuyerContextResolver>();
         services.AddOptions<CommerceBuyerInvitationOptions>().Bind(configuration.GetSection(CommerceBuyerInvitationOptions.SectionName));
-        services.AddHttpClient(IdentityBuyerAccountProvisioner.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient(CommerceIdentityTokens.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<CommerceIdentityTokens>();
         services.TryAddSingleton<ICommerceBuyerAccountProvisioner, IdentityBuyerAccountProvisioner>();
         services.ConfigureOpenTelemetryMeterProvider(
             metrics => metrics.AddMeter(His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.MeterName));
         services.TryAddSingleton<His.Hope.CommerceService.Api.Middleware.ICommerceSupportElevationVerifier,
-            His.Hope.CommerceService.Api.Middleware.DenyUnverifiableSupportElevationVerifier>();
+            IdentitySupportElevationVerifier>(); // refuses every elevation until the workload client is configured
 
         services.AddHisHopeRedisDataProtection(
             configuration,

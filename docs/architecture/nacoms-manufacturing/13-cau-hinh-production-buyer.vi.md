@@ -17,7 +17,9 @@ Trạng thái: **khóa đã có trong repo, mặc định tắt** (2026-12-04). 
   "Identity__BuyerProvisioning__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}",
   "Identity__BuyerProvisioning__TenantKeys__0": "manufacturing",
   // URL đầy đủ của trang kích hoạt. Rỗng = tạo tài khoản nhưng không gửi thư kích hoạt.
-  "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}"
+  "Identity__BuyerProvisioning__ActivationUrl": "${MICRO_BUYER_ACTIVATION_URL:-}",
+  // Commerce hỏi Identity xác minh support elevation (ghi xuyên tenant). Rỗng = mọi elevation bị từ chối.
+  "Identity__SupportElevationVerification__AllowedClientIds__0": "${MICRO_COMMERCE_PROVISIONING_CLIENT_ID:-}"
 },
 "commerceservice": {
   "Commerce__Organizations__Enabled": "${MICRO_COMMERCE_ORGANIZATIONS_ENABLED:-false}",
@@ -56,7 +58,7 @@ Kiểm tra trước khi đẩy: `node scripts/openship/sync-service-env.mjs --pr
 ## 3. Client workload cho CommerceService (admin-app)
 
 1. admin-app → Clients → tạo client loại **workload / client credentials**, tên gợi ý `commerce-buyer-provisioning`.
-2. Tạo scope `identity.buyer-accounts.provision` nếu chưa có, cấp cho client này (chỉ client này).
+2. Tạo hai scope nếu chưa có và cấp cho client này (chỉ client này): `identity.buyer-accounts.provision` (mời buyer) và `identity.support-elevations.verify` (Commerce xác minh support elevation khi operator ghi xuyên tenant; thiếu scope này thì mọi ghi xuyên tenant vào Commerce vẫn bị từ chối như hiện nay).
 3. Lấy client id + secret → hai GitHub secret ở mục 2. Không cấp quyền người dùng hay vai trò nào khác.
 4. Kiểm tra: token của client có `principal_type=workload` và scope trên; gọi thử `POST /api/v1/provisioning/buyer-accounts` bằng token người dùng phải trả 403.
 

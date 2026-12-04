@@ -24,6 +24,7 @@ public static class IdentityAdminEndpoints
     {
         app.MapOpenShipClientProvisioningEndpoints();
         app.MapBuyerAccountProvisioningEndpoints();
+        app.MapSupportElevationVerificationEndpoints();
         app.MapOpenShipConsoleAccessEndpoints();
         app.MapAgentRootCertificateEndpoint();
         app.MapOperatorDeviceEndpoints();
