@@ -163,6 +163,9 @@ jobs:
       vars.OPENSHIP_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    # OPENSHIP_TOKEN lives in this environment, which only the developer branch may
+    # use: a workflow pushed on any other branch cannot read the production token.
+    environment: openship-production
     permissions:
       contents: read
       actions: read

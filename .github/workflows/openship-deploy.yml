@@ -17,6 +17,8 @@ jobs:
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # Production token and binding secrets: only the developer branch may use them.
+    environment: openship-production
     env:
       # Base URL of the Openship API, e.g. https://dashboard.nacoms.com.vn/api/proxy
       OPENSHIP_API_URL: ${{ vars.OPENSHIP_API_URL }}
