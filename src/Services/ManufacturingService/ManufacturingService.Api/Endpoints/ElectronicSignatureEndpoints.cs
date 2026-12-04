@@ -8,7 +8,8 @@ internal static class ElectronicSignatureEndpoints
         int MaxAuthAgeMinutes,
         string ReasonHeader,
         string SignatureIdHeader,
-        IReadOnlyList<SignatureRequirementDto> Requirements);
+        IReadOnlyList<SignatureRequirementDto> Requirements,
+        bool RequireMfa);
 
     public static RouteGroupBuilder MapElectronicSignatureEndpoints(this RouteGroupBuilder api)
     {
@@ -28,7 +29,8 @@ internal static class ElectronicSignatureEndpoints
                 Math.Clamp(configuration.GetValue("Manufacturing:Signatures:MaxAuthAgeMinutes", ManufacturingElectronicSignatureFilter.DefaultMaxAuthAgeMinutes), 1, 60),
                 ManufacturingElectronicSignatureFilter.ReasonHeader,
                 ManufacturingElectronicSignatureFilter.SignatureIdHeader,
-                requirements));
+                requirements,
+                configuration.GetValue("Manufacturing:Signatures:RequireMfa", false)));
         });
         return api;
     }

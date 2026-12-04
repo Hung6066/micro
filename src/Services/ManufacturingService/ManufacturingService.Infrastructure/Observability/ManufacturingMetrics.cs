@@ -36,6 +36,14 @@ public static class ManufacturingMetrics
     private static readonly Counter<long> SignatureRequired = Meter.CreateCounter<long>(
         "manufacturing.signature.required", "{request}", "Decisions refused with 428 because an electronic signature was missing.");
 
+    private static readonly Counter<long> SignatureFinalizeFailures = Meter.CreateCounter<long>(
+        "manufacturing.signature.finalize_failures", "{signature}",
+        "Electronic signatures left Pending because the second phase (Signed or Abandoned) could not be stored, by outcome.");
+
+    private static readonly Counter<long> SignaturesReconciled = Meter.CreateCounter<long>(
+        "manufacturing.signature.reconciled", "{signature}",
+        "Stale Pending electronic signatures finalized by the reconciliation sweep, by resulting status.");
+
     private static readonly Counter<long> ConcurrencyConflicts = Meter.CreateCounter<long>(
         "manufacturing.concurrency.conflicts", "{request}", "Writes refused with 409 concurrency_conflict.");
 
@@ -90,6 +98,16 @@ public static class ManufacturingMetrics
 
     public static void RecordSignatureRequired(string reason) =>
         SignatureRequired.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary><paramref name="outcome"/> is the status the row should have reached: Signed or Abandoned.</summary>
+    public static void RecordSignatureFinalizeFailure(string outcome) =>
+        SignatureFinalizeFailures.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void RecordSignaturesReconciled(string status, long count)
+    {
+        if (count > 0)
+            SignaturesReconciled.Add(count, new KeyValuePair<string, object?>("status", status));
+    }
 
     public static void RecordConcurrencyConflict(string source) =>
         ConcurrencyConflicts.Add(1, new KeyValuePair<string, object?>("source", source));

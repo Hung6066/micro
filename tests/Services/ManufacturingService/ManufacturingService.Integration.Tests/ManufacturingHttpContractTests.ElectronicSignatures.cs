@@ -6,13 +6,15 @@ using FluentAssertions;
 using His.Hope.AspNetCore.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 /// <summary>
 /// Plan 2.1: GMP decisions need an electronic signature (21 CFR Part 11 §11.50 / §11.200): a sign-in within
 /// Manufacturing:Signatures:MaxAuthAgeMinutes, a reason (X-Signature-Reason) and the meaning from the
-/// route table. The signature is stored with the signer, auth_time, amr and a SHA-256 of the signed record.
+/// route table. The signature is stored with the signer, auth_time, amr and a SHA-256 of the signed record,
+/// in two phases: Pending before the decision, then Signed (decision succeeded) or Abandoned (it failed).
 /// </summary>
 public sealed partial class ManufacturingHttpContractTests
 {
@@ -76,9 +78,12 @@ public sealed partial class ManufacturingHttpContractTests
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         var body = await response.Content.ReadAsByteArrayAsync();
         var signatureId = Guid.Parse(response.Headers.GetValues("X-Signature-Id").Single());
+        response.Headers.GetValues("X-Signature-Status").Single().Should().Be("Signed");
 
         var signature = (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Should().ContainSingle().Subject;
         signature.GetProperty("id").GetGuid().Should().Be(signatureId);
+        signature.GetProperty("status").GetString().Should().Be("Signed");
+        signature.GetProperty("finalizedAt").ValueKind.Should().Be(JsonValueKind.String);
         signature.GetProperty("entityType").GetString().Should().Be("Lot");
         signature.GetProperty("entityId").GetGuid().Should().Be(lotId);
         signature.GetProperty("action").GetString().Should().Be("lot.disposition");
@@ -104,21 +109,119 @@ public sealed partial class ManufacturingHttpContractTests
         var meanings = (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Select(x => x.GetProperty("meaning").GetString()).ToArray();
         meanings.Should().BeEquivalentTo(["Released", "Held", "Released"]);
 
-        // The signature row is part of the audit trail like any other write.
+        (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Select(x => x.GetProperty("status").GetString())
+            .Should().AllBe("Signed");
+
+        // The signature row is part of the audit trail like any other write: the Pending insert and its finalization.
         var audit = await GetAuditJsonAsync($"/api/v1/manufacturing/audit-events?entityType=ManufacturingBusinessSignatureEntity&entityId={signatureId}");
-        audit.GetProperty("totalCount").GetInt32().Should().Be(1);
-        audit.GetProperty("items")[0].GetProperty("action").GetString().Should().Be("Created");
+        audit.GetProperty("totalCount").GetInt32().Should().Be(2);
+        audit.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("action").GetString())
+            .Should().BeEquivalentTo(["Created", "Updated"]);
     }
 
     [Fact]
-    public async Task Failed_decision_stores_no_signature()
+    public async Task Failed_decision_keeps_an_abandoned_attempt_and_no_signed_row()
     {
+        // The handler refuses the decision: unknown record (404) and a stale version (409).
         var unknownLot = Guid.NewGuid();
         using var request = LotDispositionRequest(unknownLot, "Released", DefaultSignatureReason);
         var response = await client.SendAsync(request);
-        ((int)response.StatusCode).Should().BeInRange(400, 499);
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound, await response.Content.ReadAsStringAsync());
         response.Headers.Contains("X-Signature-Id").Should().BeFalse();
-        (await GetSignaturesAsync("Lot", unknownLot)).GetArrayLength().Should().Be(0);
+        var abandoned = (await GetSignaturesAsync("Lot", unknownLot)).EnumerateArray().Should().ContainSingle().Subject;
+        abandoned.GetProperty("status").GetString().Should().Be("Abandoned");
+        abandoned.GetProperty("meaning").GetString().Should().Be("Released");
+        abandoned.GetProperty("reason").GetString().Should().Be(DefaultSignatureReason);
+        abandoned.GetProperty("recordHash").ValueKind.Should().Be(JsonValueKind.Null, "an abandoned attempt signs no record");
+
+        var lotId = await CreateQuarantinedLotAsync("FG-ESIG-STALE-VERSION");
+        using var stale = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/manufacturing/lots/{lotId}/disposition")
+        {
+            Content = JsonContent.Create(new { disposition = "Released", expectedUpdatedAt = DateTimeOffset.UtcNow.AddDays(-1) })
+        };
+        var staleResponse = await client.SendAsync(stale);
+        staleResponse.StatusCode.Should().Be(HttpStatusCode.Conflict, await staleResponse.Content.ReadAsStringAsync());
+        (await GetLotDispositionAsync(lotId)).Should().Be("Quarantined");
+        (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Select(x => x.GetProperty("status").GetString())
+            .Should().Equal("Abandoned");
+    }
+
+    [Fact]
+    public async Task Signature_left_pending_by_a_failed_finalization_is_reconciled_by_the_sweep()
+    {
+        var lotId = await CreateQuarantinedLotAsync("FG-ESIG-PENDING");
+        // Simulate the database refusing the second phase (Pending -> Signed or Abandoned) on every retry.
+        await ExecuteSqlAsync("""
+            CREATE FUNCTION test_block_signature_finalize() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'simulated signature finalize failure'; END $$;
+            CREATE TRIGGER test_block_signature_finalize BEFORE UPDATE ON manufacturing_business_signatures
+            FOR EACH ROW WHEN (OLD.status = 'Pending') EXECUTE FUNCTION test_block_signature_finalize();
+            """);
+
+        using var request = LotDispositionRequest(lotId, "Released", DefaultSignatureReason);
+        var response = await client.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "the decision committed; only its signature is not finalized");
+        response.Headers.GetValues("X-Signature-Status").Single().Should().Be("Pending");
+        var signatureId = Guid.Parse(response.Headers.GetValues("X-Signature-Id").Single());
+        (await GetLotDispositionAsync(lotId)).Should().Be("Released");
+
+        var unknownLot = Guid.NewGuid();
+        using var failed = LotDispositionRequest(unknownLot, "Released", DefaultSignatureReason);
+        (await client.SendAsync(failed)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var pending = (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Should().ContainSingle().Subject;
+        pending.GetProperty("status").GetString().Should().Be("Pending");
+        pending.GetProperty("signerSubject").GetString().Should().Be("manufacturing-http-test");
+        pending.GetProperty("reason").GetString().Should().Be(DefaultSignatureReason);
+        (await GetSignaturesAsync("Lot", unknownLot))[0].GetProperty("status").GetString().Should().Be("Pending");
+
+        await ExecuteSqlAsync("DROP TRIGGER test_block_signature_finalize ON manufacturing_business_signatures; DROP FUNCTION test_block_signature_finalize();");
+        var automation = factory.Services.GetRequiredService<ManufacturingLifecycleAutomation>();
+        (await automation.RunOnceAsync(DateTimeOffset.UtcNow, 100)).ReconciledSignatures.Should().Be(0, "rows younger than the reconcile delay may still be in flight");
+        (await automation.RunOnceAsync(DateTimeOffset.UtcNow.AddMinutes(11), 100)).ReconciledSignatures.Should().Be(2);
+
+        var signed = (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Should().ContainSingle().Subject;
+        signed.GetProperty("id").GetGuid().Should().Be(signatureId);
+        signed.GetProperty("status").GetString().Should().Be("Signed");
+        var evidence = signed.GetProperty("evidenceReference").GetString();
+        evidence.Should().StartWith("reconciled-from-audit-event:");
+        var auditEventId = Guid.Parse(evidence!["reconciled-from-audit-event:".Length..]);
+        using (HisHopeTenantScope.Begin(AuditTenant))
+        {
+            await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>().CreateDbContextAsync();
+            var change = await db.AuditEvents.AsNoTracking().SingleAsync(x => x.Id == auditEventId);
+            change.EntityId.Should().Be(lotId);
+            change.Actor.Should().Be("manufacturing-http-test");
+            signed.GetProperty("recordHash").GetString().Should().Be(change.Hash).And.MatchRegex("^[0-9a-f]{64}$");
+        }
+
+        (await GetSignaturesAsync("Lot", unknownLot))[0].GetProperty("status").GetString().Should().Be("Abandoned");
+    }
+
+    [Fact]
+    public async Task Required_mfa_refuses_a_password_only_signature_and_accepts_a_second_factor()
+    {
+        factory.Services.GetRequiredService<IConfiguration>()["Manufacturing:Signatures:RequireMfa"] = "true";
+        var lotId = await CreateQuarantinedLotAsync("FG-ESIG-MFA");
+
+        using var passwordOnly = LotDispositionRequest(lotId, "Released", DefaultSignatureReason);
+        passwordOnly.Headers.Add(TestAuthHandler.AmrHeader, "pwd");
+        var refused = await client.SendAsync(passwordOnly);
+        refused.StatusCode.Should().Be((HttpStatusCode)428, await refused.Content.ReadAsStringAsync());
+        (await ReadJson(refused)).GetProperty("errorCode").GetString().Should().Be("signature_mfa_required");
+        (await GetLotDispositionAsync(lotId)).Should().Be("Quarantined");
+        (await GetSignaturesAsync("Lot", lotId)).GetArrayLength().Should().Be(0);
+
+        var policy = await ReadJson(await client.GetAsync("/api/v1/manufacturing/signature-requirements"));
+        policy.GetProperty("requireMfa").GetBoolean().Should().BeTrue();
+
+        using var withPasskey = LotDispositionRequest(lotId, "Released", DefaultSignatureReason);
+        withPasskey.Headers.Add(TestAuthHandler.AmrHeader, "pwd,passkey");
+        var accepted = await client.SendAsync(withPasskey);
+        accepted.StatusCode.Should().Be(HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
+        var signature = (await GetSignaturesAsync("Lot", lotId)).EnumerateArray().Should().ContainSingle().Subject;
+        signature.GetProperty("status").GetString().Should().Be("Signed");
+        signature.GetProperty("signatureMethod").GetString().Should().Be("Passkey");
     }
 
     [Fact]
@@ -151,6 +254,7 @@ public sealed partial class ManufacturingHttpContractTests
         var policy = await ReadJson(response);
         policy.GetProperty("enabled").GetBoolean().Should().BeTrue();
         policy.GetProperty("maxAuthAgeMinutes").GetInt32().Should().Be(5);
+        policy.GetProperty("requireMfa").GetBoolean().Should().BeFalse();
         policy.GetProperty("reasonHeader").GetString().Should().Be(SignatureReasonHeader);
         policy.GetProperty("signatureIdHeader").GetString().Should().Be("X-Signature-Id");
         var published = policy.GetProperty("requirements").EnumerateArray()
@@ -209,6 +313,13 @@ public sealed partial class ManufacturingHttpContractTests
         using var tenantScope = HisHopeTenantScope.Begin(AuditTenant);
         await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>().CreateDbContextAsync();
         return await db.Lots.Where(x => x.Id == lotId).Select(x => x.Disposition).SingleAsync();
+    }
+
+    private async Task ExecuteSqlAsync(string sql)
+    {
+        using var tenantScope = HisHopeTenantScope.Begin(AuditTenant);
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ManufacturingDbContext>>().CreateDbContextAsync();
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 
     private async Task<JsonElement> GetSignaturesAsync(string entityType, Guid entityId)

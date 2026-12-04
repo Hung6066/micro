@@ -156,7 +156,8 @@ public sealed record BusinessSignatureDto(
     Guid Id, string TenantKey, string EntityType, Guid EntityId, string Action, string Reason, string? EvidenceReference,
     string Actor, string SignatureMethod, string SignatureHash, DateTimeOffset SignedAt,
     string? Meaning = null, string? SignerSubject = null, DateTimeOffset? AuthenticatedAt = null,
-    string? AuthenticationMethods = null, string? RecordHash = null);
+    string? AuthenticationMethods = null, string? RecordHash = null,
+    string Status = "Signed", DateTimeOffset? FinalizedAt = null);
 public sealed record CreateMachineRequest(string TenantKey, string Code, string Name, string Status = ManufacturingContractDefaults.AvailableMachineStatus, DateTimeOffset? LastMaintenanceAt = null, DateTimeOffset? NextMaintenanceAt = null, bool Active = true);
 public sealed record UpdateMachineRequest(string Code, string Name, string Status, DateTimeOffset? NextMaintenanceAt, bool Active);
 public sealed record RecordMaintenanceRequest(DateTimeOffset MaintainedAt, DateTimeOffset? NextMaintenanceAt, string Status = ManufacturingContractDefaults.AvailableMachineStatus);

@@ -19,7 +19,7 @@ public sealed class ManufacturingLifecycleAutomationWorker(
             try
             {
                 var summary = await automation.RunOnceAsync(DateTimeOffset.UtcNow, batchSize, stoppingToken);
-                if (summary != new ManufacturingAutomationRunSummary(0, 0, 0, 0, 0, 0, 0))
+                if (summary != ManufacturingAutomationRunSummary.Empty)
                     logger.LogInformation("Manufacturing lifecycle automation completed: {@Summary}", summary);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

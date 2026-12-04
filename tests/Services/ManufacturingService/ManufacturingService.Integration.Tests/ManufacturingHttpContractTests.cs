@@ -1257,6 +1257,9 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
         /// </summary>
         public const string AuthTimeHeader = "X-Test-AuthTime";
 
+        /// <summary>Request header replacing the session's amr values (comma-separated). By default "pwd,mfa".</summary>
+        public const string AmrHeader = "X-Test-Amr";
+
         private static readonly string[] DefaultPermissions =
         [
             HisHopePermissions.Manufacturing.ProductionExecute,
@@ -1295,9 +1298,10 @@ public sealed partial class ManufacturingHttpContractTests : IAsyncLifetime
                 new("tenant_membership", "http-integration-tenant"),
                 new("tenant_membership", "selector-tenant"),
                 new("portal_class", "operator"),
-                new("amr", "pwd"),
-                new("amr", "mfa"),
             };
+            var amr = Request.Headers[AmrHeader].FirstOrDefault() is { } amrHeader ? amrHeader : "pwd,mfa";
+            claims.AddRange(amr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(method => new Claim("amr", method)));
             var authTime = Request.Headers[AuthTimeHeader].FirstOrDefault();
             if (authTime != "none")
                 claims.Add(new Claim("auth_time", authTime is { Length: > 0 }
