@@ -26,7 +26,8 @@ internal static class CommerceServiceHostExtensions
         services.AddHealthChecks().AddCheck(
             "commerce-process",
             () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(),
-            tags: ["live", "ready"]);
+            tags: ["live", "ready"])
+            .AddCheck<CommerceDatabaseHealthCheck>("commerce-database", timeout: TimeSpan.FromSeconds(5), tags: ["ready"]);
         services.AddSingleton<CommerceStore>();
 
         services.AddHisHopeRedisDataProtection(

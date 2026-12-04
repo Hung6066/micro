@@ -3358,6 +3358,12 @@ namespace ManufacturingService.Api.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_deleted");
 
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("OccurredOn")
                         .HasColumnType("timestamp with time zone");
 
@@ -3400,6 +3406,12 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Error")
                                 .HasColumnName("error");
+
+                            t.Property("LockedUntil")
+                                .HasColumnName("locked_until");
+
+                            t.Property("NextAttemptAt")
+                                .HasColumnName("next_attempt_at");
 
                             t.Property("OccurredOn")
                                 .HasColumnName("occurred_on");

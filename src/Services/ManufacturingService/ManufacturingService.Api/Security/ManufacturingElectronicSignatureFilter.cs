@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using His.Hope.AspNetCore.Authentication;
 using His.Hope.ManufacturingService.Application.Ports;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using His.Hope.SharedKernel.Protocol;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
@@ -160,8 +161,11 @@ internal sealed class ManufacturingElectronicSignatureFilter(
     }
 
     private static IResult Refuse(int status, string errorCode, ManufacturingSignatureRequirement requirement, string meaning,
-        TimeSpan maxAge, DateTimeOffset? authenticatedAt, string detail) =>
-        Results.Problem(
+        TimeSpan maxAge, DateTimeOffset? authenticatedAt, string detail)
+    {
+        if (status == StatusCodes.Status428PreconditionRequired)
+            ManufacturingMetrics.RecordSignatureRequired(errorCode);
+        return Results.Problem(
             statusCode: status,
             title: status == StatusCodes.Status428PreconditionRequired ? "Electronic signature required" : "Invalid electronic signature",
             detail: detail,
@@ -175,4 +179,5 @@ internal sealed class ManufacturingElectronicSignatureFilter(
                 ["authenticatedAt"] = authenticatedAt,
                 ["reasonHeader"] = ReasonHeader,
             });
+    }
 }

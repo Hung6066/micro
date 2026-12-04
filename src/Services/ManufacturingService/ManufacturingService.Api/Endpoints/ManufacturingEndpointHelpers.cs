@@ -4,6 +4,7 @@ using His.Hope.ServiceDefaults;
 using His.Hope.ManufacturingService.Application.Ports;
 using His.Hope.ManufacturingService.Application;
 using His.Hope.ManufacturingService.Domain;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using His.Hope.ManufacturingService.Infrastructure.Persistence;
 using His.Hope.Authorization;
 using His.Hope.Infrastructure.Security;
@@ -25,10 +26,14 @@ internal static class ManufacturingEndpointHelpers
     internal static bool TryResolveTenant(HttpContext context, string? requestedTenant, out string tenantKey) =>
         ManufacturingHttpExtensions.TryResolveTenant(context, requestedTenant, out tenantKey);
 
-    internal static IResult ManufacturingProblem(int statusCode, string errorCode) =>
-        Results.Problem(
+    internal static IResult ManufacturingProblem(int statusCode, string errorCode)
+    {
+        if (statusCode == StatusCodes.Status409Conflict && errorCode == ManufacturingErrorCodes.ConcurrencyConflict)
+            ManufacturingMetrics.RecordConcurrencyConflict("store");
+        return Results.Problem(
             statusCode: statusCode,
             extensions: new Dictionary<string, object?> { ["errorCode"] = errorCode });
+    }
 
     internal static IResult ChangeRecipeLifecycle(Guid recipeId, string status, RecipeLifecycleRequest request, HttpContext context, IManufacturingRecipeWorkflowStore store)
             {

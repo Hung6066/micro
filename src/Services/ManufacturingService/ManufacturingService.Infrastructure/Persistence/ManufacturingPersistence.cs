@@ -1063,7 +1063,12 @@ public sealed class ManufacturingOutboxMessageEntity
     public DateTime? ProcessedOn { get; set; }
     public string Status { get; set; } = ManufacturingStatusCodes.Pending;
     public string? Error { get; set; }
+    /// <summary>Publish attempts so far, counted when the dispatcher claims the row.</summary>
     public int RetryCount { get; set; }
+    /// <summary>End of the dispatcher's lease while the row is Processing; an expired lease is reclaimed.</summary>
+    public DateTime? LockedUntil { get; set; }
+    /// <summary>Earliest time a Pending row is retried after a failed attempt (backoff).</summary>
+    public DateTime? NextAttemptAt { get; set; }
 }
 
 public sealed class ManufacturingEventReceiptEntity

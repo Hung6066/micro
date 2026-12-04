@@ -3,6 +3,7 @@ using System.Text.Json;
 using His.Hope.AspNetCore.Tenancy;
 using His.Hope.Contracts.Commerce;
 using His.Hope.Contracts.Messaging;
+using His.Hope.ManufacturingService.Infrastructure.Observability;
 using His.Hope.ManufacturingService.Infrastructure.Persistence;
 using His.Hope.Infrastructure.Messaging;
 using His.Hope.Messaging;
@@ -100,6 +101,7 @@ public sealed class ManufacturingAnalyticsConsumer(
                 if (delivery is null)
                 {
                     channel.BasicAck(args.DeliveryTag, multiple: false);
+                    ManufacturingMetrics.RecordConsumerProcessed(Queue);
                     return;
                 }
                 bool persisted;
@@ -118,6 +120,7 @@ public sealed class ManufacturingAnalyticsConsumer(
 
                 await delivery.CompleteAsync(stoppingToken);
                 channel.BasicAck(args.DeliveryTag, multiple: false);
+                ManufacturingMetrics.RecordConsumerProcessed(Queue);
             }
             catch (JsonException ex)
             {
@@ -125,6 +128,7 @@ public sealed class ManufacturingAnalyticsConsumer(
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping malformed manufacturing event payload");
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "malformed");
             }
             catch (ManufacturingEventValidationException ex)
             {
@@ -132,6 +136,7 @@ public sealed class ManufacturingAnalyticsConsumer(
                     await delivery.DisposeAsync();
                 logger.LogWarning(ex, "Dropping invalid manufacturing event payload: {Reason}", ex.Message);
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "invalid");
             }
             catch (Exception ex)
             {
@@ -140,12 +145,21 @@ public sealed class ManufacturingAnalyticsConsumer(
                 logger.LogError(ex, "Failed to consume manufacturing event");
                 // The queue is DLX-backed; never requeue indefinitely and create a hot loop.
                 channel.BasicNack(args.DeliveryTag, multiple: false, requeue: false);
+                ManufacturingMetrics.RecordConsumerFailed(Queue, "error");
             }
         };
 
         channel.BasicConsume(Queue, autoAck: false, consumer);
         logger.LogInformation("Manufacturing analytics consumer listening on {Queue}", Queue);
-        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+        ManufacturingMetrics.SetConsumerConnected(Queue, connected: true);
+        try
+        {
+            await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+        }
+        finally
+        {
+            ManufacturingMetrics.SetConsumerConnected(Queue, connected: false);
+        }
     }
 
     /// <summary>
