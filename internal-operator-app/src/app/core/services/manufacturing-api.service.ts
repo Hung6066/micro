@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
-import { Observable, catchError, of, throwError } from "rxjs";
+import { Observable, catchError, map, of, throwError } from "rxjs";
 import {
   HisHopeLotDto,
   HisHopeLotReservationDto,
@@ -65,6 +65,11 @@ import {
   HisHopeMlDatasetQualityDto,
 } from "@his-hope/frontend-foundation/contracts";
 import { environment } from "../../../environments/environment";
+import { RowVersionSource, ifMatch } from "../http/row-version";
+import { ManufacturingPage, ManufacturingPageRequest, toManufacturingPage } from "../utils/server-paged-list";
+
+/** Extra filters of a paged list, sent next to page/pageSize/q; empty values are left out. */
+type ListFilters = Record<string, string | number | boolean | null | undefined>;
 
 function manufacturingBaseUrl(): string | null {
   return "manufacturingApiUrl" in environment
@@ -233,16 +238,16 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes`, request);
   }
 
-  submitRecipe(recipeId: string, actor: string): Observable<HisHopeRecipeDto> {
-    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/submit`, { actor });
+  submitRecipe(recipeId: string, actor: string, version?: RowVersionSource): Observable<HisHopeRecipeDto> {
+    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/submit`, { actor }, { context: ifMatch(version) });
   }
 
-  approveRecipe(recipeId: string, actor: string, effectiveFrom?: string, effectiveTo?: string): Observable<HisHopeRecipeDto> {
-    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/approve`, { actor, effectiveFrom, effectiveTo });
+  approveRecipe(recipeId: string, actor: string, effectiveFrom?: string, effectiveTo?: string, version?: RowVersionSource): Observable<HisHopeRecipeDto> {
+    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/approve`, { actor, effectiveFrom, effectiveTo }, { context: ifMatch(version) });
   }
 
-  retireRecipe(recipeId: string, actor: string): Observable<HisHopeRecipeDto> {
-    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/retire`, { actor });
+  retireRecipe(recipeId: string, actor: string, version?: RowVersionSource): Observable<HisHopeRecipeDto> {
+    return this.http.post<HisHopeRecipeDto>(`${this.base()}/recipes/${recipeId}/retire`, { actor }, { context: ifMatch(version) });
   }
 
   getProductSpecifications(productSku?: string, status?: string): Observable<HisHopeProductSpecificationDto[]> {
@@ -256,12 +261,12 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeProductSpecificationDto>(`${this.base()}/product-specifications`, request);
   }
 
-  approveProductSpecification(specificationId: string, actor: string): Observable<HisHopeProductSpecificationDto> {
-    return this.http.post<HisHopeProductSpecificationDto>(`${this.base()}/product-specifications/${specificationId}/approve`, { actor });
+  approveProductSpecification(specificationId: string, actor: string, version?: RowVersionSource): Observable<HisHopeProductSpecificationDto> {
+    return this.http.post<HisHopeProductSpecificationDto>(`${this.base()}/product-specifications/${specificationId}/approve`, { actor }, { context: ifMatch(version) });
   }
 
-  retireProductSpecification(specificationId: string, actor: string): Observable<HisHopeProductSpecificationDto> {
-    return this.http.post<HisHopeProductSpecificationDto>(`${this.base()}/product-specifications/${specificationId}/retire`, { actor });
+  retireProductSpecification(specificationId: string, actor: string, version?: RowVersionSource): Observable<HisHopeProductSpecificationDto> {
+    return this.http.post<HisHopeProductSpecificationDto>(`${this.base()}/product-specifications/${specificationId}/retire`, { actor }, { context: ifMatch(version) });
   }
 
   getDeviations(options?: { productionBatchId?: string; status?: string }): Observable<HisHopeManufacturingDeviationDto[]> {
@@ -275,16 +280,16 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/production-batches/${batchId}/deviations`, request);
   }
 
-  approveDeviation(deviationId: string, actor: string, notes?: string): Observable<HisHopeManufacturingDeviationDto> {
-    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/approve`, { actor, notes });
+  approveDeviation(deviationId: string, actor: string, notes?: string, version?: RowVersionSource): Observable<HisHopeManufacturingDeviationDto> {
+    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/approve`, { actor, notes }, { context: ifMatch(version) });
   }
 
-  rejectDeviation(deviationId: string, actor: string, notes?: string): Observable<HisHopeManufacturingDeviationDto> {
-    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/reject`, { actor, notes });
+  rejectDeviation(deviationId: string, actor: string, notes?: string, version?: RowVersionSource): Observable<HisHopeManufacturingDeviationDto> {
+    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/reject`, { actor, notes }, { context: ifMatch(version) });
   }
 
-  closeDeviation(deviationId: string, actor: string, notes?: string): Observable<HisHopeManufacturingDeviationDto> {
-    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/close`, { actor, notes });
+  closeDeviation(deviationId: string, actor: string, notes?: string, version?: RowVersionSource): Observable<HisHopeManufacturingDeviationDto> {
+    return this.http.post<HisHopeManufacturingDeviationDto>(`${this.base()}/deviations/${deviationId}/close`, { actor, notes }, { context: ifMatch(version) });
   }
 
   getManufacturingWorkflow(entityType: string): Observable<HisHopeManufacturingWorkflowDefinitionDto> {
@@ -340,8 +345,8 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeMaintenanceWorkOrderDto>(`${this.base()}/machines/${machineId}/maintenance-work-orders`, request);
   }
 
-  completeMaintenanceWorkOrder(machineId: string, workOrderId: string, request: { technician: string; completedAt: string; nextMaintenanceAt?: string; evidence?: string }): Observable<HisHopeMaintenanceWorkOrderDto> {
-    return this.http.post<HisHopeMaintenanceWorkOrderDto>(`${this.base()}/machines/${machineId}/maintenance-work-orders/${workOrderId}/complete`, request);
+  completeMaintenanceWorkOrder(machineId: string, workOrderId: string, request: { technician: string; completedAt: string; nextMaintenanceAt?: string; evidence?: string }, version?: RowVersionSource): Observable<HisHopeMaintenanceWorkOrderDto> {
+    return this.http.post<HisHopeMaintenanceWorkOrderDto>(`${this.base()}/machines/${machineId}/maintenance-work-orders/${workOrderId}/complete`, request, { context: ifMatch(version) });
   }
 
   getMaintenancePlans(machineId?: string, active?: boolean, limit = 100): Observable<HisHopeMaintenancePlanDto[]> {
@@ -376,11 +381,9 @@ export class ManufacturingApiService {
   }
 
   /** Server-side page of lots (plan 2.5): page/pageSize/q plus the usual filters. */
-  getLotsPage(query: { page: number; pageSize: number; q?: string; disposition?: string }): Observable<{ items: HisHopeLotDto[]; totalCount: number; page: number; pageSize: number }> {
-    let params = new HttpParams().set("page", String(query.page)).set("pageSize", String(query.pageSize));
-    if (query.q) params = params.set("q", query.q);
-    if (query.disposition) params = params.set("disposition", query.disposition);
-    return this.http.get<{ items: HisHopeLotDto[]; totalCount: number; page: number; pageSize: number }>(`${this.base()}/lots`, { params });
+  getLotsPage(query: { page: number; pageSize: number; q?: string; disposition?: string }): Observable<ManufacturingPage<HisHopeLotDto>> {
+    const { disposition, ...request } = query;
+    return this.getPage<HisHopeLotDto>("lots", request, { disposition });
   }
 
   reserveLot(lotId: string, request: { referenceType: string; referenceId: string; quantity: number; facilityId?: string }): Observable<HisHopeLotReservationDto> {
@@ -411,17 +414,19 @@ export class ManufacturingApiService {
     );
   }
 
-  releaseProductionOrder(orderId: string): Observable<HisHopeProductionOrderDto> {
+  releaseProductionOrder(orderId: string, version?: RowVersionSource): Observable<HisHopeProductionOrderDto> {
     return this.http.post<HisHopeProductionOrderDto>(
       `${this.base()}/production-orders/${orderId}/release`,
       {},
+      { context: ifMatch(version) },
     );
   }
 
-  startProductionBatch(batchId: string): Observable<HisHopeProductionBatchDto> {
+  startProductionBatch(batchId: string, version?: RowVersionSource): Observable<HisHopeProductionBatchDto> {
     return this.http.post<HisHopeProductionBatchDto>(
       `${this.base()}/production-batches/${batchId}/start`,
       {},
+      { context: ifMatch(version) },
     );
   }
 
@@ -433,8 +438,8 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeProductionOrderDto>(`${this.base()}/production-orders`, request);
   }
 
-  cancelProductionOrder(orderId: string): Observable<HisHopeProductionOrderDto> {
-    return this.http.post<HisHopeProductionOrderDto>(`${this.base()}/production-orders/${orderId}/cancel`, {});
+  cancelProductionOrder(orderId: string, version?: RowVersionSource): Observable<HisHopeProductionOrderDto> {
+    return this.http.post<HisHopeProductionOrderDto>(`${this.base()}/production-orders/${orderId}/cancel`, {}, { context: ifMatch(version) });
   }
 
   getProductionBatchCost(batchId: string): Observable<HisHopeProductionBatchCostDto | null> {
@@ -447,16 +452,16 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeProductionBatchCostDto>(`${this.base()}/production-batches/${batchId}/cost`, request);
   }
 
-  pauseProductionBatch(batchId: string): Observable<HisHopeProductionBatchDto> {
-    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/pause`, {});
+  pauseProductionBatch(batchId: string, version?: RowVersionSource): Observable<HisHopeProductionBatchDto> {
+    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/pause`, {}, { context: ifMatch(version) });
   }
 
-  resumeProductionBatch(batchId: string): Observable<HisHopeProductionBatchDto> {
-    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/resume`, {});
+  resumeProductionBatch(batchId: string, version?: RowVersionSource): Observable<HisHopeProductionBatchDto> {
+    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/resume`, {}, { context: ifMatch(version) });
   }
 
-  completeProductionBatch(batchId: string): Observable<HisHopeProductionBatchDto> {
-    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/complete`, {});
+  completeProductionBatch(batchId: string, version?: RowVersionSource): Observable<HisHopeProductionBatchDto> {
+    return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/complete`, {}, { context: ifMatch(version) });
   }
 
   recordProductionOperation(batchId: string, request: {
@@ -472,8 +477,8 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeOperationExecutionDto>(`${this.base()}/production-batches/${batchId}/operations`, request);
   }
 
-  changeLotDisposition(lotId: string, disposition: string, expectedUpdatedAt?: string | null): Observable<HisHopeLotDto> {
-    return this.http.post<HisHopeLotDto>(`${this.base()}/lots/${lotId}/disposition`, { disposition, expectedUpdatedAt });
+  changeLotDisposition(lotId: string, disposition: string, expectedUpdatedAt?: string | null, version?: RowVersionSource): Observable<HisHopeLotDto> {
+    return this.http.post<HisHopeLotDto>(`${this.base()}/lots/${lotId}/disposition`, { disposition, expectedUpdatedAt }, { context: ifMatch(version) });
   }
 
   getLotGenealogy(lotId: string, direction: "upstream" | "downstream" = "upstream"): Observable<HisHopeGenealogyDto> {
@@ -514,8 +519,8 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeQualitySampleDto>(`${this.base()}/quality-samples`, request);
   }
 
-  updateQualitySampleDisposition(sampleId: string, disposition: string, actor = "operator", reason?: string): Observable<HisHopeQualitySampleDto> {
-    return this.http.post<HisHopeQualitySampleDto>(`${this.base()}/quality-samples/${sampleId}/disposition`, { disposition, actor, reason });
+  updateQualitySampleDisposition(sampleId: string, disposition: string, actor = "operator", reason?: string, version?: RowVersionSource): Observable<HisHopeQualitySampleDto> {
+    return this.http.post<HisHopeQualitySampleDto>(`${this.base()}/quality-samples/${sampleId}/disposition`, { disposition, actor, reason }, { context: ifMatch(version) });
   }
 
   reviewLoss(
@@ -578,12 +583,12 @@ export class ManufacturingApiService {
     return this.http.post<HisHopeSupplierDto>(`${this.base()}/suppliers`, request);
   }
 
-  updateSupplier(supplierId: string, request: { code: string; name: string; active: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string }): Observable<HisHopeSupplierDto> {
-    return this.http.patch<HisHopeSupplierDto>(`${this.base()}/suppliers/${supplierId}`, request);
+  updateSupplier(supplierId: string, request: { code: string; name: string; active: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string }, version?: RowVersionSource): Observable<HisHopeSupplierDto> {
+    return this.http.patch<HisHopeSupplierDto>(`${this.base()}/suppliers/${supplierId}`, request, { context: ifMatch(version) });
   }
 
-  updateSupplierApproval(supplierId: string, status: string, notes?: string): Observable<HisHopeSupplierDto> {
-    return this.http.post<HisHopeSupplierDto>(`${this.base()}/suppliers/${supplierId}/approval`, { status, notes });
+  updateSupplierApproval(supplierId: string, status: string, notes?: string, version?: RowVersionSource): Observable<HisHopeSupplierDto> {
+    return this.http.post<HisHopeSupplierDto>(`${this.base()}/suppliers/${supplierId}/approval`, { status, notes }, { context: ifMatch(version) });
   }
 
   getSupplierCertificates(supplierId: string, limit = 100): Observable<HisHopeSupplierCertificateDto[]> {
@@ -605,13 +610,13 @@ export class ManufacturingApiService {
   getSupplierRfqs(status?: string): Observable<HisHopeSupplierRfqDto[]> { let params = new HttpParams(); if (status) params = params.set("status", status); return this.http.get<HisHopeSupplierRfqDto[]>(`${this.base()}/supplier-rfqs`, { params }); }
   createSupplierRfq(request: { rfqNumber: string; materialSku: string; quantity: number; uom: string; neededBy?: string }): Observable<HisHopeSupplierRfqDto> { return this.http.post<HisHopeSupplierRfqDto>(`${this.base()}/supplier-rfqs`, request); }
   createSupplierQuotation(rfqId: string, request: { supplierRfqId: string; supplierId: string; unitPrice: number; currency: string; leadTimeDays: number; notes?: string }): Observable<HisHopeSupplierQuotationDto> { return this.http.post<HisHopeSupplierQuotationDto>(`${this.base()}/supplier-rfqs/${rfqId}/quotations`, request); }
-  cancelProductionBatch(batchId: string): Observable<HisHopeProductionBatchDto> { return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/cancel`, {}); }
+  cancelProductionBatch(batchId: string, version?: RowVersionSource): Observable<HisHopeProductionBatchDto> { return this.http.post<HisHopeProductionBatchDto>(`${this.base()}/production-batches/${batchId}/cancel`, {}, { context: ifMatch(version) }); }
   getSupplierQuotations(rfqId: string): Observable<HisHopeSupplierQuotationDto[]> { return this.http.get<HisHopeSupplierQuotationDto[]>(`${this.base()}/supplier-rfqs/${rfqId}/quotations`); }
   updateSupplierQuotationStatus(quotationId: string, status: string): Observable<HisHopeSupplierQuotationDto> { return this.http.post<HisHopeSupplierQuotationDto>(`${this.base()}/supplier-quotations/${quotationId}/status`, { status, actor: "operator" }); }
   updateMachine(machineId: string, request: { code: string; name: string; status: string; nextMaintenanceAt?: string; active: boolean }): Observable<HisHopeManufacturingMachineDto> { return this.http.patch<HisHopeManufacturingMachineDto>(`${this.base()}/machines/${machineId}`, request); }
   getCapas(status?: string): Observable<HisHopeCapaDto[]> { let params = new HttpParams(); if (status) params = params.set("status", status); return this.http.get<HisHopeCapaDto[]>(`${this.base()}/capas`, { params }); }
   createCapa(request: { deviationId?: string; supplierId?: string; title: string; problemDescription: string; rootCause: string; correctiveAction: string; preventiveAction: string; owner: string; dueAt?: string }): Observable<HisHopeCapaDto> { return this.http.post<HisHopeCapaDto>(`${this.base()}/capas`, request); }
-  updateCapaStatus(capaId: string, status: string, actor: string, notes?: string): Observable<HisHopeCapaDto> { return this.http.post<HisHopeCapaDto>(`${this.base()}/capas/${capaId}/status`, { status, actor, notes }); }
+  updateCapaStatus(capaId: string, status: string, actor: string, notes?: string, version?: RowVersionSource): Observable<HisHopeCapaDto> { return this.http.post<HisHopeCapaDto>(`${this.base()}/capas/${capaId}/status`, { status, actor, notes }, { context: ifMatch(version) }); }
   getSupplierEvaluations(supplierId?: string): Observable<HisHopeSupplierEvaluationDto[]> { let params = new HttpParams(); if (supplierId) params = params.set("supplierId", supplierId); return this.http.get<HisHopeSupplierEvaluationDto[]>(`${this.base()}/supplier-evaluations`, { params }); }
   createSupplierEvaluation(request: { supplierId: string; score: number; qualityNotes?: string; deliveryNotes?: string; notes?: string }): Observable<HisHopeSupplierEvaluationDto> { return this.http.post<HisHopeSupplierEvaluationDto>(`${this.base()}/supplier-evaluations`, request); }
 
@@ -624,8 +629,8 @@ export class ManufacturingApiService {
     );
   }
 
-  updatePurchaseOrderStatus(purchaseOrderId: string, status: string, actor = "operator"): Observable<HisHopePurchaseOrderDto> {
-    return this.http.post<HisHopePurchaseOrderDto>(`${this.base()}/purchase-orders/${purchaseOrderId}/status`, { status, actor });
+  updatePurchaseOrderStatus(purchaseOrderId: string, status: string, actor = "operator", version?: RowVersionSource): Observable<HisHopePurchaseOrderDto> {
+    return this.http.post<HisHopePurchaseOrderDto>(`${this.base()}/purchase-orders/${purchaseOrderId}/status`, { status, actor }, { context: ifMatch(version) });
   }
 
   createPurchaseOrder(request: {
@@ -679,6 +684,37 @@ export class ManufacturingApiService {
     let params = new HttpParams();
     if (purchaseOrderId) params = params.set("purchaseOrderId", purchaseOrderId);
     return this.http.get<HisHopeInboundReceiptDto[]>(`${this.base()}/inbound-receipts`, { params });
+  }
+
+  // Plan 2.5: server-side pages (page, pageSize, q) of the big operator lists. Each answers
+  // PagedResult; an older ManufacturingService answers the legacy array, which getPage turns into one page.
+  getProductionOrdersPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeProductionOrderDto>> { return this.getPage("production-orders", request, filters); }
+  getProductionBatchesPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeProductionBatchDto>> { return this.getPage("production-batches", request, filters); }
+  getDeviationsPage(request: ManufacturingPageRequest, filters: { productionBatchId?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeManufacturingDeviationDto>> { return this.getPage("deviations", request, filters); }
+  getCapasPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeCapaDto>> { return this.getPage("capas", request, filters); }
+  getPurchaseOrdersPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopePurchaseOrderDto>> { return this.getPage("purchase-orders", request, filters); }
+  getSuppliersPage(request: ManufacturingPageRequest, filters: { active?: boolean } = {}): Observable<ManufacturingPage<HisHopeSupplierDto>> { return this.getPage("suppliers", request, filters); }
+  getSupplierRfqsPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeSupplierRfqDto>> { return this.getPage("supplier-rfqs", request, filters); }
+  getMaterialsPage(request: ManufacturingPageRequest, filters: { materialType?: string; active?: boolean } = { active: true }): Observable<ManufacturingPage<HisHopeMaterialDto>> { return this.getPage("materials", request, filters); }
+  getProductsPage(request: ManufacturingPageRequest, filters: { active?: boolean } = { active: true }): Observable<ManufacturingPage<HisHopeProductDto>> { return this.getPage("products", request, filters); }
+  getRecipesPage(request: ManufacturingPageRequest, filters: { productSku?: string; active?: boolean } = {}): Observable<ManufacturingPage<HisHopeRecipeDto>> { return this.getPage("recipes", request, filters); }
+  getProductSpecificationsPage(request: ManufacturingPageRequest, filters: { productSku?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeProductSpecificationDto>> { return this.getPage("product-specifications", request, filters); }
+  getQualityInspectionsPage(request: ManufacturingPageRequest, filters: { lotId?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeQualityInspectionDto>> { return this.getPage("quality-inspections", request, filters); }
+  getQualitySamplesPage(request: ManufacturingPageRequest, filters: { inspectionId?: string; disposition?: string } = {}): Observable<ManufacturingPage<HisHopeQualitySampleDto>> { return this.getPage("quality-samples", request, filters); }
+  getMachinesPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeManufacturingMachineDto>> { return this.getPage("machines", request, filters); }
+  getMaintenanceWorkOrdersPage(request: ManufacturingPageRequest, filters: { machineId?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeMaintenanceWorkOrderDto>> { return this.getPage("maintenance-work-orders", request, filters); }
+  getInventoryTransactionsPage(request: ManufacturingPageRequest, filters: { lotId?: string; transactionType?: string } = {}): Observable<ManufacturingPage<HisHopeInventoryTransactionDto>> { return this.getPage("inventory-transactions", request, filters); }
+
+  /** GET `{path}?page&pageSize&q&filters`, normalized to one page whether the API pages or not. */
+  private getPage<T>(path: string, request: ManufacturingPageRequest, filters: ListFilters = {}): Observable<ManufacturingPage<T>> {
+    let params = new HttpParams().set("page", String(request.page)).set("pageSize", String(request.pageSize));
+    if (request.q?.trim()) params = params.set("q", request.q.trim());
+    for (const [name, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== null && value !== "") params = params.set(name, String(value));
+    }
+    return this.http
+      .get<ManufacturingPage<T> | T[]>(`${this.base()}/${path}`, { params })
+      .pipe(map((result) => toManufacturingPage(result, request)));
   }
 
   private base(): string {

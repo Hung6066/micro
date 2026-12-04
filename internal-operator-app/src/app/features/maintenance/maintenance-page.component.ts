@@ -19,11 +19,13 @@ import { TenantContextService } from "../../core/services/tenant-context.service
 import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
+import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
+import { isConcurrencyConflict } from "../../core/http/row-version";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeSelectComponent],
+  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeSelectComponent, ConcurrencyConflictNoticeComponent],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.maintenanceTitle' | hhTranslate: 'Machine maintenance'" [subtitle]="pageSubtitle" />
@@ -64,7 +66,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
             </label>
             <hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.scheduleMaintenance' | hhTranslate: 'Schedule'" [disabled]="saving" />
           </form>
-          @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+          @if (conflict) { <op-concurrency-conflict [busy]="loading" (reload)="reloadAfterConflict()" /> } @else if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
         </section>
 
         <section class="section" [class.tab-panel--hidden]="activeTab !== 'machines'">
@@ -227,6 +229,8 @@ export class MaintenancePageComponent implements OnInit {
   generating = false;
   error = "";
   actionError = "";
+  /** The last completion hit a work order someone else changed (409 concurrency_conflict). */
+  conflict = false;
   tenantLabel: string | null = null;
   machines: HisHopeManufacturingMachineDto[] = [];
   workOrders: HisHopeMaintenanceWorkOrderDto[] = [];
@@ -254,6 +258,13 @@ export class MaintenancePageComponent implements OnInit {
   ngOnInit(): void {
     this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => { this.tenantLabel = label; this.cdr.markForCheck(); });
     this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
+  }
+
+  /** Re-fetches the work orders so the user sees the version someone else saved, then acts again. */
+  reloadAfterConflict(): void {
+    this.conflict = false;
+    this.actionError = "";
+    this.load();
   }
 
   load(): void {
@@ -310,10 +321,10 @@ export class MaintenancePageComponent implements OnInit {
   async completeWorkOrder(workOrder: HisHopeMaintenanceWorkOrderDto): Promise<void> { if (!(await this.confirmService.confirmAction("completeWorkOrder"))) return;
     const technician = (this.technicianDrafts[workOrder.id] ?? "").trim();
     if (!technician) { this.actionError = this.i18n.t("customerPortal.technicianRequired", "Technician is required."); this.cdr.markForCheck(); return; }
-    this.savingId = workOrder.id; this.actionError = "";
-    this.api.completeMaintenanceWorkOrder(workOrder.machineId, workOrder.id, { technician, completedAt: new Date().toISOString(), evidence: this.evidenceDrafts[workOrder.id]?.trim() || undefined }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.savingId = workOrder.id; this.actionError = ""; this.conflict = false;
+    this.api.completeMaintenanceWorkOrder(workOrder.machineId, workOrder.id, { technician, completedAt: new Date().toISOString(), evidence: this.evidenceDrafts[workOrder.id]?.trim() || undefined }, workOrder).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (updated) => { this.workOrders = this.workOrders.map((x) => x.id === updated.id ? updated : x); this.savingId = null; this.cdr.markForCheck(); },
-      error: (error) => { this.actionError = this.errors.message(error, "customerPortal.maintenanceCompleteFailed"); this.savingId = null; this.cdr.markForCheck(); },
+      error: (error) => { this.conflict = isConcurrencyConflict(error); this.actionError = this.errors.message(error, "customerPortal.maintenanceCompleteFailed"); this.savingId = null; this.cdr.markForCheck(); },
     });
   }
 

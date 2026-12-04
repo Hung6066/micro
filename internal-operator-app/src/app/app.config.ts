@@ -24,6 +24,7 @@ import {
 import { routes } from "./app.routes";
 import { authInterceptor } from "./core/services/auth-interceptor.service";
 import { electronicSignatureInterceptor } from "./core/interceptors/electronic-signature.interceptor";
+import { rowVersionInterceptor } from "./core/interceptors/row-version.interceptor";
 import { tenantScopeInterceptor } from "./core/interceptors/tenant-scope.interceptor";
 import { commerceTenantInterceptor } from "./core/interceptors/commerce-tenant.interceptor";
 import { contentTenantInterceptor } from "./core/interceptors/content-tenant.interceptor";
@@ -109,6 +110,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(
       withInterceptors([
         hisHopeCorrelationIdInterceptor,
+        // Plan 2.6: If-Match from the record version a write carries; a signed retry keeps it.
+        rowVersionInterceptor,
         // Before the session/tenant interceptors so a signed retry gets fresh CSRF and tenant headers.
         electronicSignatureInterceptor,
         hisHopeInternationalizationInterceptor,

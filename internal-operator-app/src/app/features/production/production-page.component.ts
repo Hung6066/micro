@@ -45,6 +45,10 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
+import { isConcurrencyConflict } from "../../core/http/row-version";
+import { ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
@@ -63,6 +67,8 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
     EntityStatusHistoryPanelComponent,
     EntityCrossWorkflowPanelComponent,
     HisHopeSelectComponent,
+    ListPagerComponent,
+    ConcurrencyConflictNoticeComponent,
   ],
   template: `
     <hh-page-layout>
@@ -97,6 +103,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
       } @else if (error) {
         <hh-state kind="error" [message]="error" />
       } @else {
+        @if (conflict) { <op-concurrency-conflict [busy]="orderList.loading() || batchList.loading()" (reload)="reloadAfterConflict()" /> }
         <section class="section create-order-panel" [hidden]="activeTab !== 'orders'">
           <h2>{{ "customerPortal.createProductionOrder" | hhTranslate: "Create production order" }}</h2>
           <form class="order-entry" (ngSubmit)="createProductionOrder()">
@@ -112,7 +119,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
             <label>{{ "customerPortal.outputUom" | hhTranslate: "Output UOM" }}<input name="outputUom" [(ngModel)]="productionOrderDraft.outputUom" required /></label>
             <div class="review-actions"><hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.createProductionOrder' | hhTranslate: 'Create production order'" [disabled]="productionOrderBusy" /></div>
           </form>
-          @if (productionOrderError) { <p class="review-error" role="alert">{{ productionOrderError }}</p> }
+          @if (productionOrderError && !conflict) { <p class="review-error" role="alert">{{ productionOrderError }}</p> }
         </section>
         <section class="section create-order-panel" [hidden]="activeTab !== 'batches'">
           <h2>{{ "customerPortal.createProductionBatch" | hhTranslate: "Create production batch" }}</h2>
@@ -120,7 +127,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
             <label for="productionOrderId">{{ "customerPortal.productionOrder" | hhTranslate: "Production order" }}
               <hh-select id="productionOrderId" name="productionOrderId" [(ngModel)]="productionBatchDraft.productionOrderId" required>
                 <option value="">{{ "customerPortal.selectProductionOrder" | hhTranslate: "Select released order" }}</option>
-                @for (order of orders; track order.id) { @if (order.status === "Released") { <option [value]="order.id">{{ order.orderNumber }} · {{ order.productSku }}</option> } }
+                @for (order of releasedOrders; track order.id) { <option [value]="order.id">{{ order.orderNumber }} · {{ order.productSku }}</option> }
               </hh-select>
             </label>
             <label>{{ "customerPortal.batchNumber" | hhTranslate: "Batch number" }}<input name="batchNumber" [(ngModel)]="productionBatchDraft.batchNumber" required /></label>
@@ -144,11 +151,12 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
         </section>
         <section class="section" [hidden]="activeTab !== 'orders'">
           <h2>{{ "customerPortal.productionOrders" | hhTranslate: "Production orders" }}</h2>
-          @if (!orders.length) {
-            <p class="empty">{{ "customerPortal.noProductionOrders" | hhTranslate: "No production orders." }}</p>
+          <op-list-pager [list]="orderList" [label]="'customerPortal.productionOrders' | hhTranslate: 'Production orders'" [placeholder]="'operator.list.searchProductionOrders' | hhTranslate: 'Order number or SKU'" />
+          @if (!orderList.items().length) {
+            @if (orderList.loaded() && !orderList.loading()) { <p class="empty">{{ "customerPortal.noProductionOrders" | hhTranslate: "No production orders." }}</p> }
           } @else {
             <div class="cards">
-              @for (order of orders; track order.id) {
+              @for (order of orderList.items(); track order.id) {
                 <article class="card">
                   <header>
                     <strong>{{ order.orderNumber }}</strong>
@@ -190,11 +198,12 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
 
         <section class="section" [hidden]="activeTab !== 'batches' && activeTab !== 'operations'">
           <h2>{{ "customerPortal.productionBatches" | hhTranslate: "Production batches" }}</h2>
-          @if (!batches.length) {
-            <p class="empty">{{ "customerPortal.noProductionBatches" | hhTranslate: "No production batches." }}</p>
+          <op-list-pager [list]="batchList" [label]="'customerPortal.productionBatches' | hhTranslate: 'Production batches'" [placeholder]="'operator.list.searchProductionBatches' | hhTranslate: 'Batch number, order number or SKU'" />
+          @if (!batchList.items().length) {
+            @if (batchList.loaded() && !batchList.loading()) { <p class="empty">{{ "customerPortal.noProductionBatches" | hhTranslate: "No production batches." }}</p> }
           } @else {
             <div class="cards">
-              @for (batch of batches; track batch.id) {
+              @for (batch of batchList.items(); track batch.id) {
                 <article class="card">
                   <header>
                     <strong>{{ batch.batchNumber }}</strong>
@@ -263,7 +272,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
                   @if (batch.status === "Started" && operationBatchId !== batch.id) {
                     <hh-action-button opRequires="manufacturing.production.execute" kind="secondary" icon="add_chart" [label]="'customerPortal.recordOperation' | hhTranslate: 'Record operation'" (pressed)="startOperationEntry(batch)" />
                   }
-                  @if (batchActionError && batchActionId === batch.id) { <p class="review-error" role="alert">{{ batchActionError }}</p> }
+                  @if (batchActionError && batchActionId === batch.id && !conflict) { <p class="review-error" role="alert">{{ batchActionError }}</p> }
                   @if (operationBatchId === batch.id) {
                     <form class="operation-entry" (ngSubmit)="recordOperation(batch)">
                       <label>{{ "customerPortal.operationSequence" | hhTranslate: "Sequence" }}<input name="sequence" type="number" min="0" [(ngModel)]="operationDraft.sequence" required /></label>
@@ -496,8 +505,13 @@ export class ProductionPageComponent implements OnInit {
 
   loading = true;
   error = "";
-  orders: HisHopeProductionOrderDto[] = [];
-  batches: HisHopeProductionBatchDto[] = [];
+  /** Plan 2.5: production orders and batches come a page at a time from the API, searched there (`q`). */
+  readonly orderList = new ServerPagedList<HisHopeProductionOrderDto>((request) => this.manufacturingApi.getProductionOrdersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed") });
+  readonly batchList = new ServerPagedList<HisHopeProductionBatchDto>((request) => this.manufacturingApi.getProductionBatchesPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.productionLoadFailed"), onLoaded: (batches) => this.loadBatchCosts(batches) });
+  /** Released orders for the "create batch" picker (not paged: only Released ones). */
+  releasedOrders: HisHopeProductionOrderDto[] = [];
+  /** The last action hit an order or batch someone else changed (409 concurrency_conflict). */
+  conflict = false;
   tenantLabel: string | null = null;
   reviewerDrafts: Record<string, string> = {};
   notesDrafts: Record<string, string> = {};
@@ -618,41 +632,53 @@ export class ProductionPageComponent implements OnInit {
     this.manufacturingApi.getLots({ disposition: "Released", limit: 100 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (lots) => { this.lots = lots ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.lotsLoadFailed"); this.cdr.markForCheck(); } });
     this.manufacturingApi.getRecipes(undefined, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (recipes) => { this.recipes = recipes ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.recipesLoadFailed"); this.cdr.markForCheck(); } });
     this.manufacturingApi.getMachines("Available").pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (machines) => { this.machines = machines ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.machinesLoadFailed"); this.cdr.markForCheck(); } });
+    this.conflict = false;
+    this.orderList.load();
+    this.batchList.load();
+    this.loadReleasedOrders();
+  }
+
+  private loadReleasedOrders(): void {
     this.manufacturingApi
-      .getProductionOrders()
+      .getProductionOrders("Released")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (orders) => {
-          this.orders = orders ?? [];
-          this.manufacturingApi
-            .getProductionBatches()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-              next: (batches) => {
-                this.batches = batches ?? [];
-                this.loadBatchCosts(this.batches);
-                this.loading = false;
-                this.cdr.markForCheck();
-              },
-              error: (error) => this.fail(error),
-            });
+          this.releasedOrders = (orders ?? []).filter((order) => order.status === "Released");
+          this.loading = false;
+          this.cdr.markForCheck();
         },
         error: (error) => this.fail(error),
       });
   }
 
+  /** Re-fetches orders and batches so the user sees the version someone else saved, then acts again. */
+  reloadAfterConflict(): void {
+    this.conflict = false;
+    this.productionOrderError = "";
+    this.batchActionError = "";
+    this.orderList.load();
+    this.batchList.load();
+    this.loadReleasedOrders();
+  }
+
+  private actionFailed(error: unknown): void {
+    this.conflict = isConcurrencyConflict(error);
+  }
+
   async releaseOrder(order: HisHopeProductionOrderDto): Promise<void> { if (!(await this.confirmService.confirmAction("releaseOrder"))) return;
+    this.conflict = false;
     this.manufacturingApi
-      .releaseProductionOrder(order.id)
+      .releaseProductionOrder(order.id, order)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
-          this.orders = this.orders.map((candidate) =>
-            candidate.id === updated.id ? updated : candidate,
-          );
+          this.orderList.replace(updated);
+          this.loadReleasedOrders();
           this.cdr.markForCheck();
         },
         error: (error) => {
+          this.actionFailed(error);
           this.productionOrderError = this.errors.message(error, "customerPortal.releaseOrderFailed");
           this.cdr.markForCheck();
         },
@@ -677,45 +703,47 @@ export class ProductionPageComponent implements OnInit {
 
   cancelOrder(order: HisHopeProductionOrderDto): void {
     this.productionOrderBusy = true;
-    this.manufacturingApi.cancelProductionOrder(order.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (updated) => { this.orders = this.orders.map((item) => item.id === updated.id ? updated : item); this.productionOrderBusy = false; this.cdr.markForCheck(); },
-      error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.cancelOrderFailed"); this.productionOrderBusy = false; this.cdr.markForCheck(); },
+    this.conflict = false;
+    this.manufacturingApi.cancelProductionOrder(order.id, order).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => { this.orderList.replace(updated); this.productionOrderBusy = false; this.cdr.markForCheck(); },
+      error: (error) => { this.actionFailed(error); this.productionOrderError = this.errors.message(error, "customerPortal.cancelOrderFailed"); this.productionOrderBusy = false; this.cdr.markForCheck(); },
     });
   }
 
   startBatch(batch: HisHopeProductionBatchDto): void {
     this.batchActionId = batch.id;
     this.batchActionError = "";
+    this.conflict = false;
     this.manufacturingApi
-      .startProductionBatch(batch.id)
+      .startProductionBatch(batch.id, batch)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
-          this.batches = this.batches.map((candidate) =>
-            candidate.id === updated.id ? updated : candidate,
-          );
+          this.batchList.replace(updated);
           this.batchActionId = null;
           this.cdr.markForCheck();
         },
-        error: (error) => { this.batchActionError = this.errors.message(error, "customerPortal.batchTransitionFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
+        error: (error) => { this.actionFailed(error); this.batchActionError = this.errors.message(error, "customerPortal.batchTransitionFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
       });
   }
 
   async transitionBatch(batch: HisHopeProductionBatchDto, action: "pause" | "resume" | "complete"): Promise<void> { if (action === "complete" && !(await this.confirmService.confirmAction("completeBatch"))) return;
     this.batchActionId = batch.id;
     this.batchActionError = "";
-    const request = action === "pause" ? this.manufacturingApi.pauseProductionBatch(batch.id) : action === "resume" ? this.manufacturingApi.resumeProductionBatch(batch.id) : this.manufacturingApi.completeProductionBatch(batch.id);
+    this.conflict = false;
+    const request = action === "pause" ? this.manufacturingApi.pauseProductionBatch(batch.id, batch) : action === "resume" ? this.manufacturingApi.resumeProductionBatch(batch.id, batch) : this.manufacturingApi.completeProductionBatch(batch.id, batch);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (updated) => { this.batches = this.batches.map((candidate) => candidate.id === updated.id ? updated : candidate); this.batchActionId = null; this.cdr.markForCheck(); },
-      error: (error) => { this.batchActionError = this.errors.message(error, "customerPortal.batchTransitionFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
+      next: (updated) => { this.batchList.replace(updated); this.batchActionId = null; this.cdr.markForCheck(); },
+      error: (error) => { this.actionFailed(error); this.batchActionError = this.errors.message(error, "customerPortal.batchTransitionFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
     });
   }
 
   cancelBatch(batch: HisHopeProductionBatchDto): void {
     this.batchActionId = batch.id;
-    this.manufacturingApi.cancelProductionBatch(batch.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (updated) => { this.batches = this.batches.map((item) => item.id === updated.id ? updated : item); this.batchActionId = null; this.cdr.markForCheck(); },
-      error: (error) => { this.batchActionError = this.errors.message(error, "customerPortal.cancelBatchFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
+    this.conflict = false;
+    this.manufacturingApi.cancelProductionBatch(batch.id, batch).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => { this.batchList.replace(updated); this.batchActionId = null; this.cdr.markForCheck(); },
+      error: (error) => { this.actionFailed(error); this.batchActionError = this.errors.message(error, "customerPortal.cancelBatchFailed"); this.batchActionId = null; this.cdr.markForCheck(); },
     });
   }
 
@@ -740,7 +768,7 @@ export class ProductionPageComponent implements OnInit {
     this.operationBusy = true;
     this.operationError = "";
     this.manufacturingApi.recordProductionOperation(batch.id, { ...this.operationDraft, processStep: this.operationDraft.processStep.trim(), operator: this.operationDraft.operator.trim(), startedAt: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (operation) => { this.batches = this.batches.map((candidate) => candidate.id === batch.id ? { ...candidate, operations: [...(candidate.operations ?? []), operation] } : candidate); this.operationBatchId = null; this.operationBusy = false; this.cdr.markForCheck(); },
+      next: (operation) => { this.batchList.items.update((batches) => batches.map((candidate) => candidate.id === batch.id ? { ...candidate, operations: [...(candidate.operations ?? []), operation] } : candidate)); this.operationBatchId = null; this.operationBusy = false; this.cdr.markForCheck(); },
       error: (error) => { this.operationError = this.errors.message(error, "customerPortal.operationSaveFailed"); this.operationBusy = false; this.cdr.markForCheck(); },
     });
   }

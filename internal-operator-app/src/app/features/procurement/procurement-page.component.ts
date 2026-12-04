@@ -51,6 +51,10 @@ import { portalEnumLabel } from "../../core/utils/portal-label.util";
 import { RequiresPermissionDirective } from "../../core/directives/requires-permission.directive";
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
+import { ListPagerComponent } from "../../core/components/list-pager.component";
+import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
+import { isConcurrencyConflict } from "../../core/http/row-version";
+import { ServerPagedList } from "../../core/utils/server-paged-list";
 
 @Component({
   standalone: true,
@@ -70,6 +74,8 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
     EntityStatusHistoryPanelComponent,
     EntityCrossWorkflowPanelComponent,
     HisHopeSelectComponent,
+    ListPagerComponent,
+    ConcurrencyConflictNoticeComponent,
   ],
   template: `
     <hh-page-layout>
@@ -110,6 +116,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
       } @else if (error) {
         <hh-state kind="error" [message]="error" />
       } @else {
+        @if (conflict) { <op-concurrency-conflict [busy]="supplierList.loading() || purchaseOrderList.loading()" (reload)="reloadAfterConflict()" /> }
         <section class="section" id="requirements">
           <h2>{{ "customerPortal.materialRequirements" | hhTranslate: "Material requirements" }}</h2>
           @if (!materialRequirements.length) {
@@ -158,7 +165,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
           <div class="section-heading"><h2>{{ "customerPortal.masterData" | hhTranslate: "Material and UOM master data" }}</h2><div class="receipt-actions"><hh-action-button kind="secondary" icon="straighten" [label]="'customerPortal.addUom' | hhTranslate: 'Add UOM'" (pressed)="startUom()" /><hh-action-button kind="secondary" icon="inventory_2" [label]="'customerPortal.addMaterial' | hhTranslate: 'Add material'" (pressed)="startMaterial()" /></div></div>
           @if (uomDraft) { <form class="supplier-form" (ngSubmit)="saveUom()"><label>{{ "customerPortal.uomCode" | hhTranslate: "UOM code" }}<input name="uomCode" [(ngModel)]="uomDraft.code" required /></label><label>{{ "customerPortal.uomName" | hhTranslate: "UOM name" }}<input name="uomName" [(ngModel)]="uomDraft.name" required /></label><label>{{ "customerPortal.uomDimension" | hhTranslate: "Dimension" }}<input name="uomDimension" [(ngModel)]="uomDraft.dimension" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="masterDataBusy" /></div></form> }
           @if (materialDraft) { <form class="supplier-form" (ngSubmit)="saveMaterial()"><label>{{ "customerPortal.materialSku" | hhTranslate: "Material SKU" }}<input name="masterMaterialSku" [(ngModel)]="materialDraft.sku" required /></label><label>{{ "customerPortal.materialName" | hhTranslate: "Material name" }}<input name="materialName" [(ngModel)]="materialDraft.name" required /></label><label for="baseUom">{{ "customerPortal.baseUom" | hhTranslate: "Base UOM" }}<hh-select id="baseUom" name="baseUom" [(ngModel)]="materialDraft.baseUomCode" required><option value="">{{ "customerPortal.selectUom" | hhTranslate: "Select UOM" }}</option>@for (uom of uoms; track uom.code) { <option [value]="uom.code">{{ uom.code }} · {{ uom.name }}</option> }</hh-select></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="masterDataBusy" /></div></form> }
-          @if (masterDataError) { <p class="error">{{ masterDataError }}</p> } @if (!materials.length) { <p class="empty">{{ "customerPortal.noMaterials" | hhTranslate: "No materials." }}</p> } @else { <ul class="list">@for (material of materials; track material.id) { <li><strong>{{ material.sku }}</strong> — {{ material.name }} ({{ material.baseUomCode }})</li> }</ul> }
+          @if (masterDataError) { <p class="error">{{ masterDataError }}</p> } <op-list-pager [list]="materialList" [label]="'operator.list.materials' | hhTranslate: 'Materials'" [placeholder]="'operator.list.searchSkuName' | hhTranslate: 'SKU or name'" />@if (!materialList.items().length) { @if (materialList.loaded() && !materialList.loading()) { <p class="empty">{{ "customerPortal.noMaterials" | hhTranslate: "No materials." }}</p> } } @else { <ul class="list">@for (material of materialList.items(); track material.id) { <li><strong>{{ material.sku }}</strong> — {{ material.name }} ({{ material.baseUomCode }})</li> }</ul> }
         </section>
 
         <section class="section" id="suppliers">
@@ -176,13 +183,14 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
               <label class="checkbox"><input name="supplierActive" type="checkbox" [(ngModel)]="supplierDraft.active" /> {{ "customerPortal.supplierActive" | hhTranslate: "Active" }}</label>
               <div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierBusy" /><hh-action-button kind="secondary" icon="close" type="button" [label]="'common.cancel' | hhTranslate: 'Cancel'" [disabled]="supplierBusy" (pressed)="supplierDraft = null" /></div>
             </form>
-            @if (supplierError) { <p class="error">{{ supplierError }}</p> }
           }
-          @if (!suppliers.length) {
-            <p class="empty">{{ "customerPortal.noSuppliers" | hhTranslate: "No suppliers." }}</p>
+          @if (supplierError && !conflict) { <p class="error" role="alert">{{ supplierError }}</p> }
+          <op-list-pager [list]="supplierList" [label]="'customerPortal.suppliers' | hhTranslate: 'Suppliers'" [placeholder]="'operator.list.searchSuppliers' | hhTranslate: 'Code, name or legal name'" />
+          @if (!supplierList.items().length) {
+            @if (supplierList.loaded() && !supplierList.loading()) { <p class="empty">{{ "customerPortal.noSuppliers" | hhTranslate: "No suppliers." }}</p> }
           } @else {
             <ul class="list">
-              @for (supplier of suppliers; track supplier.id) {
+              @for (supplier of supplierList.items(); track supplier.id) {
                 <li>
                   <strong>{{ supplier.code }}</strong> — {{ supplier.name }}
                   <span class="status">{{ supplierApprovalStatusLabel(supplier.approvalStatus) }} · {{ supplier.riskLevel }}</span>
@@ -207,7 +215,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
           <div class="section-heading"><h2>{{ "customerPortal.supplierRfqs" | hhTranslate: "Supplier RFQs" }}</h2><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="request_quote" [label]="'customerPortal.addSupplierRfq' | hhTranslate: 'Create RFQ'" (pressed)="startSupplierRfq()" /></div>
           @if (supplierRfqDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierRfq()"><label>{{ "customerPortal.rfqNumber" | hhTranslate: "RFQ number" }}<input name="rfqNumber" [(ngModel)]="supplierRfqDraft.rfqNumber" required /></label><label>{{ "customerPortal.materialSku" | hhTranslate: "Material SKU" }}<input name="rfqMaterialSku" [(ngModel)]="supplierRfqDraft.materialSku" required /></label><label>{{ "customerPortal.forecastQuantity" | hhTranslate: "Quantity" }}<input name="rfqQuantity" type="number" min="0.001" [(ngModel)]="supplierRfqDraft.quantity" required /></label><label>{{ "customerPortal.forecastUom" | hhTranslate: "UOM" }}<input name="rfqUom" [(ngModel)]="supplierRfqDraft.uom" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierRfqBusy" /></div></form> }
           @if (supplierRfqError) { <p class="error">{{ supplierRfqError }}</p> }
-@if (!supplierRfqs.length) { <p class="empty">{{ "customerPortal.noSupplierRfqs" | hhTranslate: "No supplier RFQs." }}</p> } @else { <ul class="list">@for (rfq of supplierRfqs; track rfq.id) { <li><strong>{{ rfq.rfqNumber }}</strong> — {{ rfq.materialSku }} · {{ rfq.quantity }} {{ rfq.uom }} <span class="status">{{ quotationStatusLabel(rfq.status) }}</span> <hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="add" [label]="'customerPortal.addQuotation' | hhTranslate: 'quotation'" (pressed)="startSupplierQuotation(rfq.id)" /> <hh-action-button kind="secondary" icon="visibility" [label]="'customerPortal.viewQuotations' | hhTranslate: 'View quotations'" (pressed)="loadQuotations(rfq.id)" /></li> }</ul> }
+<op-list-pager [list]="rfqList" [label]="'customerPortal.supplierRfqs' | hhTranslate: 'Supplier RFQs'" [placeholder]="'operator.list.searchRfqs' | hhTranslate: 'RFQ number or material SKU'" />@if (!rfqList.items().length) { @if (rfqList.loaded() && !rfqList.loading()) { <p class="empty">{{ "customerPortal.noSupplierRfqs" | hhTranslate: "No supplier RFQs." }}</p> } } @else { <ul class="list">@for (rfq of rfqList.items(); track rfq.id) { <li><strong>{{ rfq.rfqNumber }}</strong> — {{ rfq.materialSku }} · {{ rfq.quantity }} {{ rfq.uom }} <span class="status">{{ quotationStatusLabel(rfq.status) }}</span> <hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="add" [label]="'customerPortal.addQuotation' | hhTranslate: 'quotation'" (pressed)="startSupplierQuotation(rfq.id)" /> <hh-action-button kind="secondary" icon="visibility" [label]="'customerPortal.viewQuotations' | hhTranslate: 'View quotations'" (pressed)="loadQuotations(rfq.id)" /></li> }</ul> }
           @if (supplierQuotationDraft) { <form class="supplier-form" (ngSubmit)="saveSupplierQuotation()"><label for="quotationSupplier">{{ "customerPortal.supplier" | hhTranslate: "Supplier" }}<hh-select id="quotationSupplier" name="quotationSupplier" [(ngModel)]="supplierQuotationDraft.supplierId" required><option value="">{{ "customerPortal.selectSupplier" | hhTranslate: "Select supplier" }}</option>@for (supplier of suppliers; track supplier.id) { <option [value]="supplier.id">{{ supplier.code }} · {{ supplier.name }}</option> }</hh-select></label><label>{{ "customerPortal.unitPrice" | hhTranslate: "Unit price" }}<input name="quotationPrice" type="number" min="0" [(ngModel)]="supplierQuotationDraft.unitPrice" required /></label><label>{{ "customerPortal.leadTimeDays" | hhTranslate: "Lead time (days)" }}<input name="quotationLeadTime" type="number" min="0" [(ngModel)]="supplierQuotationDraft.leadTimeDays" required /></label><div class="receipt-actions"><hh-action-button kind="primary" icon="save" type="submit" [label]="'common.save' | hhTranslate: 'Save'" [disabled]="supplierQuotationBusy" /></div></form> }
           @if (quotationRfqId) { <div class="quotation-list"><h3>{{ "customerPortal.quotationHistory" | hhTranslate: "Quotation history" }}</h3>@if (!quotations.length) { <p class="empty">{{ "customerPortal.noQuotations" | hhTranslate: "No quotations." }}</p> } @else { @for (quotation of quotations; track quotation.id) { <div class="quotation-row"><strong>{{ supplierName(quotation.supplierId) }}</strong><span>{{ quotation.unitPrice | currency: quotation.currency }} · {{ quotation.leadTimeDays }}d</span><span class="status">{{ quotationStatusLabel(quotation.status) }}</span>@if (quotation.status === 'Submitted') { <hh-action-button opRequires="manufacturing.procurement.manage" kind="primary" icon="check" [label]="'customerPortal.selectQuotation' | hhTranslate: 'Select'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Selected')" /><hh-action-button opRequires="manufacturing.procurement.manage" kind="secondary" icon="close" [label]="'customerPortal.rejectQuotation' | hhTranslate: 'Reject'" [disabled]="supplierQuotationBusy" (pressed)="setQuotationStatus(quotation, 'Rejected')" /> } </div> } }</div> }
         </section>
@@ -243,11 +251,8 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
 
         <section class="section" id="purchase-orders">
           <h2>{{ "customerPortal.purchaseOrders" | hhTranslate: "Purchase orders" }}</h2>
-          <div class="po-toolbar" role="search">
-            <label>
-              {{ "customerPortal.purchaseOrderSearch" | hhTranslate: "Search purchase orders" }}
-              <input name="purchaseOrderSearch" type="search" [(ngModel)]="purchaseOrderSearch" [placeholder]="'customerPortal.purchaseOrderSearchPlaceholder' | hhTranslate: 'Order number, supplier code or name'" />
-            </label>
+          <op-list-pager [list]="purchaseOrderList" [label]="'customerPortal.purchaseOrderSearch' | hhTranslate: 'Search purchase orders'" [placeholder]="'customerPortal.purchaseOrderSearchPlaceholder' | hhTranslate: 'Order number, supplier code or name'" />
+          <div class="po-toolbar">
             <div class="field-label">
               {{ "customerPortal.purchaseOrderStatusFilter" | hhTranslate: "Filter by status" }}
               <hh-select
@@ -256,18 +261,24 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
                 appearance="compact"
                 label="customerPortal.purchaseOrderStatusFilter"
                 [options]="purchaseOrderStatusOptions"
-                [(ngModel)]="purchaseOrderStatusFilter"
+                [ngModel]="purchaseOrderStatusFilter"
+                (ngModelChange)="onPurchaseOrderStatusChange($event)"
               />
             </div>
-            <span class="toolbar-count">{{ visiblePurchaseOrders.length }} / {{ purchaseOrders.length }}</span>
           </div>
-          @if (!purchaseOrders.length) {
-            <p class="empty">{{ "customerPortal.noPurchaseOrders" | hhTranslate: "No purchase orders." }}</p>
-          } @else if (!visiblePurchaseOrders.length) {
-            <p class="empty">{{ "customerPortal.noPurchaseOrdersMatch" | hhTranslate: "No purchase orders match the current filters." }}</p>
+          <!-- The create panel (and its copy of this message) is not shown by the tab CSS; status errors appear here. -->
+          @if (purchaseOrderError && !conflict) { <p class="error" role="alert">{{ purchaseOrderError }}</p> }
+          @if (!purchaseOrderList.items().length) {
+            @if (purchaseOrderList.loaded() && !purchaseOrderList.loading()) {
+              @if (purchaseOrderStatusFilter || purchaseOrderList.query().search) {
+                <p class="empty">{{ "customerPortal.noPurchaseOrdersMatch" | hhTranslate: "No purchase orders match the current filters." }}</p>
+              } @else {
+                <p class="empty">{{ "customerPortal.noPurchaseOrders" | hhTranslate: "No purchase orders." }}</p>
+              }
+            }
           } @else {
             <div class="cards">
-              @for (po of visiblePurchaseOrders; track po.id) {
+              @for (po of purchaseOrderList.items(); track po.id) {
                 <article class="card">
                   <header>
                     <strong>{{ po.orderNumber }}</strong>
@@ -457,7 +468,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
       .receipt-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-md); align-items: end; }
       label, .field-label { display: grid; gap: var(--space-xs); font-size: var(--font-size-caption); color: var(--text-secondary); }
       input, select { min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text-primary); font: inherit; }
-      .po-toolbar { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(180px, 1fr) auto; gap: var(--space-md); align-items: end; margin-bottom: var(--space-md); padding: var(--space-md); background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); }
+      .po-toolbar { display: grid; grid-template-columns: minmax(180px, 320px); gap: var(--space-md); align-items: end; margin-bottom: var(--space-md); padding: var(--space-md); background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); }
       .toolbar-count { color: var(--text-secondary); font-size: var(--font-size-caption); white-space: nowrap; padding-bottom: var(--space-sm); }
       .receipt-actions { display: flex; gap: var(--space-sm); align-items: center; }
       .wide { grid-column: 1 / -1; }
@@ -506,7 +517,14 @@ export class ProcurementPageComponent implements OnInit {
   activeTab = "requirements";
   error = "";
   suppliers: HisHopeSupplierDto[] = [];
-  supplierDraft: { id?: string; code: string; name: string; legalName: string; taxIdentificationNumber: string; contactName: string; contactEmail: string; contactPhone: string; countryCode: string; address: string; riskLevel: string; active: boolean } | null = null;
+  /** Plan 2.5: suppliers, RFQs, materials and purchase orders come a page at a time from the API, searched there (`q`). */
+  readonly supplierList = new ServerPagedList<HisHopeSupplierDto>((request) => this.manufacturingApi.getSuppliersPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
+  readonly rfqList = new ServerPagedList<HisHopeSupplierRfqDto>((request) => this.manufacturingApi.getSupplierRfqsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
+  readonly materialList = new ServerPagedList<HisHopeMaterialDto>((request) => this.manufacturingApi.getMaterialsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
+  readonly purchaseOrderList = new ServerPagedList<HisHopePurchaseOrderDto>((request) => this.manufacturingApi.getPurchaseOrdersPage(request, { status: this.purchaseOrderStatusFilter || undefined }), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.procurementLoadFailed") });
+  /** The last write hit a supplier or purchase order someone else changed (409 concurrency_conflict). */
+  conflict = false;
+  supplierDraft: { id?: string; source?: HisHopeSupplierDto; code: string; name: string; legalName: string; taxIdentificationNumber: string; contactName: string; contactEmail: string; contactPhone: string; countryCode: string; address: string; riskLevel: string; active: boolean } | null = null;
   supplierBusy = false;
   supplierError = "";
   selectedSupplier: HisHopeSupplierDto | null = null;
@@ -520,8 +538,6 @@ export class ProcurementPageComponent implements OnInit {
   facilityBusy = false;
   facilityError = "";
   uoms: HisHopeUomDto[] = [];
-  materials: HisHopeMaterialDto[] = [];
-  supplierRfqs: HisHopeSupplierRfqDto[] = [];
   supplierRfqDraft: { rfqNumber: string; materialSku: string; quantity: number; uom: string } | null = null;
   supplierRfqBusy = false;
   supplierRfqError = "";
@@ -533,8 +549,6 @@ export class ProcurementPageComponent implements OnInit {
   materialDraft: { sku: string; name: string; baseUomCode: string } | null = null;
   masterDataBusy = false;
   masterDataError = "";
-  purchaseOrders: HisHopePurchaseOrderDto[] = [];
-  purchaseOrderSearch = "";
   purchaseOrderStatusFilter = "";
   readonly purchaseOrderStatuses = ["Draft", "Approved", "PartiallyReceived", "Received", "Cancelled"];
   get purchaseOrderStatusOptions(): HisHopeSelectOption<string>[] {
@@ -560,14 +574,19 @@ export class ProcurementPageComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  get visiblePurchaseOrders(): HisHopePurchaseOrderDto[] {
-    const search = this.purchaseOrderSearch.trim().toLowerCase();
-    return this.purchaseOrders.filter((order) => {
-      const matchesStatus = !this.purchaseOrderStatusFilter || order.status === this.purchaseOrderStatusFilter;
-      const matchesSearch = !search || [order.orderNumber, order.supplierCode, order.supplierName]
-        .some((value) => (value ?? "").toLowerCase().includes(search));
-      return matchesStatus && matchesSearch;
-    });
+  /** Status filter runs on the server like the search: back to page 1. */
+  onPurchaseOrderStatusChange(status: string): void {
+    this.purchaseOrderStatusFilter = status ?? "";
+    this.purchaseOrderList.reset();
+  }
+
+  /** Re-fetches suppliers and purchase orders so the user sees the version someone else saved, then acts again. */
+  reloadAfterConflict(): void {
+    this.conflict = false;
+    this.supplierError = "";
+    this.purchaseOrderError = "";
+    this.supplierList.load();
+    this.purchaseOrderList.load();
   }
 
   startUom(): void { this.masterDataError = ""; this.uomDraft = { code: "", name: "", dimension: "mass" }; }
@@ -586,23 +605,24 @@ export class ProcurementPageComponent implements OnInit {
 
   startSupplier(): void { this.supplierError = ""; this.supplierDraft = { code: "", name: "", legalName: "", taxIdentificationNumber: "", contactName: "", contactEmail: "", contactPhone: "", countryCode: "VN", address: "", riskLevel: "Standard", active: true }; }
   startSupplierRfq(): void { this.supplierRfqError = ""; this.supplierRfqDraft = { rfqNumber: `RFQ-${Date.now()}`, materialSku: "", quantity: 0, uom: "kg" }; }
-  saveSupplierRfq(): void { const tenantKey = this.tenantContext.getActiveTenantKey(); const draft = this.supplierRfqDraft; if (!tenantKey || !draft || !draft.rfqNumber.trim() || !draft.materialSku.trim() || draft.quantity <= 0 || !draft.uom.trim()) { this.supplierRfqError = this.i18n.t("customerPortal.rfqFormInvalid", "RFQ fields are required."); return; } this.supplierRfqBusy = true; this.manufacturingApi.createSupplierRfq({ rfqNumber: draft.rfqNumber.trim(), materialSku: draft.materialSku.trim(), quantity: draft.quantity, uom: draft.uom.trim() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: rfq => { this.supplierRfqs = [rfq, ...this.supplierRfqs]; this.supplierRfqDraft = null; this.supplierRfqBusy = false; this.cdr.markForCheck(); }, error: error => { this.supplierRfqError = this.errors.message(error, "customerPortal.supplierRfqSaveFailed"); this.supplierRfqBusy = false; this.cdr.markForCheck(); } }); }
+  saveSupplierRfq(): void { const tenantKey = this.tenantContext.getActiveTenantKey(); const draft = this.supplierRfqDraft; if (!tenantKey || !draft || !draft.rfqNumber.trim() || !draft.materialSku.trim() || draft.quantity <= 0 || !draft.uom.trim()) { this.supplierRfqError = this.i18n.t("customerPortal.rfqFormInvalid", "RFQ fields are required."); return; } this.supplierRfqBusy = true; this.manufacturingApi.createSupplierRfq({ rfqNumber: draft.rfqNumber.trim(), materialSku: draft.materialSku.trim(), quantity: draft.quantity, uom: draft.uom.trim() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.rfqList.load(); this.supplierRfqDraft = null; this.supplierRfqBusy = false; this.cdr.markForCheck(); }, error: error => { this.supplierRfqError = this.errors.message(error, "customerPortal.supplierRfqSaveFailed"); this.supplierRfqBusy = false; this.cdr.markForCheck(); } }); }
   startSupplierQuotation(rfqId: string): void { this.supplierQuotationDraft = { rfqId, supplierId: "", unitPrice: 0, leadTimeDays: 0 }; }
   loadQuotations(rfqId: string): void { this.quotationRfqId = rfqId; this.manufacturingApi.getSupplierQuotations(rfqId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.quotations = items ?? []; this.cdr.markForCheck(); }, error: (error) => { this.supplierRfqError = this.errors.message(error, "customerPortal.supplierQuotationLoadFailed"); this.cdr.markForCheck(); } }); }
   setQuotationStatus(quotation: HisHopeSupplierQuotationDto, status: string): void { this.supplierQuotationBusy = true; this.manufacturingApi.updateSupplierQuotationStatus(quotation.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierQuotationBusy = false; if (this.quotationRfqId) this.loadQuotations(this.quotationRfqId); }, error: (error) => { this.supplierRfqError = this.errors.message(error, "customerPortal.supplierQuotationSaveFailed"); this.supplierQuotationBusy = false; this.cdr.markForCheck(); } }); }
   supplierName(id: string): string { return this.suppliers.find((item) => item.id === id)?.name ?? id; }
   saveSupplierQuotation(): void { const draft = this.supplierQuotationDraft; if (!draft?.supplierId || draft.unitPrice < 0 || draft.leadTimeDays < 0) return; this.supplierQuotationBusy = true; this.manufacturingApi.createSupplierQuotation(draft.rfqId, { supplierRfqId: draft.rfqId, supplierId: draft.supplierId, unitPrice: draft.unitPrice, currency: "VND", leadTimeDays: draft.leadTimeDays }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierQuotationDraft = null; this.supplierQuotationBusy = false; this.cdr.markForCheck(); }, error: error => { this.supplierRfqError = this.errors.message(error, "customerPortal.supplierQuotationSaveFailed"); this.supplierQuotationBusy = false; this.cdr.markForCheck(); } }); }
-  editSupplier(supplier: HisHopeSupplierDto): void { this.supplierError = ""; this.supplierDraft = { id: supplier.id, code: supplier.code, name: supplier.name, legalName: supplier.legalName || supplier.name, taxIdentificationNumber: supplier.taxIdentificationNumber ?? "", contactName: supplier.contactName ?? "", contactEmail: supplier.contactEmail ?? "", contactPhone: supplier.contactPhone ?? "", countryCode: supplier.countryCode ?? "", address: supplier.address ?? "", riskLevel: supplier.riskLevel || "Standard", active: supplier.active }; }
+  editSupplier(supplier: HisHopeSupplierDto): void { this.supplierError = ""; this.supplierDraft = { id: supplier.id, source: supplier, code: supplier.code, name: supplier.name, legalName: supplier.legalName || supplier.name, taxIdentificationNumber: supplier.taxIdentificationNumber ?? "", contactName: supplier.contactName ?? "", contactEmail: supplier.contactEmail ?? "", contactPhone: supplier.contactPhone ?? "", countryCode: supplier.countryCode ?? "", address: supplier.address ?? "", riskLevel: supplier.riskLevel || "Standard", active: supplier.active }; }
   saveSupplier(): void {
     const tenantKey = this.tenantContext.getActiveTenantKey();
     const draft = this.supplierDraft;
     if (!tenantKey || !draft || !draft.code.trim() || !draft.name.trim()) { this.supplierError = this.i18n.t("customerPortal.supplierFormInvalid", "Supplier code and name are required."); return; }
-    this.supplierBusy = true; this.supplierError = "";
+    this.supplierBusy = true; this.supplierError = ""; this.conflict = false;
     const profile = { code: draft.code.trim(), name: draft.name.trim(), active: draft.active, legalName: draft.legalName.trim(), taxIdentificationNumber: draft.taxIdentificationNumber.trim(), contactName: draft.contactName.trim(), contactEmail: draft.contactEmail.trim(), contactPhone: draft.contactPhone.trim(), countryCode: draft.countryCode.trim(), address: draft.address.trim(), riskLevel: draft.riskLevel };
-    const request = draft.id ? this.manufacturingApi.updateSupplier(draft.id, profile) : this.manufacturingApi.createSupplier(profile);
-    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierDraft = null; this.supplierBusy = false; this.load(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } });
+    // If-Match with the version the edit form was opened from: a supplier someone else saved meanwhile is refused.
+    const request = draft.id ? this.manufacturingApi.updateSupplier(draft.id, profile, draft.source) : this.manufacturingApi.createSupplier(profile);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierDraft = null; this.supplierBusy = false; this.load(); }, error: (error) => { this.conflict = isConcurrencyConflict(error); this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } });
   }
-  async updateSupplierApproval(supplier: HisHopeSupplierDto, status: string): Promise<void> { if (!(await this.confirmService.confirmAction("supplierApproval"))) return; this.supplierBusy = true; this.supplierError = ""; this.manufacturingApi.updateSupplierApproval(supplier.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: () => { this.supplierBusy = false; this.load(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierApprovalSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } }); }
+  async updateSupplierApproval(supplier: HisHopeSupplierDto, status: string): Promise<void> { if (!(await this.confirmService.confirmAction("supplierApproval"))) return; this.supplierBusy = true; this.supplierError = ""; this.conflict = false; this.manufacturingApi.updateSupplierApproval(supplier.id, status, undefined, supplier).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (updated) => { this.supplierBusy = false; this.supplierList.replace(updated); this.loadSupplierOptions(); this.cdr.markForCheck(); }, error: (error) => { this.conflict = isConcurrencyConflict(error); this.supplierError = this.errors.message(error, "customerPortal.supplierApprovalSaveFailed"); this.supplierBusy = false; this.cdr.markForCheck(); } }); }
   selectSupplierGovernance(supplier: HisHopeSupplierDto): void { this.selectedSupplier = supplier; this.governanceBusy = false; this.manufacturingApi.getSupplierCertificates(supplier.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.certificates = items ?? []; this.cdr.markForCheck(); } }); this.manufacturingApi.getSupplierMaterialApprovals(supplier.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.materialApprovals = items ?? []; this.cdr.markForCheck(); } }); }
   saveCertificate(): void { const supplier = this.selectedSupplier; const draft = this.certificateDraft; if (!supplier || !draft.certificateType.trim() || !draft.certificateNumber.trim() || !draft.issuer.trim() || !draft.expiresAt) return; this.governanceBusy = true; this.manufacturingApi.createSupplierCertificate(supplier.id, { certificateType: draft.certificateType.trim(), certificateNumber: draft.certificateNumber.trim(), issuer: draft.issuer.trim(), issuedAt: new Date().toISOString(), expiresAt: new Date(draft.expiresAt).toISOString() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (item) => { this.certificates = [item, ...this.certificates]; this.governanceBusy = false; this.cdr.markForCheck(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.governanceBusy = false; this.cdr.markForCheck(); } }); }
   saveMaterialApproval(): void { const supplier = this.selectedSupplier; const draft = this.materialApprovalDraft; if (!supplier || !draft.materialSku.trim() || !draft.approvedUom.trim()) return; this.governanceBusy = true; this.manufacturingApi.createSupplierMaterialApproval(supplier.id, { materialSku: draft.materialSku.trim(), approvedUom: draft.approvedUom.trim(), effectiveFrom: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (item) => { this.materialApprovals = [item, ...this.materialApprovals]; this.governanceBusy = false; this.cdr.markForCheck(); }, error: (error) => { this.supplierError = this.errors.message(error, "customerPortal.supplierSaveFailed"); this.governanceBusy = false; this.cdr.markForCheck(); } }); }
@@ -672,9 +692,10 @@ export class ProcurementPageComponent implements OnInit {
   async updatePurchaseOrderStatus(order: HisHopePurchaseOrderDto, status: string): Promise<void> { if ((status === "Cancelled" || status === "Approved") && !(await this.confirmService.confirmAction(status === "Cancelled" ? "cancelPurchaseOrder" : "approvePurchaseOrder"))) return;
     this.purchaseOrderBusy = true;
     this.purchaseOrderError = "";
-    this.manufacturingApi.updatePurchaseOrderStatus(order.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (updated) => { this.purchaseOrders = this.purchaseOrders.map((candidate) => candidate.id === updated.id ? updated : candidate); this.purchaseOrderBusy = false; this.cdr.markForCheck(); },
-      error: (error) => { this.purchaseOrderError = this.errors.message(error, "customerPortal.purchaseOrderStatusFailed"); this.purchaseOrderBusy = false; this.cdr.markForCheck(); },
+    this.conflict = false;
+    this.manufacturingApi.updatePurchaseOrderStatus(order.id, status, "operator", order).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => { this.purchaseOrderList.replace(updated); this.purchaseOrderBusy = false; this.cdr.markForCheck(); },
+      error: (error) => { this.conflict = isConcurrencyConflict(error); this.purchaseOrderError = this.errors.message(error, "customerPortal.purchaseOrderStatusFailed"); this.purchaseOrderBusy = false; this.cdr.markForCheck(); },
     });
   }
 
@@ -744,43 +765,37 @@ export class ProcurementPageComponent implements OnInit {
     this.loading = true;
     this.error = "";
     this.manufacturingApi.getUoms().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.uoms = items ?? []; this.cdr.markForCheck(); }, error: () => { this.uoms = []; this.cdr.markForCheck(); } });
-    this.manufacturingApi.getMaterials().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.materials = items ?? []; this.cdr.markForCheck(); }, error: () => { this.materials = []; this.cdr.markForCheck(); } });
-    this.manufacturingApi.getSupplierRfqs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => { this.supplierRfqs = items ?? []; this.cdr.markForCheck(); }, error: () => { this.supplierRfqs = []; this.cdr.markForCheck(); } });
+    this.conflict = false;
+    this.materialList.load();
+    this.rfqList.load();
+    this.supplierList.load();
+    this.purchaseOrderList.load();
+    this.loadSupplierOptions();
     this.manufacturingApi.getFacilities().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (facilities) => { this.facilities = facilities ?? []; if (this.facilities.length && (!this.receiptDraft.facilityId || this.receiptDraft.facilityId === "default")) this.receiptDraft.facilityId = this.facilities[0].id; this.cdr.markForCheck(); },
       error: () => { this.facilities = []; this.cdr.markForCheck(); },
     });
     this.manufacturingApi
-      .getSuppliers()
+      .getMaterialRequirements()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (suppliers) => {
-          this.suppliers = suppliers ?? [];
-          this.manufacturingApi
-            .getPurchaseOrders()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-      next: (orders) => {
-        this.purchaseOrders = orders ?? [];
-                this.manufacturingApi
-                  .getMaterialRequirements()
-                  .pipe(takeUntilDestroyed(this.destroyRef))
-                  .subscribe({
-                    next: (requirements) => {
-                      this.materialRequirements = (requirements ?? []).filter((item) => item.shortageQuantity > 0);
-                      this.manufacturingApi.getInboundReceipts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-                        next: (receipts) => { this.receipts = receipts ?? []; this.loading = false; this.cdr.markForCheck(); },
-                        error: (error) => this.fail(error),
-                      });
-                    },
-                    error: (error) => this.fail(error),
-                  });
-              },
-              error: (error) => this.fail(error),
-            });
+        next: (requirements) => {
+          this.materialRequirements = (requirements ?? []).filter((item) => item.shortageQuantity > 0);
+          this.manufacturingApi.getInboundReceipts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (receipts) => { this.receipts = receipts ?? []; this.loading = false; this.cdr.markForCheck(); },
+            error: (error) => this.fail(error),
+          });
         },
         error: (error) => this.fail(error),
       });
+  }
+
+  /** Suppliers for the pickers (purchase order, quotation) and names; the list itself is paged. */
+  private loadSupplierOptions(): void {
+    this.manufacturingApi.getSuppliers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (suppliers) => { this.suppliers = suppliers ?? []; this.cdr.markForCheck(); },
+      error: () => { this.suppliers = []; this.cdr.markForCheck(); },
+    });
   }
 
   private fail(error?: unknown): void {

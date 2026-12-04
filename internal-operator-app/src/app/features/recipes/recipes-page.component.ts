@@ -12,8 +12,9 @@ import {
   HisHopeActionButtonComponent,
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
-  HisHopeResourceListPageComponent,
-  HisHopeResourceRowActionsDirective,
+  HisHopeDataTableComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
   HisHopeDialogService,
   HisHopeWorkflowStepperComponent,
 } from "@his-hope/frontend-foundation/ui";
@@ -23,6 +24,10 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeRecipeDto } from "@his-hope/frontend-foundation/contracts";
+import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
+import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
+import { isConcurrencyConflict } from "../../core/http/row-version";
+import { MANUFACTURING_PAGE_SIZE, toManufacturingPage, toPageRequest } from "../../core/utils/server-paged-list";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { buildEntityWorkflowSteps, buildReferenceWorkflowSteps } from "../../core/utils/manufacturing-workflow.util";
@@ -34,29 +39,35 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, CommonModule, HisHopeActionButtonComponent, HisHopeDataTableCellDirective, HisHopeResourceListPageComponent, HisHopeResourceRowActionsDirective, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent],
+  imports: [RequiresPermissionDirective, CommonModule, HisHopeActionButtonComponent, HisHopeDataTableCellDirective, HisHopeDataTableComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, ConcurrencyConflictNoticeComponent],
   template: `
-    <hh-resource-list-page
-      title="customerPortal.recipesTitle"
-      titleFallback="Recipe management"
-      [subtitle]="pageSubtitle"
-      [subtitleFallback]="pageSubtitle"
-      countLabel="customerPortal.recipes"
-      countLabelFallback="Recipes"
-      tableLabel="customerPortal.recipes"
-      tableLabelFallback="Recipes"
-      [count]="recipes.length"
-      [columns]="columns"
-      [rows]="rows"
-      [loading]="loading"
-      [error]="error"
-      (create)="openCreate()"
-      (refresh)="load()"
-    >
-      <section hhResourceListPrefix class="workflow-reference" data-testid="recipe-workflow-reference">
+    <hh-page-layout>
+      <hh-page-header hhPageHeader [title]="'customerPortal.recipesTitle' | hhTranslate: 'Recipe management'" [subtitle]="pageSubtitle" />
+      <section class="workflow-reference" data-testid="recipe-workflow-reference">
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowRecipe" | hhTranslate: "Recipe lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowRecipe' | hhTranslate: 'Recipe lifecycle'" [steps]="referenceWorkflowSteps" />
       </section>
+      <div class="toolbar">
+        <span class="count">{{ totalRecipes }} {{ "customerPortal.recipes" | hhTranslate: "Recipes" }}</span>
+        <hh-action-button kind="secondary" icon="refresh" [label]="'admin.refresh' | hhTranslate: 'Refresh'" [disabled]="loading" (pressed)="load()" />
+      </div>
+      @if (conflict) { <op-concurrency-conflict [busy]="loading" (reload)="reloadAfterConflict()" /> }
+      <!-- Plan 2.5: paged and searched by the API (page, pageSize, q over SKU and process step). -->
+      <hh-data-table
+        [label]="'customerPortal.recipes' | hhTranslate: 'Recipes'"
+        [columns]="columns"
+        [rows]="rows"
+        [loading]="loading"
+        [error]="error"
+        mode="server"
+        [totalItems]="totalRecipes"
+        [query]="recipeQuery"
+        [pageSize]="recipeQuery.pageSize"
+        (queryChange)="onRecipeQueryChange($event)"
+        [empty]="!loading && !error && !rows.length"
+        [emptyMessage]="'table.empty' | hhTranslate: 'No data'"
+        (retry)="load()"
+      >
       <ng-template hhDataTableCell="workflow" let-row>
         <hh-workflow-stepper
           class="entity-workflow"
@@ -65,21 +76,22 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
           [steps]="recipeWorkflowSteps(recipeStatusFromRow(row))"
         />
       </ng-template>
-      <ng-template hhResourceRowActions let-row>
-        @if (row['status'] === 'Draft') {
+      <ng-template hhDataTableCell="actions" let-row>
+        @if (row['rawStatus'] === 'Draft') {
           <hh-action-button opRequires="manufacturing.recipe.manage" kind="row" mode="icon-only" icon="send" [label]="'customerPortal.submitRecipe' | hhTranslate: 'Submit'" [disabled]="saving" (pressed)="transition(row, 'submit')" />
         }
-        @if (row['status'] === 'Submitted') {
+        @if (row['rawStatus'] === 'Submitted') {
           <hh-action-button opRequires="manufacturing.recipe.approve" kind="primary" mode="icon-only" icon="verified" [label]="'customerPortal.approveRecipe' | hhTranslate: 'Approve'" [disabled]="saving" (pressed)="transition(row, 'approve')" />
         }
-        @if (row['status'] === 'Approved') {
+        @if (row['rawStatus'] === 'Approved') {
           <hh-action-button opRequires="manufacturing.recipe.approve" kind="row" mode="icon-only" icon="archive" [label]="'customerPortal.retireRecipe' | hhTranslate: 'Retire'" [disabled]="saving" (pressed)="transition(row, 'retire')" />
         }
       </ng-template>
-    </hh-resource-list-page>
-    @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+      </hh-data-table>
+      @if (actionError && !conflict) { <p class="action-error" role="alert">{{ actionError }}</p> }
+    </hh-page-layout>
   `,
-  styles: [`:host { display: block; font-family: var(--font-sans); } .workflow-reference { margin-bottom: var(--space-lg); padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); } .workflow-reference__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--text-secondary); } .entity-workflow { overflow-x: auto; } .action-error { margin: var(--space-md) 0 0; color: var(--color-danger); }`],
+  styles: [`:host { display: block; font-family: var(--font-sans); } .workflow-reference { margin-bottom: var(--space-lg); padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); } .workflow-reference__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--text-secondary); } .entity-workflow { overflow-x: auto; } .action-error { margin: var(--space-md) 0 0; color: var(--color-danger); } .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); } .count { color: var(--text-secondary); }`],
 })
 export class RecipesPageComponent implements OnInit {
   private readonly confirmService = inject(OperatorConfirmService);
@@ -92,6 +104,10 @@ export class RecipesPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   recipes: HisHopeRecipeDto[] = [];
   rows: Record<string, unknown>[] = [];
+  totalRecipes = 0;
+  recipeQuery: HisHopePageQuery = { page: 1, pageSize: MANUFACTURING_PAGE_SIZE };
+  /** The last submit/approve/retire hit a recipe someone else changed (409 concurrency_conflict). */
+  conflict = false;
   loading = true;
   saving = false;
   error = "";
@@ -109,14 +125,14 @@ export class RecipesPageComponent implements OnInit {
   get columns(): HisHopeDataTableColumn[] {
     this.i18n.locale();
     return [
-      { key: "productSku", label: this.i18n.t("customerPortal.productSku", "Product SKU"), sortable: true },
-      { key: "version", label: this.i18n.t("customerPortal.recipeVersion", "Version"), sortable: true },
-      { key: "processStep", label: this.i18n.t("customerPortal.processStep", "Process step"), sortable: true },
-      { key: "targetYieldPercent", label: this.i18n.t("customerPortal.targetYield", "Target yield %"), sortable: true },
+      { key: "productSku", label: this.i18n.t("customerPortal.productSku", "Product SKU") },
+      { key: "version", label: this.i18n.t("customerPortal.recipeVersion", "Version") },
+      { key: "processStep", label: this.i18n.t("customerPortal.processStep", "Process step") },
+      { key: "targetYieldPercent", label: this.i18n.t("customerPortal.targetYield", "Target yield %") },
       { key: "componentSummary", label: this.i18n.t("customerPortal.recipeComponents", "Components") },
-      { key: "status", label: this.i18n.t("common.status", "Status"), sortable: true },
+      { key: "status", label: this.i18n.t("common.status", "Status") },
       { key: "workflow", label: this.i18n.t("customerPortal.columnWorkflow", "Workflow"), sortable: false },
-      { key: "createdAt", label: this.i18n.t("common.createdAt", "Created"), sortable: true },
+      { key: "createdAt", label: this.i18n.t("common.createdAt", "Created") },
       { key: "actions", label: this.i18n.t("common.actions", "Actions"), sortable: false, hideable: false },
     ];
   }
@@ -124,11 +140,26 @@ export class RecipesPageComponent implements OnInit {
     this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => { this.tenantLabel = label; this.cdr.markForCheck(); });
     this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
   }
+  onRecipeQueryChange(query: HisHopePageQuery): void {
+    this.recipeQuery = { ...query, pageSize: query.pageSize || MANUFACTURING_PAGE_SIZE };
+    this.load();
+  }
+
+  /** Re-fetches the recipes so the user sees the version someone else saved, then decides again. */
+  reloadAfterConflict(): void {
+    this.conflict = false;
+    this.actionError = "";
+    this.load();
+  }
+
   load(): void {
     this.loading = true; this.error = "";
-    this.api.getRecipes().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (recipes) => {
-        this.recipes = recipes ?? [];
+    const request = toPageRequest(this.recipeQuery);
+    this.api.getRecipesPage(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (result) => {
+        const page = toManufacturingPage(result, request);
+        this.recipes = page.items;
+        this.totalRecipes = page.totalCount;
         this.rows = this.recipes.map((recipe) => ({
           id: recipe.id,
           productSku: recipe.productSku,
@@ -152,11 +183,12 @@ export class RecipesPageComponent implements OnInit {
   async transition(row: Record<string, unknown>, action: "submit" | "approve" | "retire"): Promise<void> { if (action !== "submit" && !(await this.confirmService.confirmAction(action === "approve" ? "approveRecipe" : "retireRecipe"))) return;
     const recipe = this.recipes.find((item) => item.id === String(row["id"] ?? ""));
     if (!recipe) return;
-    this.saving = true; this.actionError = "";
-    const request = action === "submit" ? this.api.submitRecipe(recipe.id, this.actor) : action === "approve" ? this.api.approveRecipe(recipe.id, this.actor) : this.api.retireRecipe(recipe.id, this.actor);
+    this.saving = true; this.actionError = ""; this.conflict = false;
+    // If-Match with the version of the recipe on screen: one someone else changed is refused, not overwritten.
+    const request = action === "submit" ? this.api.submitRecipe(recipe.id, this.actor, recipe) : action === "approve" ? this.api.approveRecipe(recipe.id, this.actor, undefined, undefined, recipe) : this.api.retireRecipe(recipe.id, this.actor, recipe);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.saving = false; this.load(); },
-      error: (error) => { this.actionError = this.errors.message(error, "customerPortal.recipeActionFailed"); this.saving = false; this.cdr.markForCheck(); },
+      error: (error) => { this.conflict = isConcurrencyConflict(error); this.actionError = this.errors.message(error, "customerPortal.recipeActionFailed"); this.saving = false; this.cdr.markForCheck(); },
     });
   }
 }

@@ -32,6 +32,8 @@ import { RequiresPermissionDirective } from "../../core/directives/requires-perm
 import { OperatorConfirmService } from "../../core/services/operator-confirm.service";
 import { ExportCsvButtonComponent } from "../../core/components/export-csv-button.component";
 import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
+import { ConcurrencyConflictNoticeComponent } from "../../core/components/concurrency-conflict-notice.component";
+import { isConcurrencyConflict } from "../../core/http/row-version";
 
 @Component({
   standalone: true,
@@ -48,6 +50,7 @@ import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
     HisHopeTranslatePipe,
     EntityCrossWorkflowPanelComponent,
     HisHopeSelectComponent,
+    ConcurrencyConflictNoticeComponent,
   ],
   template: `
     <hh-page-layout>
@@ -108,7 +111,7 @@ import type { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
           </label>
           <div class="actions"><hh-action-button opRequires="manufacturing.quality.approve" kind="primary" icon="published_with_changes" [label]="'customerPortal.changeDisposition' | hhTranslate: 'Change disposition'" [disabled]="!selectedLotId || actionBusy" (pressed)="changeDisposition()" /><hh-action-button kind="secondary" icon="account_tree" [label]="'customerPortal.viewGenealogy' | hhTranslate: 'View genealogy'" [disabled]="!selectedLotId || actionBusy" (pressed)="loadGenealogy()" /></div>
         </div>
-        @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+        @if (conflict) { <op-concurrency-conflict [busy]="loading" (reload)="loadLots()" /> } @else if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
         @if (genealogy) { <div class="genealogy"><h3>{{ "customerPortal.genealogy" | hhTranslate: "Lot genealogy" }}</h3><p class="meta">{{ genealogy.lot.sku }} · {{ genealogy.relations.length }} {{ "customerPortal.relations" | hhTranslate: "relations" }}</p><ul>@for (relation of genealogy.relations; track relation.transformationId + relation.lotId + relation.role) { <li><strong>{{ relation.role }}</strong> · {{ relation.sku }} · {{ relation.quantity | number: "1.0-3" }}</li> }</ul></div> }
         @for (lot of selectedLotForWorkflow; track lot.id) {
           <app-entity-cross-workflow-panel
@@ -161,6 +164,8 @@ export class LotsPageComponent implements OnInit {
   error = "";
   actionBusy = false;
   actionError = "";
+  /** The last disposition change hit a newer version of the lot (409 concurrency_conflict). */
+  conflict = false;
   lots: HisHopeLotDto[] = []; totalLots = 0; lotQuery: HisHopePageQuery = { page: 1, pageSize: 50 };
   selectedLotId = "";
   nextDisposition = "Released";
@@ -266,6 +271,7 @@ export class LotsPageComponent implements OnInit {
           this.totalLots = legacy ? legacy.length : result?.totalCount ?? this.lots.length;
           if (!this.lots.some((lot) => lot.id === this.selectedLotId)) this.selectedLotId = this.lots[0]?.id ?? "";
           this.genealogy = null;
+          this.conflict = false;
           this.loading = false;
           this.cdr.markForCheck();
         },
@@ -289,9 +295,12 @@ export class LotsPageComponent implements OnInit {
     if (!this.selectedLotId) return;
     this.actionBusy = true;
     this.actionError = "";
-    this.manufacturingApi.changeLotDisposition(this.selectedLotId, this.nextDisposition).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.conflict = false;
+    // If-Match with the version of the lot on screen: a lot someone else changed is refused, not overwritten.
+    const lot = this.lots.find((item) => item.id === this.selectedLotId);
+    this.manufacturingApi.changeLotDisposition(this.selectedLotId, this.nextDisposition, undefined, lot).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.actionBusy = false; this.loadLots(); },
-      error: (error) => { this.actionError = this.errors.message(error, "customerPortal.dispositionChangeFailed"); this.actionBusy = false; this.cdr.markForCheck(); },
+      error: (error) => { this.conflict = isConcurrencyConflict(error); this.actionError = this.errors.message(error, "customerPortal.dispositionChangeFailed"); this.actionBusy = false; this.cdr.markForCheck(); },
     });
   }
 
