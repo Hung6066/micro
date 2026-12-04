@@ -40,6 +40,36 @@ public sealed class CommerceOrderPersistenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Operator_order_list_filters_by_status_code_po_and_date()
+    {
+        var now = DateTimeOffset.UtcNow;
+        async Task<Guid> Place(string status, string po, DateTimeOffset at)
+        {
+            var id = Guid.NewGuid();
+            var order = new CommerceOrderSnapshot(id, "tenant-f", "buyer-f", status, 10m, at,
+                [new CommerceOrderLineSnapshot(Guid.NewGuid(), "SKU", "P", 1, 10m)], Purchase: new CommerceOrderPurchaseDetails(po, "", ""));
+            await persistence.SaveOrderAndOutboxAsync(order, new CommerceOrderPlacedV1(Guid.NewGuid(), 1, at, id, "tenant-f", "buyer-f", 10m, []));
+            return id;
+        }
+        var first = await Place("pending", "PO-2026-001", now.AddDays(-3));
+        var second = await Place("pending", "po-50%_off", now.AddDays(-1));
+        await Place("credit_review", "OTHER", now);
+        ICommerceOrderPersistence orders = persistence;
+
+        async Task<Guid[]> Ids(CommerceOrderFilter filter) =>
+            (await orders.GetOrdersFilteredPageAsync("tenant-f", CommerceRecordScope.Everything, filter, 0, 50)).Select(x => x.Id).ToArray();
+
+        (await Ids(new CommerceOrderFilter(Status: "credit_review"))).Should().HaveCount(1);
+        (await Ids(new CommerceOrderFilter(Search: "2026-001"))).Should().Equal(first);
+        (await Ids(new CommerceOrderFilter(Search: first.ToString()[..8].ToUpperInvariant()))).Should().Equal(first);
+        // % and _ are literal characters, not wildcards.
+        (await Ids(new CommerceOrderFilter(Search: "50%_"))).Should().Equal(second);
+        (await Ids(new CommerceOrderFilter(Search: "%"))).Should().Equal(second);
+        (await Ids(new CommerceOrderFilter(From: now.AddDays(-2), To: now.AddMinutes(-1)))).Should().Equal(second);
+        (await Ids(new CommerceOrderFilter(Search: "buyer-f"))).Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task Placing_an_order_empties_the_cart_and_notifies_in_the_same_transaction()
     {
         var factory = new TestCommerceDbContextFactory(container.GetConnectionString());

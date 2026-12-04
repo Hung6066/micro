@@ -17,6 +17,27 @@ public sealed record CommerceOrderSnapshot(
     Guid? OrganizationId = null,
     int RequiredApprovals = 0);
 
+/// <summary>
+/// Operator list filters. <paramref name="Search"/> matches the start of the order id (the 8-character code shown
+/// in the apps), a PO number (contains, any case) or the exact buyer user id. Dates are on CreatedAt, To exclusive.
+/// </summary>
+public sealed record CommerceOrderFilter(string? Status = null, string? Search = null, DateTimeOffset? From = null, DateTimeOffset? To = null)
+{
+    public static CommerceOrderFilter None { get; } = new();
+
+    public bool Matches(CommerceOrderView order)
+    {
+        if (!string.IsNullOrWhiteSpace(Status) && !string.Equals(order.Status, Status, StringComparison.OrdinalIgnoreCase)) return false;
+        if (From is { } from && order.CreatedAt < from) return false;
+        if (To is { } to && order.CreatedAt >= to) return false;
+        if (string.IsNullOrWhiteSpace(Search)) return true;
+        var term = Search.Trim();
+        return order.Id.ToString("D").StartsWith(term, StringComparison.OrdinalIgnoreCase) ||
+               (order.Purchase?.PoNumber ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(order.BuyerUserId, term, StringComparison.Ordinal);
+    }
+}
+
 /// <summary>Which orders / RFQs a list shows: one company's, or one person's own.</summary>
 /// <param name="PersonalOnly">With <paramref name="BuyerUserId"/>: only the person's personal (no company) records.</param>
 public sealed record CommerceRecordScope(string? BuyerUserId, Guid? OrganizationId, bool PersonalOnly)
@@ -203,6 +224,18 @@ public interface ICommerceOrderPersistence
         CancellationToken cancellationToken = default) =>
         (await GetOrdersAsync(tenantKey, null, cancellationToken))
             .Where(order => scope.Includes(order.BuyerUserId, order.OrganizationId)).Skip(skip).Take(take).ToArray();
+
+    /// <summary>One page of orders in a scope that match <paramref name="filter"/>, newest first.</summary>
+    async Task<IReadOnlyList<CommerceOrderView>> GetOrdersFilteredPageAsync(
+        string tenantKey,
+        CommerceRecordScope scope,
+        CommerceOrderFilter filter,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        (await GetOrdersAsync(tenantKey, null, cancellationToken))
+            .Where(order => scope.Includes(order.BuyerUserId, order.OrganizationId) && filter.Matches(order))
+            .Skip(skip).Take(take).ToArray();
 
     Task<CommerceOrderView?> GetOrderAsync(
         Guid orderId,

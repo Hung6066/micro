@@ -30,6 +30,10 @@ export interface HisHopeCommerceOrderDto {
 
 export interface HisHopeCommerceOrderListResponse {
   items: HisHopeCommerceOrderDto[];
+  page?: number;
+  pageSize?: number;
+  /** Another page exists after this one. */
+  hasMore?: boolean;
 }
 
 export type HisHopeCommerceOrderStatus =

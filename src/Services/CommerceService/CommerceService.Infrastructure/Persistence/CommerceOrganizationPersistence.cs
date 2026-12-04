@@ -157,8 +157,8 @@ public sealed class PostgresCommerceOrganizationPersistence(IDbContextFactory<Co
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = "%" + search.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
-            query = query.Where(x => EF.Functions.ILike(x.LegalName, pattern) || EF.Functions.ILike(x.Code, pattern) ||
-                                     EF.Functions.ILike(x.TaxCode, pattern) || EF.Functions.ILike(x.ErpCustomerCode, pattern));
+            query = query.Where(x => EF.Functions.ILike(x.LegalName, pattern, @"\") || EF.Functions.ILike(x.Code, pattern, @"\") ||
+                                     EF.Functions.ILike(x.TaxCode, pattern, @"\") || EF.Functions.ILike(x.ErpCustomerCode, pattern, @"\"));
         }
         var rows = await query.OrderBy(x => x.LegalName).ThenBy(x => x.Id)
             .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, 501))

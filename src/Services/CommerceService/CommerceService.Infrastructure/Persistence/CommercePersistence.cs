@@ -764,9 +764,18 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             order.RequiredApprovals,
             order.ApprovalStatus);
 
-    public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
+    public Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
         string tenantKey,
         CommerceRecordScope scope,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        GetOrdersFilteredPageAsync(tenantKey, scope, CommerceOrderFilter.None, skip, take, cancellationToken);
+
+    public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersFilteredPageAsync(
+        string tenantKey,
+        CommerceRecordScope scope,
+        CommerceOrderFilter filter,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
@@ -774,6 +783,24 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
         tenantKey = CommerceTenantGuard.Require(tenantKey);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var query = db.Orders.AsNoTracking().Where(order => order.TenantKey == tenantKey);
+        if (!string.IsNullOrWhiteSpace(filter.Status))
+        {
+            var status = filter.Status.Trim().ToLowerInvariant();
+            query = query.Where(order => order.Status == status);
+        }
+        if (filter.From is { } from) query = query.Where(order => order.CreatedAt >= from);
+        if (filter.To is { } to) query = query.Where(order => order.CreatedAt < to);
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim();
+            var escaped = term.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+            var pattern = "%" + escaped + "%";
+            var idPrefix = escaped.ToLowerInvariant() + "%";
+            query = query.Where(order =>
+                EF.Functions.Like(order.Id.ToString(), idPrefix, @"\") ||
+                EF.Functions.ILike(order.PoNumber, pattern, @"\") ||
+                order.BuyerUserId == term);
+        }
         if (scope.OrganizationId is { } organizationId)
             query = query.Where(order => order.OrganizationId == organizationId);
         else if (!string.IsNullOrWhiteSpace(scope.BuyerUserId))
@@ -1012,9 +1039,9 @@ public sealed class PostgresCommerceProfilePersistence(IDbContextFactory<Commerc
             // Escape LIKE wildcards so a search for "50%" matches the text, not everything.
             var pattern = "%" + search.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
             query = query.Where(item =>
-                EF.Functions.ILike(item.DisplayName, pattern) ||
-                EF.Functions.ILike(item.Email, pattern) ||
-                EF.Functions.ILike(item.CompanyName, pattern) ||
+                EF.Functions.ILike(item.DisplayName, pattern, @"\") ||
+                EF.Functions.ILike(item.Email, pattern, @"\") ||
+                EF.Functions.ILike(item.CompanyName, pattern, @"\") ||
                 item.UserId == search.Trim());
         }
         var rows = await query

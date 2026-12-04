@@ -18,7 +18,11 @@ internal static class CommerceOrderEndpoints
             ICommerceOrderPersistence orderPersistence,
             CommerceBuyerContextResolver buyers,
             int? page,
-            int? pageSize) =>
+            int? pageSize,
+            string? status,
+            string? search,
+            DateTimeOffset? from,
+            DateTimeOffset? to) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
             var userId = context.User.GetUserId();
@@ -38,10 +42,14 @@ internal static class CommerceOrderEndpoints
                     : new CommerceRecordScope(userId, null, buyers.Enabled);
             }
             var (current, size) = CommercePaging.Normalize(page, pageSize);
+            if ((search?.Length ?? 0) > 100 || (status?.Length ?? 0) > 40)
+                return CommerceProblem(StatusCodes.Status400BadRequest, "invalid_filter");
+            var filter = new CommerceOrderFilter(status, search, from, to);
             // One extra row tells whether another page exists without a COUNT over the table.
-            var rows = await orderPersistence.GetOrdersScopedPageAsync(
+            var rows = await orderPersistence.GetOrdersFilteredPageAsync(
                 tenantKey,
                 scope,
+                filter,
                 (current - 1) * size,
                 size + 1,
                 context.RequestAborted);

@@ -9,8 +9,9 @@ import {
   inject,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { HttpClient } from "@angular/common/http";
+import { HttpClient, HttpParams } from "@angular/common/http";
 import {
+  HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
@@ -42,6 +43,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
     HisHopeStateComponent,
     HisHopeTranslatePipe,
     HisHopeSelectComponent,
+    HisHopeActionButtonComponent,
   ],
   template: `
     <hh-page-layout>
@@ -50,6 +52,33 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         [title]="'customerPortal.ordersTitle' | hhTranslate: 'Commerce orders'"
         [subtitle]="pageSubtitle"
       />
+      <form class="filters" (ngSubmit)="applyFilters()" data-testid="operator-order-filters">
+        <label>
+          {{ "operator.orders.filterStatus" | hhTranslate: "Status" }}
+          <hh-select name="status" [(ngModel)]="filterStatus">
+            <option value="">{{ "operator.orders.filterAll" | hhTranslate: "All" }}</option>
+            <option value="pending_approval">{{ "customerPortal.orderStatusPending_approval" | hhTranslate: "waiting for buyer approval" }}</option>
+            <option value="credit_review">{{ "customerPortal.orderStatusCredit_review" | hhTranslate: "credit review" }}</option>
+            <option value="pending">{{ "customerPortal.orderStatusPending" | hhTranslate: "pending" }}</option>
+            <option value="confirmed">{{ "customerPortal.orderStatusConfirmed" | hhTranslate: "confirmed" }}</option>
+            <option value="shipped">{{ "customerPortal.orderStatusShipped" | hhTranslate: "shipped" }}</option>
+            <option value="cancelled">{{ "customerPortal.orderStatusCancelled" | hhTranslate: "cancelled" }}</option>
+          </hh-select>
+        </label>
+        <label>
+          {{ "operator.orders.search" | hhTranslate: "Order code, PO or buyer id" }}
+          <input type="search" name="search" maxlength="100" [(ngModel)]="filterSearch" />
+        </label>
+        <label>
+          {{ "operator.orders.from" | hhTranslate: "From" }}
+          <input type="date" name="from" [(ngModel)]="filterFrom" />
+        </label>
+        <label>
+          {{ "operator.orders.to" | hhTranslate: "To" }}
+          <input type="date" name="to" [(ngModel)]="filterTo" />
+        </label>
+        <hh-action-button kind="primary" icon="search" type="submit" [label]="'operator.orders.apply' | hhTranslate: 'Filter'" [disabled]="loading" />
+      </form>
       @if (loading) {
         <hh-state
           kind="loading"
@@ -108,6 +137,13 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
           }
         </div>
       }
+      @if (!loading && (page > 1 || hasMore)) {
+        <nav class="pager" [attr.aria-label]="'operator.orders.pages' | hhTranslate: 'Pages'">
+          <hh-action-button kind="secondary" icon="chevron_left" (pressed)="goTo(page - 1)" [label]="'operator.orders.previous' | hhTranslate: 'Previous'" [disabled]="page <= 1" />
+          <span>{{ "operator.orders.pageNumber" | hhTranslate: "Page {{page}}" : { page: page } }}</span>
+          <hh-action-button kind="secondary" icon="chevron_right" (pressed)="goTo(page + 1)" [label]="'operator.orders.next' | hhTranslate: 'Next'" [disabled]="!hasMore" />
+        </nav>
+      }
     </hh-page-layout>
   `,
   styles: [
@@ -139,6 +175,26 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
       ul {
         font-size: var(--font-size-body);
       }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--space-sm) var(--space-md);
+        margin-bottom: var(--space-md);
+      }
+      .filters label {
+        display: grid;
+        gap: var(--space-xs);
+        font-size: var(--font-size-caption);
+        color: var(--text-secondary);
+      }
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-md);
+        margin-top: var(--space-md);
+      }
     `,
   ],
 })
@@ -155,6 +211,14 @@ export class OrdersPageComponent implements OnInit {
   loading = true;
   error = "";
   orders: HisHopeCommerceOrderDto[] = [];
+  readonly pageSize = 50;
+  page = 1;
+  hasMore = false;
+  filterStatus = "";
+  filterSearch = "";
+  /** yyyy-MM-dd from the date inputs; the To day is included. */
+  filterFrom = "";
+  filterTo = "";
   users: OperatorDirectoryUser[] = [];
   tenantLabel: string | null = null;
 
@@ -177,7 +241,34 @@ export class OrdersPageComponent implements OnInit {
 
     this.tenantContext.activeTenantKey$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadOrders());
+      .subscribe(() => {
+        this.page = 1;
+        this.loadOrders();
+      });
+  }
+
+  applyFilters(): void {
+    this.page = 1;
+    this.loadOrders();
+  }
+
+  goTo(page: number): void {
+    if (page < 1) return;
+    this.page = page;
+    this.loadOrders();
+  }
+
+  private queryParams(): HttpParams {
+    let params = new HttpParams().set("page", this.page).set("pageSize", this.pageSize);
+    if (this.filterStatus) params = params.set("status", this.filterStatus);
+    if (this.filterSearch.trim()) params = params.set("search", this.filterSearch.trim());
+    if (this.filterFrom) params = params.set("from", new Date(`${this.filterFrom}T00:00:00`).toISOString());
+    if (this.filterTo) {
+      const end = new Date(`${this.filterTo}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      params = params.set("to", end.toISOString());
+    }
+    return params;
   }
 
   loadOrders(): void {
@@ -188,11 +279,12 @@ export class OrdersPageComponent implements OnInit {
       error: () => { this.users = []; this.cdr.markForCheck(); },
     });
     this.http
-      .get<HisHopeCommerceOrderListResponse>(`${environment.commerceApiUrl}/orders`)
+      .get<HisHopeCommerceOrderListResponse>(`${environment.commerceApiUrl}/orders`, { params: this.queryParams() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
           this.orders = response.items ?? [];
+          this.hasMore = response.hasMore === true;
           this.loading = false;
           this.cdr.markForCheck();
         },
