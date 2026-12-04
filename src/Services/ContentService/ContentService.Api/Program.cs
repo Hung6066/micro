@@ -169,7 +169,9 @@ contentPublic.MapPost("/newsletter/subscriptions", (
         return ContentProblem(StatusCodes.Status400BadRequest, "validation_failed");
 
     var tenantKey = ContentHttpExtensions.ResolvePublicTenant(context);
-    return Results.Ok(store.SubscribeNewsletter(tenantKey, request.Email));
+    store.SubscribeNewsletter(tenantKey, request.Email);
+    // Same answer for a new and an already subscribed address, so the endpoint cannot tell who is on the list.
+    return Results.Accepted();
 });
 
 // Withdrawal of newsletter consent by e-mail. Anonymous like subscribe (and behind the same gateway

@@ -108,8 +108,13 @@ public sealed class ContentPublicApiTests : IClassFixture<WebApplicationFactory<
         const string tenant = "?tenantKey=customer-factory-x";
 
         var subscribed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/subscriptions{tenant}", new SubscribeNewsletterRequest(email));
-        Assert.Equal(HttpStatusCode.OK, subscribed.StatusCode);
-        var first = await subscribed.Content.ReadFromJsonAsync<NewsletterSubscriptionDto>();
+        var subscribedAgain = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/subscriptions{tenant}", new SubscribeNewsletterRequest(email));
+        // Subscribing answers the same whether the address is new or already on the list.
+        foreach (var response in new[] { subscribed, subscribedAgain })
+        {
+            Assert.True(response.StatusCode == HttpStatusCode.Accepted, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+            Assert.Equal("", await response.Content.ReadAsStringAsync());
+        }
 
         // Mixed case and spaces still match the stored (normalized) address.
         var removed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/unsubscriptions{tenant}", new UnsubscribeNewsletterRequest($"  {email.ToUpperInvariant()} "));
@@ -122,10 +127,9 @@ public sealed class ContentPublicApiTests : IClassFixture<WebApplicationFactory<
             Assert.Equal("", await response.Content.ReadAsStringAsync());
         }
 
-        // The address was deleted: subscribing again creates a new subscription.
+        // The address was deleted: subscribing again is accepted like a first subscription.
         var resubscribed = await client.PostAsJsonAsync($"/api/v1/content/public/newsletter/subscriptions{tenant}", new SubscribeNewsletterRequest(email));
-        var second = await resubscribed.Content.ReadFromJsonAsync<NewsletterSubscriptionDto>();
-        Assert.NotEqual(first!.Id, second!.Id);
+        Assert.True(resubscribed.StatusCode == HttpStatusCode.Accepted, $"{(int)resubscribed.StatusCode}: {await resubscribed.Content.ReadAsStringAsync()}");
     }
 
     [Fact]

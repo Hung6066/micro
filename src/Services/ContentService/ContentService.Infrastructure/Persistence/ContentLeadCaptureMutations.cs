@@ -92,6 +92,10 @@ public sealed partial class PostgresContentStore
         var existing = db.NewsletterSubscriptions.FirstOrDefault(x => x.TenantKey == tenantKey && x.Email == normalized);
         if (existing is not null)
             return new NewsletterSubscriptionDto(existing.Id, existing.TenantKey, existing.Email, existing.SubscribedAt);
+        // A row soft-deleted before unsubscribing deleted for real would still hold the unique (tenant, e-mail) key.
+        db.NewsletterSubscriptions.IgnoreQueryFilters()
+            .Where(x => x.TenantKey == tenantKey && x.Email == normalized)
+            .ExecuteDelete();
 
         var entity = new ContentNewsletterSubscriptionEntity
         {
@@ -115,9 +119,10 @@ public sealed partial class PostgresContentStore
         tenantKey = ContentTenantGuard.Require(tenantKey);
         using var db = dbFactory.CreateDbContext();
         var normalized = email.Trim().ToLowerInvariant();
-        var existing = db.NewsletterSubscriptions.FirstOrDefault(x => x.TenantKey == tenantKey && x.Email == normalized);
-        if (existing is null) return;
-        db.NewsletterSubscriptions.Remove(existing);
-        db.SaveChanges();
+        // Deleted for real (the privacy policy promises it): Remove() would only soft-delete, keep the address and
+        // block a later re-subscription on the unique (tenant, e-mail) index.
+        db.NewsletterSubscriptions.IgnoreQueryFilters()
+            .Where(x => x.TenantKey == tenantKey && x.Email == normalized)
+            .ExecuteDelete();
     }
 }
