@@ -61,10 +61,16 @@
               {{ "operator.content.excerpt" | hhTranslate }}
               <textarea [(ngModel)]="draft.excerpt" name="excerpt" rows="2" required></textarea>
             </label>
-            <label>
-              {{ "operator.content.body" | hhTranslate }}
-              <textarea [(ngModel)]="draft.bodyHtml" name="bodyHtml" rows="8" required></textarea>
-            </label>
+            <div class="content-editor__field">
+              <span>{{ "operator.content.body" | hhTranslate }}</span>
+              <app-article-html-editor
+                [(ngModel)]="draft.bodyHtml"
+                name="bodyHtml"
+                required
+                [media]="media()"
+                [uploader]="uploadEditorImage"
+              />
+            </div>
             <label>
               {{ "operator.content.category" | hhTranslate }}
               <input [(ngModel)]="draft.category" name="category" required />

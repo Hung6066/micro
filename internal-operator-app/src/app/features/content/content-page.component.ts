@@ -9,6 +9,7 @@ import {
   signal,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { firstValueFrom } from "rxjs";
 import { FormsModule } from "@angular/forms";
 import {
   HisHopeActionButtonComponent,
@@ -25,11 +26,13 @@ import {
 } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeContentArticleDto, HisHopeContentMediaAssetDto, HisHopePartnershipInquiryDto } from "@his-hope/frontend-foundation/contracts";
 import { ContentApiService, UpsertArticleRequest } from "../../core/services/content-api.service";
+import { ArticleHtmlEditorComponent, ArticleImageUploader } from "./article-html-editor.component";
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ArticleHtmlEditorComponent,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -172,6 +175,13 @@ export class ContentPageComponent implements OnInit {
         },
       });
   }
+
+  /** Uploads an image from the article editor and adds it to the media library. */
+  readonly uploadEditorImage: ArticleImageUploader = async (file) => {
+    const asset = await firstValueFrom(this.api.uploadMedia(file));
+    this.reloadMedia();
+    return asset.publicUrl;
+  };
 
   useMediaUrl(url: string): void {
     this.draft = { ...this.draft, imageUrl: url };
