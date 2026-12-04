@@ -16,7 +16,8 @@ import { buildRecallPrintDocument, recallPrintRowCount } from "./recall-print";
 /**
  * Recall and mock recall (ISO 22000 / FSSC 22000 / BRCGS): pick a lot, see one step back
  * (inputs, suppliers, purchase orders) and one step forward (output lots, batches, customer orders),
- * download the report as CSV or print it (save as PDF from the print dialog), and run timed recall drills.
+ * what was actually shipped to customers, download the report as CSV or print it (save as PDF from the
+ * print dialog), and run timed recall drills.
  */
 @Component({
   standalone: true,
@@ -66,6 +67,8 @@ import { buildRecallPrintDocument, recallPrintRowCount } from "./recall-print";
             <div><span>{{ 'operator.recall.suppliers' | hhTranslate: 'Suppliers' }}</span><strong>{{ r.totals.supplierCount }}</strong></div>
             <div><span>{{ 'operator.recall.downstreamLots' | hhTranslate: 'Downstream lots' }}</span><strong>{{ r.totals.downstreamLotCount }}</strong></div>
             <div><span>{{ 'operator.recall.customerOrders' | hhTranslate: 'Customer orders' }}</span><strong>{{ r.totals.customerOrderCount }}</strong></div>
+            <div><span>{{ 'operator.recall.shipped' | hhTranslate: 'Shipped' }}</span><strong>{{ (r.totals.quantityShipped ?? 0) | number: '1.0-3' }} / {{ r.totals.quantityProduced | number: '1.0-3' }} {{ r.totals.uom }}</strong></div>
+            <div><span>{{ 'operator.recall.customersShipped' | hhTranslate: 'Customers shipped to' }}</span><strong>{{ r.totals.shippedCustomerCount ?? 0 }}</strong></div>
           </div>
         </section>
 
@@ -94,6 +97,25 @@ import { buildRecallPrintDocument, recallPrintRowCount } from "./recall-print";
             } @empty { <p class="empty">{{ 'operator.recall.noCustomers' | hhTranslate: 'No customer orders received this stock.' }}</p> }
           </section>
         </div>
+
+        <section class="panel shipped">
+          <h3>{{ 'operator.recall.shippedTitle' | hhTranslate: 'Shipped to customers' }}</h3>
+          <p class="meta">
+            {{ 'operator.recall.quantityShipped' | hhTranslate: 'Quantity shipped' }}: <strong>{{ (r.totals.quantityShipped ?? 0) | number: '1.0-3' }} / {{ r.totals.quantityProduced | number: '1.0-3' }} {{ r.totals.uom }}</strong>
+            · {{ 'operator.recall.customersShipped' | hhTranslate: 'Customers shipped to' }}: <strong>{{ r.totals.shippedCustomerCount ?? 0 }}</strong>
+            · {{ 'operator.recall.shippedOrders' | hhTranslate: 'Shipped orders' }}: <strong>{{ r.totals.shippedOrderCount ?? 0 }}</strong>
+          </p>
+          @for (shipment of shipments(); track shipment.salesOrderId + shipment.lotId) {
+            <div class="row shipment">
+              <strong>{{ shipment.customerName }} <small>({{ shipment.customerId }})</small></strong>
+              <span>{{ shipment.sku }} · {{ shipment.lotCode }} · {{ shipment.quantity | number: '1.0-3' }} {{ shipment.uom }}
+                · {{ shipment.relation === 'starting' ? ('operator.recall.relationStarting' | hhTranslate: 'This lot') : ('operator.recall.relationDownstream' | hhTranslate: 'Downstream lot') }}</span>
+              <small>{{ 'operator.recall.order' | hhTranslate: 'Order' }} {{ shipment.orderNumber }}
+                · {{ 'operator.recall.shippedAt' | hhTranslate: 'Shipped on' }} {{ shipment.shippedAt | date: 'short' }}
+                · {{ 'operator.recall.shipTo' | hhTranslate: 'Ship-to' }}: {{ shipment.shipTo || ('operator.recall.noShipTo' | hhTranslate: 'Not recorded') }}</small>
+            </div>
+          } @empty { <p class="empty">{{ 'operator.recall.noShipments' | hhTranslate: 'Nothing from this lot has been shipped to a customer.' }}</p> }
+        </section>
       }
 
       <section class="panel">
@@ -176,6 +198,7 @@ export class RecallPageComponent implements OnInit {
   readonly targetMinutes = signal(240);
   readonly busy = signal(false);
   readonly error = signal("");
+  readonly shipments = computed(() => this.report()?.shipments ?? []);
   readonly selectedLot = computed(() => this.lots().find((lot) => lot.id === this.lotId()) ?? null);
   notes: Record<string, string> = {};
 

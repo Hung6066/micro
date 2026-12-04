@@ -1,5 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
+import { operatorGovernanceTranslations } from "../../core/i18n/operator-governance-translations";
 import { operatorPrintTranslations } from "../../core/i18n/operator-print-translations";
 import { PrintDocumentComponent } from "../../core/print/print-document.component";
 import type { PrintLogResult } from "../../core/print/operator-print.service";
@@ -33,6 +34,11 @@ const RECALL_REPORT_FIXTURE: RecallReport = {
   generatedBy: "qa.lan",
 };
 
+const SHIPMENT: NonNullable<RecallReport["shipments"]>[number] = {
+  salesOrderId: "so-1", orderNumber: "A1B2C3D4", customerId: "org-coop", customerName: "Co.opmart <Q1>", shipTo: "12 Lê Lợi, Quận 1",
+  shippedAt: "2026-11-28T03:00:00Z", lotId: "lot-pk", lotCode: "PK-2412-05", sku: "FG-CASHEW-BOX", relation: "downstream", quantity: 20, uom: "kg",
+};
+
 const LOG: PrintLogResult = {
   auditEventId: "audit-42", list: "recall-report", format: "print", tenantKey: "nacoms", actor: "qa.mai",
   recordedAt: "2026-12-04T07:05:00Z", rowCount: 7, truncated: false,
@@ -44,6 +50,7 @@ describe("Recall report printout", () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [PrintDocumentComponent] });
     i18n = TestBed.inject(HisHopeI18nService);
+    for (const [locale, translations] of Object.entries(operatorGovernanceTranslations)) i18n.registerTranslations(locale, translations);
     for (const [locale, translations] of Object.entries(operatorPrintTranslations)) i18n.registerTranslations(locale, translations);
     i18n.setLocale("vi-VN", false);
   });
@@ -92,9 +99,11 @@ describe("Recall report printout", () => {
       "Một bước sau: lô thành phẩm/bán thành phẩm",
       "Một bước sau: mẻ đã dùng lô",
       "Đơn hàng và khách hàng",
+      "Đã giao cho khách hàng",
       "Toàn bộ lô hạ nguồn bị ảnh hưởng",
     ]);
-    for (const section of sections) expect(section.querySelector("table thead th")).withContext("repeated header row").not.toBeNull();
+    // The fixture has no shipments: that section shows its empty text instead of a table.
+    for (const section of sections.filter((_, index) => index !== 7)) expect(section.querySelector("table thead th")).withContext("repeated header row").not.toBeNull();
 
     const suppliers = sections[3].textContent!;
     expect(suppliers).toContain("Binh Phuoc Farm (SUP-BP)");
@@ -128,5 +137,36 @@ describe("Recall report printout", () => {
 
   it("counts every printed trace row for the print log", () => {
     expect(recallPrintRowCount(RECALL_REPORT_FIXTURE)).toBe(7);
+    expect(recallPrintRowCount({ ...RECALL_REPORT_FIXTURE, shipments: [SHIPMENT] })).toBe(8);
+  });
+
+  it("prints what was shipped to each customer and the shipped totals (plan 2.3)", () => {
+    const report: RecallReport = {
+      ...RECALL_REPORT_FIXTURE,
+      shipments: [SHIPMENT],
+      totals: { ...RECALL_REPORT_FIXTURE.totals, quantityShipped: 0, shippedOrderCount: 1, shippedCustomerCount: 1 },
+    };
+    const fixture = TestBed.createComponent(PrintDocumentComponent);
+    fixture.componentInstance.document = buildRecallPrintDocument(i18n, report, LOG, "Nacoms Food");
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const sections = [...element.querySelectorAll(".op-print-doc__section")];
+    const shipped = sections.find((section) => section.querySelector("h2")!.textContent!.trim() === "Đã giao cho khách hàng")!;
+    const cells = [...shipped.querySelectorAll("tbody td")].map((td) => td.textContent!.trim());
+    expect(cells).toContain("Co.opmart <Q1> (org-coop)");
+    expect(cells).toContain("A1B2C3D4");
+    expect(cells).toContain("12 Lê Lợi, Quận 1");
+    expect(cells).toContain("Lô phía sau");
+    expect(cells).toContain(`${i18n.formatNumber(20, { maximumFractionDigits: 3 })} kg`);
+    expect(shipped.innerHTML).withContext("text is escaped by the template").not.toContain("<Q1>");
+    const totals = [...sections[0].querySelectorAll("thead th")].map((th) => th.textContent!.trim());
+    expect(totals).toContain("Số lượng đã giao");
+    expect(totals).toContain("Khách hàng đã nhận");
+  });
+
+  it("prints the empty shipped section for reports from before the field existed", () => {
+    const element = render("Nacoms Food");
+    expect(element.textContent).toContain("Chưa có hàng nào từ lô này được giao cho khách hàng.");
+    expect(element.textContent).not.toContain("undefined");
   });
 });

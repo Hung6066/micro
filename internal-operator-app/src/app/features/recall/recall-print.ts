@@ -12,6 +12,7 @@ export function recallPrintRowCount(report: RecallReport): number {
     + report.oneStepForward.outputLots.length
     + report.oneStepForward.productionBatches.length
     + report.customerOrders.length
+    + (report.shipments ?? []).length
     + report.downstreamImpact.length;
 }
 
@@ -34,6 +35,10 @@ export function buildRecallPrintDocument(
   const section = (title: string, columns: string[], rows: string[][], emptyText = none): PrintSection => ({ title, columns, rows, emptyText });
   const lot = report.lot;
   const totals = report.totals;
+  const shipments = report.shipments ?? [];
+  const relation = (value: string) => value === "starting"
+    ? i18n.t("operator.recall.relationStarting", "This lot")
+    : i18n.t("operator.recall.relationDownstream", "Downstream lot");
 
   return {
     title: i18n.t("operator.recall.print.title", "Lot recall report"),
@@ -65,10 +70,13 @@ export function buildRecallPrintDocument(
         i18n.t("operator.recall.print.supplierCount", "Suppliers"),
         i18n.t("operator.recall.print.downstreamLotCount", "Downstream lots"),
         i18n.t("operator.recall.print.customerOrderCount", "Customer orders"),
+        i18n.t("operator.recall.quantityShipped", "Quantity shipped"),
+        i18n.t("operator.recall.customersShipped", "Customers shipped to"),
       ], [[
         qty(totals.quantityProduced, totals.uom), qty(totals.quantityConsumedInProduction, totals.uom), qty(totals.quantityInStock, totals.uom),
         qty(totals.quantityAllocated, totals.uom), String(totals.inputLotCount), String(totals.outputLotCount), String(totals.supplierCount),
         String(totals.downstreamLotCount), String(totals.customerOrderCount),
+        `${f.number(totals.quantityShipped ?? 0)} / ${qty(totals.quantityProduced, totals.uom)}`, String(totals.shippedCustomerCount ?? 0),
       ]]),
 
       section(i18n.t("operator.recall.print.producedBy", "One step back: produced by"), [
@@ -125,6 +133,16 @@ export function buildRecallPrintDocument(
         order.salesOrderId, order.customerId ?? "", f.dateTime(order.orderPlacedAt), order.lotCode, order.sku, order.relation,
         qty(order.quantity, order.uom), order.reservationStatus, f.dateTime(order.reservedAt),
       ]), i18n.t("operator.recall.print.noCustomerOrders", "No customer orders received this stock.")),
+
+      // Plan 2.3: what actually left the factory to each customer (Commerce.OrderShipped.v1), in the lot's unit.
+      section(i18n.t("operator.recall.shippedTitle", "Shipped to customers"), [
+        i18n.t("operator.recall.print.customer", "Customer"), i18n.t("operator.recall.print.order", "Order"), i18n.t("operator.recall.shipTo", "Ship-to"),
+        i18n.t("operator.recall.shippedAt", "Shipped on"), i18n.t("operator.recall.print.lot", "Lot"), i18n.t("operator.recall.print.sku", "SKU"),
+        i18n.t("operator.recall.print.relation", "Relation"), i18n.t("operator.recall.print.quantity", "Quantity"),
+      ], shipments.map((shipment) => [
+        `${shipment.customerName} (${shipment.customerId})`, shipment.orderNumber, shipment.shipTo ?? "", f.dateTime(shipment.shippedAt),
+        shipment.lotCode, shipment.sku, relation(shipment.relation), qty(shipment.quantity, shipment.uom),
+      ]), i18n.t("operator.recall.noShipments", "Nothing from this lot has been shipped to a customer.")),
 
       section(i18n.t("operator.recall.print.downstream", "All downstream lots affected"), [
         i18n.t("operator.recall.print.lot", "Lot"), i18n.t("operator.recall.print.sku", "SKU"), i18n.t("operator.recall.print.relation", "Relation"),

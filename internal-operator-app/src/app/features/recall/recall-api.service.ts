@@ -24,14 +24,26 @@ export interface RecallReport {
     outputLots: { lotId: string; sku: string; lotCode: string; lotType: string; disposition: string; quantityOnHand: number; uom: string; quantityFromStartingLot: number; processStep: string; batchNumber: string | null; producedAt: string }[];
     productionBatches: { productionBatchId: string; batchNumber: string; status: string; productionOrderNumber: string | null; productSku: string | null; quantityConsumed: number; outputLotCode: string | null; startedAt: string | null; completedAt: string | null }[];
   };
+  /** Stock allocated/reserved to customer orders (not necessarily shipped). */
   customerOrders: { salesOrderId: string; customerId: string | null; orderPlacedAt: string | null; lotId: string; lotCode: string; sku: string; relation: string; quantity: number; uom: string; reservationStatus: string; reservedAt: string }[];
+  /** What actually left the factory to a customer. Absent from older servers and old drill snapshots: treat as []. */
+  shipments?: RecallReportShipment[] | null;
   downstreamImpact: { lotId: string; sku: string; lotCode: string; disposition: string; quantity: number; uom: string; relation: string; batchNumber: string | null }[];
   totals: {
     uom: string; quantityProduced: number; quantityConsumedInProduction: number; quantityInStock: number; quantityAllocated: number;
     inputLotCount: number; outputLotCount: number; supplierCount: number; downstreamLotCount: number; customerOrderCount: number;
+    /** Starting lot shipped to customers, in `uom`. Absent on older payloads: treat as 0. */
+    quantityShipped?: number | null; shippedOrderCount?: number | null; shippedCustomerCount?: number | null;
   };
   generatedAt: string;
   generatedBy: string;
+}
+
+/** Mirrors RecallReportShipmentDto. `quantity` is in the lot's unit (`uom`). */
+export interface RecallReportShipment {
+  salesOrderId: string; orderNumber: string; customerId: string; customerName: string; shipTo: string | null;
+  shippedAt: string; lotId: string; lotCode: string; sku: string; relation: "starting" | "downstream";
+  quantity: number; uom: string;
 }
 
 /** Mirrors RecallDrillDto. */
