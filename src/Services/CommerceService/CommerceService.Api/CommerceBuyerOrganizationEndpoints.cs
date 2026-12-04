@@ -60,6 +60,7 @@ internal static class CommerceBuyerOrganizationEndpoints
                 role = buyer.Role,
                 spendingLimit = buyer.SpendingLimit,
                 canBuy = buyer.CanBuy,
+                mfaRequired = buyers.AdminNeedsMfa(context, buyer),
                 addresses,
             });
         })

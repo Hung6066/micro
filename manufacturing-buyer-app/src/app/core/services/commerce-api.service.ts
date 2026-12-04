@@ -129,6 +129,8 @@ export interface BuyerCompanyContext {
   organization?: { id: string; legalName: string; taxCode: string; status: string; priceTier: string; paymentTerms: string; creditLimit: number | null; currency: string };
   role?: string;
   canBuy?: boolean;
+  /** Company admin who still has to sign in with an authenticator before managing members. */
+  mfaRequired?: boolean;
   addresses?: BuyerCompanyAddress[];
 }
 

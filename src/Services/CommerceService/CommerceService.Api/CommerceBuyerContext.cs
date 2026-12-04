@@ -38,6 +38,26 @@ public sealed class CommerceOrganizationsOptions
 
     /// <summary>How long a person's memberships are cached per pod (removal takes effect within this time).</summary>
     public int MembershipCacheSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Company admins must have signed in with a second factor (amr contains mfa/otp/passkey/...) before they
+    /// manage members or invite people. Decided by the product owner on 2026-12-04: admins only.
+    /// </summary>
+    public bool RequireMfaForCompanyAdmins { get; set; } = true;
+}
+
+/// <summary>Whether the signed-in session used a second factor (same factors IdentityService's step-up accepts).</summary>
+public static class CommerceAuthenticationStrength
+{
+    private static readonly HashSet<string> SecondFactors = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mfa", "otp", "totp", "hwk", "passkey", "webauthn", "device_approval",
+    };
+
+    public static bool HasMfa(System.Security.Claims.ClaimsPrincipal user) =>
+        user.FindAll(His.Hope.SharedKernel.Protocol.HisHopeProtocolConstants.Claims.AuthenticationMethod)
+            .SelectMany(claim => claim.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Any(SecondFactors.Contains);
 }
 
 public sealed class CommerceBuyerContextResolver(
@@ -49,6 +69,11 @@ public sealed class CommerceBuyerContextResolver(
     public const string PersonalValue = "personal";
 
     public bool Enabled => options.Value.Enabled;
+
+    /// <summary>True when this company admin still has to sign in with a second factor.</summary>
+    public bool AdminNeedsMfa(HttpContext context, CommerceBuyerContext buyer) =>
+        options.Value.RequireMfaForCompanyAdmins && buyer.Role == BuyerMemberRoles.Admin &&
+        !CommerceAuthenticationStrength.HasMfa(context.User);
 
     public async Task<CommerceBuyerContext> ResolveAsync(HttpContext context, string tenantKey, string userId, CancellationToken cancellationToken)
     {
@@ -106,7 +131,7 @@ public sealed class CommerceBuyerContextResolver(
 
     public static IResult Problem(string error) => Results.Problem(
         statusCode: error == "organization_required" ? StatusCodes.Status400BadRequest
-            : error is "organization_inactive" or "role_cannot_buy" ? StatusCodes.Status403Forbidden
+            : error is "organization_inactive" or "role_cannot_buy" or "mfa_required" ? StatusCodes.Status403Forbidden
             : StatusCodes.Status404NotFound,
         extensions: new Dictionary<string, object?> { ["errorCode"] = error });
 }

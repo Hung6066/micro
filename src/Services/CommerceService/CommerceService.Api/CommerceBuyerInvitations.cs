@@ -146,6 +146,8 @@ internal static class CommerceBuyerInvitationEndpoints
             if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
             if (buyer.Organization is not { } organization || buyer.Role != BuyerMemberRoles.Admin || !buyer.OrganizationActive)
                 return Problem(StatusCodes.Status403Forbidden, "company_admin_required");
+            if (buyers.AdminNeedsMfa(context, buyer))
+                return CommerceBuyerContextResolver.Problem("mfa_required");
             return await InviteAsync(context, organization.Id, request);
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.BuyerWrite, AuthorizationPolicyNames.Permissions.CommerceProfileManage);
@@ -159,6 +161,8 @@ internal static class CommerceBuyerInvitationEndpoints
             if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
             if (buyer.Organization is not { } organization || buyer.Role != BuyerMemberRoles.Admin)
                 return Problem(StatusCodes.Status403Forbidden, "company_admin_required");
+            if (buyers.AdminNeedsMfa(context, buyer))
+                return CommerceBuyerContextResolver.Problem("mfa_required");
             return Results.Ok(new { items = await store.ListMembersAsync(organization.Id, tenantKey, context.RequestAborted) });
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.BuyerRead, AuthorizationPolicyNames.Permissions.CommerceProfileManage);

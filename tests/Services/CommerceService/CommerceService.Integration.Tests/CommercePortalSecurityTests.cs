@@ -242,6 +242,8 @@ public sealed class CommercePortalSecurityTests : IClassFixture<WebApplicationFa
                 new("scope", scopes),
                 new("permissions", permissions),
             };
+            foreach (var method in (Request.Headers["X-Test-Amr"].FirstOrDefault() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                claims.Add(new Claim("amr", method));
 
             var identity = new ClaimsIdentity(claims, Scheme.Name);
             var principal = new ClaimsPrincipal(identity);

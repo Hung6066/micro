@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormsModule } from "@angular/forms";
+import { RouterLink } from "@angular/router";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { BuyerCompanyContext, BuyerCompanyMember, CommerceApiService } from "../../core/services/commerce-api.service";
 
@@ -8,7 +9,7 @@ import { BuyerCompanyContext, BuyerCompanyMember, CommerceApiService } from "../
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, HisHopeTranslatePipe],
+  imports: [FormsModule, HisHopeTranslatePipe, RouterLink],
   template: `
     <section class="page-shell page-shell--narrow">
       <div class="fx-container">
@@ -29,7 +30,10 @@ import { BuyerCompanyContext, BuyerCompanyMember, CommerceApiService } from "../
                 }
               </ul>
             </article>
-            @if (c.role === 'admin') {
+            @if (c.mfaRequired) {
+              <p class="fx-card block notice" role="alert">{{ 'buyer.company.mfaRequired' | hhTranslate }} <a routerLink="/account/security">{{ 'buyer.nav.security' | hhTranslate }}</a></p>
+            }
+            @if (c.role === 'admin' && !c.mfaRequired) {
               <article class="fx-card block">
                 <h2>{{ 'buyer.company.members' | hhTranslate }}</h2>
                 <ul>
@@ -83,7 +87,7 @@ export class CompanyPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.api.getCompanyContext().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (c) => { this.context.set(c); if (c.role === "admin") this.loadMembers(); },
+      next: (c) => { this.context.set(c); if (c.role === "admin" && !c.mfaRequired) this.loadMembers(); },
       error: (e) => this.error.set(this.errors.message(e, "buyer.company.error")),
     });
   }

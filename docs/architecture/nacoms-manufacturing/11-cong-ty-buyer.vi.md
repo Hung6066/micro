@@ -392,3 +392,8 @@ Dùng Gmail (`smtp`):
 
 Job hết hạn duyệt quét lần lượt từng tenant trong phạm vi tenant đó (`Commerce:Organizations:ApprovalExpiryTenants`, mặc định tenant của buyer), nên vẫn chạy khi bật RLS bắt buộc.
 
+### MFA cho quản trị công ty (quyết định 2026-12-04: chỉ quản trị)
+- Thành viên vai trò `admin` phải đăng nhập bằng yếu tố thứ hai (`amr` có mfa/otp/totp/passkey/hwk/device_approval) mới xem danh sách thành viên và mời người; nếu không, API trả `403 mfa_required` và `GET /commerce/organization` trả `mfaRequired: true`. Tắt bằng `Commerce:Organizations:RequireMfaForCompanyAdmins=false`.
+- Buyer app: trang `/account/security` bật ứng dụng xác thực qua `POST /api/v1/auth/mfa/enroll` và `/mfa/verify` của IdentityService; xác nhận xong mọi phiên cũ bị thu hồi, người dùng đăng nhập lại bằng mật khẩu + mã. Trang Công ty hiện nhắc khi còn thiếu.
+- Người duyệt, người đặt hàng, người xem và khách lẻ không bắt buộc MFA (có thể tự bật).
+

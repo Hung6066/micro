@@ -65,7 +65,14 @@ public sealed class CommerceBuyerInvitationTests : IClassFixture<WebApplicationF
         var org = await CompanyAsync("admin-a");
         await _factory.Services.GetRequiredService<ICommerceOrganizationPersistence>().UpsertMemberAsync(org, Tenant, "purchaser-a", "purchaser", null);
 
-        var asAdmin = await Send(Client(PortalClassConstants.EndUser, "admin-a", "commerce.profile.manage"), org, new { email = "minh@taman.vn", role = "purchaser" });
+        var adminWithoutMfa = Client(PortalClassConstants.EndUser, "admin-a", "commerce.profile.manage");
+        var refused = await Send(adminWithoutMfa, org, new { email = "minh@taman.vn", role = "purchaser" });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("mfa_required");
+
+        var adminWithMfa = Client(PortalClassConstants.EndUser, "admin-a", "commerce.profile.manage");
+        adminWithMfa.DefaultRequestHeaders.Add("X-Test-Amr", "pwd,otp");
+        var asAdmin = await Send(adminWithMfa, org, new { email = "minh@taman.vn", role = "purchaser" });
         var asPurchaser = await Send(Client(PortalClassConstants.EndUser, "purchaser-a", "commerce.profile.manage"), org, new { email = "x@taman.vn", role = "admin" });
 
         asAdmin.StatusCode.Should().Be(HttpStatusCode.OK);
