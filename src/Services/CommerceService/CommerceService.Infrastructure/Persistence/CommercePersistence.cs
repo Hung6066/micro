@@ -68,6 +68,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.HasIndex(x => new { x.TenantKey, x.CreatedAt });
             // The buyer's own order list filters on BuyerUserId.
             entity.HasIndex(x => new { x.TenantKey, x.BuyerUserId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantKey, x.OrganizationId, x.CreatedAt });
             entity.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -178,6 +179,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
             entity.Property(x => x.OperatorNotes).HasMaxLength(4000);
             entity.Property(x => x.RespondedBy).HasMaxLength(200);
             entity.Property(x => x.BuyerDecidedBy).HasMaxLength(200);
+            entity.HasIndex(x => new { x.TenantKey, x.OrganizationId, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantKey, x.BuyerUserId, x.CreatedAt });
             entity.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.RfqId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -232,6 +234,8 @@ public sealed class CommerceOrderEntity
     public decimal VatRate { get; set; }
     /// <summary>VAT part of <see cref="TotalAmount"/>.</summary>
     public decimal VatAmount { get; set; }
+    /// <summary>Buyer company the order was placed for; null for a personal (retail) order.</summary>
+    public Guid? OrganizationId { get; set; }
     /// <summary>The buyer's own purchase order number.</summary>
     public string PoNumber { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
@@ -343,6 +347,8 @@ public sealed class CommerceRfqEntity
     public DateTimeOffset? RespondedAt { get; set; }
     /// <summary>Operator who sent the latest quote / decision.</summary>
     public string? RespondedBy { get; set; }
+    /// <summary>Buyer company the RFQ was sent for; null for a personal (retail) request.</summary>
+    public Guid? OrganizationId { get; set; }
     /// <summary>Until when the buyer can accept the quote.</summary>
     public DateTimeOffset? ValidUntil { get; set; }
     public DateTimeOffset? BuyerDecidedAt { get; set; }
@@ -415,6 +421,7 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
                     Currency = order.Currency,
                     VatRate = order.VatRate,
                     VatAmount = order.VatAmount,
+                    OrganizationId = order.OrganizationId,
                     PoNumber = order.Purchase?.PoNumber ?? "",
                     DeliveryAddress = order.Purchase?.DeliveryAddress ?? "",
                     DeliveryNote = order.Purchase?.Note ?? "",
@@ -641,7 +648,32 @@ public sealed class PostgresCommerceOrderPersistence(IDbContextFactory<CommerceD
             order.Currency,
             order.VatRate,
             order.VatAmount,
-            new CommerceOrderPurchaseDetails(order.PoNumber, order.DeliveryAddress, order.DeliveryNote));
+            new CommerceOrderPurchaseDetails(order.PoNumber, order.DeliveryAddress, order.DeliveryNote),
+            order.OrganizationId);
+
+    public async Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
+        string tenantKey,
+        CommerceRecordScope scope,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var query = db.Orders.AsNoTracking().Where(order => order.TenantKey == tenantKey);
+        if (scope.OrganizationId is { } organizationId)
+            query = query.Where(order => order.OrganizationId == organizationId);
+        else if (!string.IsNullOrWhiteSpace(scope.BuyerUserId))
+            query = query.Where(order => order.BuyerUserId == scope.BuyerUserId);
+        if (scope.PersonalOnly)
+            query = query.Where(order => order.OrganizationId == null);
+        var orders = await query
+            .OrderByDescending(order => order.CreatedAt).ThenByDescending(order => order.Id)
+            .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, 501))
+            .Include(order => order.Lines).AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        return orders.Select(ToView).ToArray();
+    }
 }
 
 public sealed class PostgresCommerceCatalogPersistence(IDbContextFactory<CommerceDbContext> dbFactory) : ICommerceCatalogPersistence
@@ -958,7 +990,7 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         if (await db.Rfqs.AnyAsync(x => x.Id == rfq.Id && x.TenantKey == tenantKey, cancellationToken)) return;
         db.Rfqs.Add(new CommerceRfqEntity
         {
-            Id = rfq.Id, TenantKey = tenantKey, BuyerUserId = rfq.BuyerUserId, Status = CommerceRfqStatusPolicy.Normalize(rfq.Status),
+            Id = rfq.Id, TenantKey = tenantKey, BuyerUserId = rfq.BuyerUserId, OrganizationId = rfq.OrganizationId, Status = CommerceRfqStatusPolicy.Normalize(rfq.Status),
             Message = rfq.Message.Trim(), QuotedTotal = rfq.QuotedTotal, OperatorNotes = rfq.OperatorNotes?.Trim(),
             CreatedAt = rfq.CreatedAt, RespondedAt = rfq.RespondedAt,
             Lines = rfq.Lines.Where(x => x.Quantity > 0).Select(x => new CommerceRfqLineEntity { Id = Guid.NewGuid(), TenantKey = tenantKey, RfqId = rfq.Id, ProductId = x.ProductId, Quantity = Math.Min(x.Quantity, 999999), Notes = x.Notes?.Trim() }).ToList()
@@ -1058,7 +1090,22 @@ public sealed class PostgresCommerceRfqPersistence(IDbContextFactory<CommerceDbC
         });
     }
 
-    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt);
+    private static CommerceRfqSnapshot ToSnapshot(CommerceRfqEntity x) => new(x.Id, x.TenantKey, x.BuyerUserId, x.Status, x.Message, x.QuotedTotal, x.OperatorNotes, x.CreatedAt, x.RespondedAt, x.Lines.Select(l => new CommerceRfqLineSnapshot(l.ProductId, l.Quantity, l.Notes)).ToArray(), x.ValidUntil, x.BuyerDecidedAt, x.OrganizationId);
+
+    public async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        tenantKey = CommerceTenantGuard.Require(tenantKey);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var query = db.Rfqs.AsNoTracking().Where(x => x.TenantKey == tenantKey);
+        if (scope.OrganizationId is { } organizationId) query = query.Where(x => x.OrganizationId == organizationId);
+        else if (!string.IsNullOrWhiteSpace(scope.BuyerUserId)) query = query.Where(x => x.BuyerUserId == scope.BuyerUserId);
+        if (scope.PersonalOnly) query = query.Where(x => x.OrganizationId == null);
+        var items = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, 501))
+            .Include(x => x.Lines).AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        return items.Select(ToSnapshot).ToArray();
+    }
 }
 
 public static class CommerceInfrastructureServiceCollectionExtensions
@@ -1117,6 +1164,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceShipmentWorkflow>();
         services.AddSingleton<CommerceAuditReader>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
+        services.AddSingleton<CommerceOrganizationBackfill>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();
         services.AddHostedService<Messaging.PaymentAuthorizedCaptureConsumer>();
         services.AddHostedService<Messaging.CommerceOutboxDispatcher>();

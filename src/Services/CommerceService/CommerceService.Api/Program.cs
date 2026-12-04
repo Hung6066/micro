@@ -85,7 +85,8 @@ commerce.MapGet("/products", async (
     HttpContext context,
     CommerceStore store,
     ICommerceProfilePersistence profilePersistence,
-    ICommerceCatalogPersistence catalogPersistence) =>
+    ICommerceCatalogPersistence catalogPersistence,
+    CommerceBuyerContextResolver buyers) =>
 {
     var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
     var userId = context.User.GetUserId();
@@ -101,8 +102,11 @@ commerce.MapGet("/products", async (
             userId,
             context.User.GetEmail(),
             context.RequestAborted);
+        var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+        if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
         var products = await LoadCatalogAsync(catalogPersistence, tenantKey, context.RequestAborted);
-        return Results.Ok(new { items = store.GetProductsForBuyer(tenantKey, profile.PriceTier, products) });
+        // A company sees the company's prices; a person their own tier.
+        return Results.Ok(new { items = store.GetProductsForBuyer(tenantKey, buyer.Organization?.PriceTier ?? profile.PriceTier, products) });
     }
 
     var catalog = await LoadCatalogAsync(catalogPersistence, tenantKey, context.RequestAborted);
@@ -117,7 +121,8 @@ commerce.MapGet("/products/{productId:guid}", async (
     HttpContext context,
     CommerceStore store,
     ICommerceProfilePersistence profilePersistence,
-    ICommerceCatalogPersistence catalogPersistence) =>
+    ICommerceCatalogPersistence catalogPersistence,
+    CommerceBuyerContextResolver buyers) =>
 {
     var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
     var userId = context.User.GetUserId();
@@ -135,6 +140,9 @@ commerce.MapGet("/products/{productId:guid}", async (
             context.User.GetEmail(),
             context.RequestAborted);
         priceTier = profile.PriceTier;
+        var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+        if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
+        priceTier = buyer.Organization?.PriceTier ?? priceTier;
     }
 
     var catalog = await LoadCatalogAsync(catalogPersistence, tenantKey, context.RequestAborted);
@@ -155,6 +163,7 @@ commerce.MapCommerceCustomerEndpoints();
 commerce.MapCommerceRfqEndpoints();
 commerce.MapCommerceAuditEndpoints();
 commerce.MapCommerceOrganizationAdminEndpoints();
+commerce.MapCommerceBuyerOrganizationEndpoints();
 app.MapCommercePublicCatalogEndpoints();
 
 app.MapHisHopeHealthEndpoints();

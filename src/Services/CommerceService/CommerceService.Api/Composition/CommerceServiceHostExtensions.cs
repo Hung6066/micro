@@ -34,6 +34,9 @@ internal static class CommerceServiceHostExtensions
             (sp.GetRequiredService<IConfiguration>().GetSection("Commerce:Pricing").Get<His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy>()
              ?? His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy.Default).Normalize());
         services.AddSingleton<CommerceStore>();
+        services.AddMemoryCache();
+        services.AddOptions<CommerceOrganizationsOptions>().Bind(configuration.GetSection(CommerceOrganizationsOptions.SectionName));
+        services.AddSingleton<CommerceBuyerContextResolver>();
         services.ConfigureOpenTelemetryMeterProvider(
             metrics => metrics.AddMeter(His.Hope.CommerceService.Infrastructure.Observability.CommerceMetrics.MeterName));
         services.TryAddSingleton<His.Hope.CommerceService.Api.Middleware.ICommerceSupportElevationVerifier,

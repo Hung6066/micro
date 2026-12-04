@@ -17,7 +17,8 @@ public sealed class CommerceOrderAggregate
         DateTimeOffset? createdAt = null,
         Guid? orderId = null,
         CommercePricingPolicy? pricing = null,
-        CommerceOrderPurchaseDetails? purchase = null)
+        CommerceOrderPurchaseDetails? purchase = null,
+        Guid? organizationId = null)
     {
         var policy = (pricing ?? CommercePricingPolicy.Default).Normalize();
         if (string.IsNullOrWhiteSpace(tenantKey) ||
@@ -60,7 +61,8 @@ public sealed class CommerceOrderAggregate
             policy.Currency,
             policy.VatRate,
             amounts.Vat,
-            purchase ?? CommerceOrderPurchaseDetails.Empty);
+            purchase ?? CommerceOrderPurchaseDetails.Empty,
+            organizationId);
 
         return new CommerceOrderAggregate(snapshot);
     }

@@ -77,6 +77,30 @@ internal static class CommerceOrganizationAdminEndpoints
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
 
+        // Step 2: merge existing buyer profiles into companies. dryRun (default true) reports without writing.
+        organizations.MapPost("/backfill", async (HttpContext context, bool? dryRun) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
+            if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+            var backfill = context.RequestServices.GetService<His.Hope.CommerceService.Infrastructure.Persistence.CommerceOrganizationBackfill>();
+            if (backfill is null) return Problem(StatusCodes.Status503ServiceUnavailable, "backfill_needs_database");
+            var report = await backfill.RunAsync(tenantKey, dryRun ?? true, context.RequestAborted);
+            return Results.Ok(new
+            {
+                report.DryRun,
+                report.ProfilesScanned,
+                report.RetailProfiles,
+                report.AlreadyMembers,
+                companies = report.Groups.Count,
+                report.OrdersAssigned,
+                report.RfqsAssigned,
+                tierRaised = report.TierRaised,
+                needsReview = report.NeedsReview,
+                groups = report.Groups,
+            });
+        })
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
+
         organizations.MapGet("/{organizationId:guid}", async (Guid organizationId, HttpContext context, ICommerceOrganizationPersistence store) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
@@ -133,6 +157,7 @@ internal static class CommerceOrganizationAdminEndpoints
             if (!BuyerMemberRoles.All.Contains(role) || string.IsNullOrWhiteSpace(userId) || userId.Length > 200 || request.SpendingLimit is < 0)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["role"] = ["Role must be admin, approver, purchaser or viewer; spending limit cannot be negative."] });
             var member = await store.UpsertMemberAsync(organizationId, tenantKey, userId.Trim(), role, request.SpendingLimit, context.RequestAborted);
+            context.RequestServices.GetService<CommerceBuyerContextResolver>()?.Forget(tenantKey, userId.Trim());
             return member is null ? Problem(StatusCodes.Status404NotFound, "not_found") : Results.Ok(member);
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
@@ -142,6 +167,7 @@ internal static class CommerceOrganizationAdminEndpoints
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
             if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
             var error = await store.RemoveMemberAsync(organizationId, tenantKey, userId, context.RequestAborted);
+            context.RequestServices.GetService<CommerceBuyerContextResolver>()?.Forget(tenantKey, userId);
             return error switch
             {
                 null => Results.NoContent(),

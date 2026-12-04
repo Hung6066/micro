@@ -93,7 +93,7 @@ public sealed record UpdateProfileRequest(
     string? CompanyAddress = null);
 
 /// <summary>Optional purchase details sent with a checkout (an empty body is still accepted).</summary>
-public sealed record CreateOrderRequest(string? PoNumber = null, string? DeliveryAddress = null, string? Note = null);
+public sealed record CreateOrderRequest(string? PoNumber = null, string? DeliveryAddress = null, string? Note = null, Guid? ShippingAddressId = null);
 
 public sealed record SetPriceTierRequest(string PriceTier);
 

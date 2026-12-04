@@ -11,14 +11,17 @@ internal static class CommerceCustomerEndpoints
     {
         commerce.MapGet("/cart", async (
             HttpContext context,
-            ICommerceCustomerWorkflow workflow) =>
+            ICommerceCustomerWorkflow workflow,
+            CommerceBuyerContextResolver buyers) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
             var userId = context.User.GetUserId();
             if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
                 return Results.Forbid();
+            var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+            if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
 
-            var cart = await workflow.GetCartAsync(tenantKey, userId, context.RequestAborted);
+            var cart = await workflow.GetCartAsync(tenantKey, buyer.CartOwnerKey, context.RequestAborted);
             return Results.Ok(new CartDto(
                 cart.TenantKey,
                 cart.Lines.Select(line => new CartLineDto(line.ProductId, line.Quantity)).ToArray()));
@@ -30,16 +33,19 @@ internal static class CommerceCustomerEndpoints
         commerce.MapPut("/cart", async (
             HttpContext context,
             ICommerceCustomerWorkflow workflow,
+            CommerceBuyerContextResolver buyers,
             UpdateCartRequest request) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
             var userId = context.User.GetUserId();
             if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
                 return Results.Forbid();
+            var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+            if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
 
             var cart = await workflow.UpdateCartAsync(
                 tenantKey,
-                userId,
+                buyer.CartOwnerKey,
                 request.Lines.Select(line => new CommerceCartLineSnapshot(line.ProductId, line.Quantity)).ToArray(),
                 context.RequestAborted);
             return Results.Ok(new CartDto(

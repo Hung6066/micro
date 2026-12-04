@@ -16,6 +16,7 @@ internal static class CommerceOrderEndpoints
         orders.MapGet("/", async (
             HttpContext context,
             ICommerceOrderPersistence orderPersistence,
+            CommerceBuyerContextResolver buyers,
             int? page,
             int? pageSize) =>
         {
@@ -26,11 +27,21 @@ internal static class CommerceOrderEndpoints
 
             var portalClass = context.User.GetPortalClass();
             var buyerOnly = !string.Equals(portalClass, "operator", StringComparison.OrdinalIgnoreCase);
+            var scope = CommerceRecordScope.Everything;
+            if (buyerOnly)
+            {
+                var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+                if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
+                // A company sees all its orders; a person sees their own (only personal ones once companies are on).
+                scope = buyer.Organization is { } organization
+                    ? new CommerceRecordScope(null, organization.Id, false)
+                    : new CommerceRecordScope(userId, null, buyers.Enabled);
+            }
             var (current, size) = CommercePaging.Normalize(page, pageSize);
             // One extra row tells whether another page exists without a COUNT over the table.
-            var rows = await orderPersistence.GetOrdersPageAsync(
+            var rows = await orderPersistence.GetOrdersScopedPageAsync(
                 tenantKey,
-                buyerOnly ? userId : null,
+                scope,
                 (current - 1) * size,
                 size + 1,
                 context.RequestAborted);
@@ -47,7 +58,8 @@ internal static class CommerceOrderEndpoints
         orders.MapGet("/{orderId:guid}", async (
             Guid orderId,
             HttpContext context,
-            ICommerceOrderPersistence orderPersistence) =>
+            ICommerceOrderPersistence orderPersistence,
+            CommerceBuyerContextResolver buyers) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
             var userId = context.User.GetUserId();
@@ -59,9 +71,16 @@ internal static class CommerceOrderEndpoints
                 return CommerceProblem(StatusCodes.Status404NotFound, "not_found");
 
             var portalClass = context.User.GetPortalClass();
-            if (!string.Equals(portalClass, "operator", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(order.BuyerUserId, userId, StringComparison.OrdinalIgnoreCase))
-                return Results.Forbid();
+            if (!string.Equals(portalClass, "operator", StringComparison.OrdinalIgnoreCase))
+            {
+                var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+                if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
+                var scope = buyer.Organization is { } organization
+                    ? new CommerceRecordScope(null, organization.Id, false)
+                    : new CommerceRecordScope(userId, null, buyers.Enabled);
+                if (!scope.Includes(order.BuyerUserId, order.OrganizationId))
+                    return Results.Forbid();
+            }
 
             return Results.Ok(ToOrderDto(order));
         })
@@ -118,6 +137,8 @@ internal static class CommerceOrderEndpoints
             ICommerceNotificationPersistence notificationPersistence,
             ICommerceCatalogPersistence catalogPersistence,
             His.Hope.CommerceService.Application.Pricing.CommercePricingPolicy pricing,
+            CommerceBuyerContextResolver buyers,
+            His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence organizations,
             [Microsoft.AspNetCore.Mvc.FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CreateOrderRequest? request) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context, isMutation: true);
@@ -125,12 +146,17 @@ internal static class CommerceOrderEndpoints
             if (string.IsNullOrWhiteSpace(tenantKey) || string.IsNullOrWhiteSpace(userId))
                 return Results.Forbid();
 
+            var buyer = await buyers.ResolveAsync(context, tenantKey, userId, context.RequestAborted);
+            if (buyer.Error is not null) return CommerceBuyerContextResolver.Problem(buyer.Error);
+            if (buyer.IsOrganization && !buyer.OrganizationActive) return CommerceBuyerContextResolver.Problem("organization_inactive");
+            if (!buyer.CanBuy) return CommerceBuyerContextResolver.Problem("role_cannot_buy");
+
             if (!CommerceIdempotency.TryNormalizeKey(
                     context.Request.Headers[CommerceIdempotency.HeaderName].FirstOrDefault(), out var idempotencyKey))
                 return CommerceProblem(StatusCodes.Status400BadRequest, "invalid_idempotency_key");
             Guid? orderId = idempotencyKey is null
                 ? null
-                : CommerceIdempotency.DeriveId("order", tenantKey, userId, idempotencyKey);
+                : CommerceIdempotency.DeriveId("order", tenantKey, buyer.CartOwnerKey, idempotencyKey);
 
             // A retried checkout (same key) answers with the order the first call placed; it must
             // not price the cart again or publish a second OrderPlaced event.
@@ -142,19 +168,34 @@ internal static class CommerceOrderEndpoints
                 return Results.Ok(replay);
             }
 
+            var deliveryAddress = (request?.DeliveryAddress ?? "").Trim();
+            if (request?.ShippingAddressId is { } shippingAddressId)
+            {
+                // A company orders to an address from its book; the address text is snapshotted on the order.
+                var book = buyer.Organization is { } organization
+                    ? await organizations.ListAddressesAsync(organization.Id, tenantKey, includeInactive: false, context.RequestAborted)
+                    : [];
+                var chosen = book.FirstOrDefault(a => a.Id == shippingAddressId && a.Kind == "shipping");
+                if (chosen is null) return CommerceProblem(StatusCodes.Status400BadRequest, "shipping_address_not_found");
+                deliveryAddress = string.Join(", ", new[] { chosen.Label, chosen.Recipient, chosen.Phone, chosen.Line, chosen.Ward, chosen.Province }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+            }
             var purchase = new CommerceOrderPurchaseDetails(
                 (request?.PoNumber ?? "").Trim(),
-                (request?.DeliveryAddress ?? "").Trim(),
+                deliveryAddress,
                 (request?.Note ?? "").Trim());
             if (purchase.PoNumber.Length > 100 || purchase.DeliveryAddress.Length > 500 || purchase.Note.Length > 1000)
                 return CommerceProblem(StatusCodes.Status400BadRequest, "purchase_details_too_long");
 
-            var persistedCart = await cartPersistence.GetCartAsync(tenantKey, userId, context.RequestAborted);
+            var persistedCart = await cartPersistence.GetCartAsync(tenantKey, buyer.CartOwnerKey, context.RequestAborted);
             var persistedProfile = await profilePersistence.GetProfileAsync(
                 tenantKey,
                 userId,
                 context.User.GetEmail(),
                 context.RequestAborted);
+            // A company buys at the company's tier, whoever places the order.
+            if (buyer.Organization is { } buyingFor)
+                persistedProfile = persistedProfile with { PriceTier = buyingFor.PriceTier };
             var persistedProducts = await catalogPersistence.GetProductsAsync(tenantKey, context.RequestAborted);
             if (CommerceOrderAggregate.FindBelowMinimumOrderQuantity(tenantKey, persistedCart, persistedProducts) is { } belowMinimum)
             {
@@ -177,7 +218,8 @@ internal static class CommerceOrderEndpoints
                 persistedProducts,
                 orderId: orderId,
                 pricing: pricing,
-                purchase: purchase);
+                purchase: purchase,
+                organizationId: buyer.Organization?.Id);
             if (orderAggregate is null)
             {
                 CommerceMetrics.RecordOrderRejected("cart_empty");
@@ -233,7 +275,7 @@ internal static class CommerceOrderEndpoints
                 new CommerceNotificationSnapshot(notification.Id, notification.TenantKey, notification.UserId, notification.Title, notification.Message, notification.CreatedAt, notification.IsRead),
                 context.RequestAborted);
             await cartPersistence.SaveCartAsync(
-                new CommerceCartSnapshot(order.TenantKey, order.BuyerUserId, []),
+                new CommerceCartSnapshot(order.TenantKey, buyer.CartOwnerKey, []),
                 context.RequestAborted);
             return Results.Created($"/api/v1/commerce/orders/{order.Id}", order);
         })

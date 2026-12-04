@@ -11,7 +11,7 @@ import {
 } from "@his-hope/frontend-foundation/i18n";
 import { AuthService } from "../../core/services/auth.service";
 import { CartService } from "../../core/services/cart.service";
-import { CommerceApiService } from "../../core/services/commerce-api.service";
+import { BuyerCompanyAddress, CommerceApiService } from "../../core/services/commerce-api.service";
 import { StoreProduct, StorefrontService } from "../../core/services/storefront.service";
 
 interface CartRow {
@@ -80,9 +80,21 @@ import { FormsModule } from "@angular/forms";
                   <label>{{ 'buyer.checkout.poNumber' | hhTranslate }}
                     <input [(ngModel)]="poNumber" name="poNumber" maxlength="100" />
                   </label>
-                  <label>{{ 'buyer.checkout.deliveryAddress' | hhTranslate }}
-                    <textarea [(ngModel)]="deliveryAddress" name="deliveryAddress" rows="2" maxlength="500"></textarea>
-                  </label>
+                  @if (companyAddresses().length) {
+                    <label>{{ 'buyer.checkout.shippingAddress' | hhTranslate }}
+                      <select [(ngModel)]="shippingAddressId" name="shippingAddressId">
+                        @for (a of companyAddresses(); track a.id) {
+                          <option [value]="a.id">{{ a.label ? a.label + ' — ' : '' }}{{ a.line }}{{ a.province ? ', ' + a.province : '' }}</option>
+                        }
+                        <option value="">{{ 'buyer.checkout.otherAddress' | hhTranslate }}</option>
+                      </select>
+                    </label>
+                  }
+                  @if (!shippingAddressId) {
+                    <label>{{ 'buyer.checkout.deliveryAddress' | hhTranslate }}
+                      <textarea [(ngModel)]="deliveryAddress" name="deliveryAddress" rows="2" maxlength="500"></textarea>
+                    </label>
+                  }
                   <label>{{ 'buyer.checkout.note' | hhTranslate }}
                     <textarea [(ngModel)]="note" name="note" rows="2" maxlength="1000"></textarea>
                   </label>
@@ -215,8 +227,19 @@ export class CartPageComponent implements OnInit {
   deliveryAddress = "";
   note = "";
 
-  /** Offers the registered company address as the delivery address. */
+  /** Shipping addresses of the company being bought for (empty for a personal purchase). */
+  readonly companyAddresses = signal<BuyerCompanyAddress[]>([]);
+  shippingAddressId = "";
+
+  /** Company purchase: offer its address book. Personal purchase: offer the registered company address. */
   private prefillDeliveryAddress(): void {
+    this.api.getCompanyContext().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (context) => {
+        const shipping = (context.addresses ?? []).filter((a) => a.kind === "shipping");
+        this.companyAddresses.set(shipping);
+        this.shippingAddressId = (shipping.find((a) => a.isDefault) ?? shipping[0])?.id ?? "";
+      },
+    });
     this.api.getProfile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (profile) => {
         if (!this.deliveryAddress && profile.companyAddress) this.deliveryAddress = profile.companyAddress;
@@ -231,7 +254,9 @@ export class CartPageComponent implements OnInit {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set("");
-    const details = { poNumber: this.poNumber.trim(), deliveryAddress: this.deliveryAddress.trim(), note: this.note.trim() };
+    const details = this.shippingAddressId
+      ? { poNumber: this.poNumber.trim(), note: this.note.trim(), shippingAddressId: this.shippingAddressId }
+      : { poNumber: this.poNumber.trim(), deliveryAddress: this.deliveryAddress.trim(), note: this.note.trim() };
     this.api.checkout(this.checkoutKey, details).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (order) => {
         this.checkoutKey = newIdempotencyKey();

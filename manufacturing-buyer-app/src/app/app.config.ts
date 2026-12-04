@@ -24,6 +24,7 @@ import {
 import { routes } from "./app.routes";
 import { authInterceptor } from "./core/services/auth-interceptor.service";
 import { tenantContextInterceptor } from "./core/interceptors/tenant-context.interceptor";
+import { buyerOrganizationInterceptor } from "./core/interceptors/buyer-organization.interceptor";
 import { environment } from "../environments/environment";
 import { buyerTranslations } from "./core/i18n/buyer-translations";
 
@@ -96,6 +97,7 @@ export const appConfig: ApplicationConfig = {
         hisHopeInternationalizationInterceptor,
         hisHopeCookieSessionInterceptor,
         tenantContextInterceptor,
+        buyerOrganizationInterceptor,
         authInterceptor,
         hisHopeErrorInterceptor,
       ]),

@@ -376,3 +376,29 @@
   .trust-bar__grid { grid-template-columns: 1fr; gap: 16px; }
   .brand__text small { display: none; }
 }
+
+/* Buyer company picker (people who buy for one or more companies). */
+.company-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs, 0.25rem);
+  max-width: 14rem;
+  select {
+    max-width: 12rem;
+    min-height: var(--control-height, 2.25rem);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-control, 0.5rem);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-overflow: ellipsis;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

@@ -87,6 +87,29 @@ export interface CheckoutDetails {
   poNumber?: string;
   deliveryAddress?: string;
   note?: string;
+  /** Address from the company's book; replaces deliveryAddress. */
+  shippingAddressId?: string;
+}
+
+export interface BuyerCompanyAddress {
+  id: string;
+  kind: string;
+  label: string;
+  recipient: string;
+  phone: string;
+  line: string;
+  ward: string;
+  province: string;
+  isDefault: boolean;
+}
+
+/** GET /commerce/organization: the company being bought for, or { personal: true }. */
+export interface BuyerCompanyContext {
+  personal: boolean;
+  organization?: { id: string; legalName: string; taxCode: string; status: string; priceTier: string; paymentTerms: string; creditLimit: number | null; currency: string };
+  role?: string;
+  canBuy?: boolean;
+  addresses?: BuyerCompanyAddress[];
 }
 
 export interface NotificationItem {
@@ -161,6 +184,10 @@ export class CommerceApiService {
 
   getOrder(orderId: string) {
     return this.http.get<Order>(`${this.base}/orders/${encodeURIComponent(orderId)}`);
+  }
+
+  getCompanyContext() {
+    return this.http.get<BuyerCompanyContext>(`${this.base}/organization`);
   }
 
   getProfile() {

@@ -10,7 +10,11 @@ public interface ICommerceRfqWorkflow
         string message,
         IReadOnlyList<CommerceRfqLineSnapshot> lines,
         CancellationToken cancellationToken = default,
-        Guid? rfqId = null);
+        Guid? rfqId = null,
+        Guid? organizationId = null);
+
+    /// <summary>One page of RFQs in a scope (company / person / personal-only).</summary>
+    Task<IReadOnlyList<CommerceRfqSnapshot>> GetScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<CommerceRfqSnapshot>> GetManyAsync(
         string tenantKey,
@@ -61,7 +65,8 @@ public sealed class CommerceRfqWorkflow(
         string message,
         IReadOnlyList<CommerceRfqLineSnapshot> lines,
         CancellationToken cancellationToken = default,
-        Guid? rfqId = null)
+        Guid? rfqId = null,
+        Guid? organizationId = null)
     {
         if (rfqId is { } replayId &&
             await rfqPersistence.GetRfqAsync(replayId, tenantKey, cancellationToken) is { } replay &&
@@ -90,10 +95,14 @@ public sealed class CommerceRfqWorkflow(
             null,
             DateTimeOffset.UtcNow,
             null,
-            sanitized);
+            sanitized,
+            OrganizationId: organizationId);
         await rfqPersistence.SaveRfqAsync(rfq, cancellationToken);
         return rfq;
     }
+
+    public Task<IReadOnlyList<CommerceRfqSnapshot>> GetScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default) =>
+        rfqPersistence.GetRfqsScopedPageAsync(tenantKey, scope, skip, take, cancellationToken);
 
     public Task<IReadOnlyList<CommerceRfqSnapshot>> GetPageAsync(
         string tenantKey,

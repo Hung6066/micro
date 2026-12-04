@@ -13,7 +13,20 @@ public sealed record CommerceOrderSnapshot(
     string Currency = "VND",
     decimal VatRate = 0,
     decimal VatAmount = 0,
-    CommerceOrderPurchaseDetails? Purchase = null);
+    CommerceOrderPurchaseDetails? Purchase = null,
+    Guid? OrganizationId = null);
+
+/// <summary>Which orders / RFQs a list shows: one company's, or one person's own.</summary>
+/// <param name="PersonalOnly">With <paramref name="BuyerUserId"/>: only the person's personal (no company) records.</param>
+public sealed record CommerceRecordScope(string? BuyerUserId, Guid? OrganizationId, bool PersonalOnly)
+{
+    public static CommerceRecordScope Everything { get; } = new(null, null, false);
+
+    public bool Includes(string buyerUserId, Guid? organizationId) =>
+        (OrganizationId is null || organizationId == OrganizationId) &&
+        (BuyerUserId is null || OrganizationId is not null || buyerUserId == BuyerUserId) &&
+        (!PersonalOnly || organizationId is null);
+}
 
 /// <summary>
 /// What the buyer's company needs on the order: their purchase order number, where to deliver,
@@ -107,7 +120,8 @@ public sealed record CommerceRfqSnapshot(
     DateTimeOffset? RespondedAt,
     IReadOnlyList<CommerceRfqLineSnapshot> Lines,
     DateTimeOffset? ValidUntil = null,
-    DateTimeOffset? BuyerDecidedAt = null);
+    DateTimeOffset? BuyerDecidedAt = null,
+    Guid? OrganizationId = null);
 
 public sealed record CommerceRfqLineSnapshot(Guid ProductId, int Quantity, string? Notes);
 
@@ -125,7 +139,8 @@ public sealed record CommerceOrderView(
     string Currency = "VND",
     decimal VatRate = 0,
     decimal VatAmount = 0,
-    CommerceOrderPurchaseDetails? Purchase = null);
+    CommerceOrderPurchaseDetails? Purchase = null,
+    Guid? OrganizationId = null);
 
 public interface ICommerceOrderPersistence
 {
@@ -150,6 +165,16 @@ public interface ICommerceOrderPersistence
         int take,
         CancellationToken cancellationToken = default) =>
         (await GetOrdersAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
+
+    /// <summary>One page of orders in a scope (company / person / personal-only), newest first.</summary>
+    async Task<IReadOnlyList<CommerceOrderView>> GetOrdersScopedPageAsync(
+        string tenantKey,
+        CommerceRecordScope scope,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        (await GetOrdersAsync(tenantKey, null, cancellationToken))
+            .Where(order => scope.Includes(order.BuyerUserId, order.OrganizationId)).Skip(skip).Take(take).ToArray();
 
     Task<CommerceOrderView?> GetOrderAsync(
         Guid orderId,
@@ -242,6 +267,11 @@ public interface ICommerceRfqPersistence
         (await GetRfqsAsync(tenantKey, buyerUserId, cancellationToken)).Skip(skip).Take(take).ToArray();
     Task<CommerceRfqSnapshot?> GetRfqAsync(Guid id, string tenantKey, CancellationToken cancellationToken = default);
     Task<CommerceRfqSnapshot?> UpdateRfqAsync(Guid id, string tenantKey, string status, decimal quotedTotal, string operatorNotes, CancellationToken cancellationToken = default);
+
+    /// <summary>One page of RFQs in a scope, newest first.</summary>
+    async Task<IReadOnlyList<CommerceRfqSnapshot>> GetRfqsScopedPageAsync(string tenantKey, CommerceRecordScope scope, int skip, int take, CancellationToken cancellationToken = default) =>
+        (await GetRfqsAsync(tenantKey, null, cancellationToken))
+            .Where(rfq => scope.Includes(rfq.BuyerUserId, rfq.OrganizationId)).Skip(skip).Take(take).ToArray();
 
     /// <summary>Sets how long a quote stays open. Adapters without storage keep none.</summary>
     Task SetRfqValidityAsync(Guid id, string tenantKey, DateTimeOffset? validUntil, CancellationToken cancellationToken = default) =>

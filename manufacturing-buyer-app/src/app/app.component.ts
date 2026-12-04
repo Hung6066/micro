@@ -7,6 +7,7 @@ import { MatButtonModule } from "@angular/material/button";
 import { Observable, filter } from "rxjs";
 import { AuthService } from "./core/services/auth.service";
 import { CartService } from "./core/services/cart.service";
+import { BuyerOrganizationService, PERSONAL } from "./core/services/buyer-organization.service";
 import {
   HisHopeOfflineBannerComponent,
   HisHopeToastComponent,
@@ -51,6 +52,8 @@ interface CategoryLink {
 export class AppComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly cart = inject(CartService);
+  readonly organizations = inject(BuyerOrganizationService);
+  readonly personal = PERSONAL;
   readonly theme = inject(HisHopeThemeService);
   readonly isAuthenticated$: Observable<boolean> = this.authService.isAuthenticated$;
   readonly mobileMenuOpen = signal(false);
@@ -95,6 +98,7 @@ export class AppComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.organizations.load();
     this.cart.load().subscribe();
   }
 

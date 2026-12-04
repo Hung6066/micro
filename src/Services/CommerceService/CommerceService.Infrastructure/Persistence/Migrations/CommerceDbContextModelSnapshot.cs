@@ -446,6 +446,9 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FulfillmentUpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PoNumber")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -484,6 +487,8 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantKey", "CreatedAt");
 
                     b.HasIndex("TenantKey", "BuyerUserId", "CreatedAt");
+
+                    b.HasIndex("TenantKey", "OrganizationId", "CreatedAt");
 
                     b.ToTable("commerce_orders", (string)null);
                 });
@@ -752,6 +757,9 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<Guid?>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal?>("QuotedTotal")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -779,6 +787,8 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantKey", "BuyerUserId", "CreatedAt");
+
+                    b.HasIndex("TenantKey", "OrganizationId", "CreatedAt");
 
                     b.ToTable("commerce_rfqs", (string)null);
                 });

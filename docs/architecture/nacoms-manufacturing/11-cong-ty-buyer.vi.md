@@ -1,6 +1,6 @@
 # Công ty buyer (BuyerOrganization) — thiết kế
 
-Trạng thái: **bản thiết kế, chưa triển khai** (cập nhật 2026-12-04 theo trả lời của chủ sản phẩm, mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
+Trạng thái: **đang triển khai** — bước 1, 2, 4 đã có mã (mục 16); cập nhật 2026-12-04 theo trả lời của chủ sản phẩm (mục 13). Phạm vi: CommerceService, IdentityService, manufacturing-buyer-app, internal-operator-app.
 
 ## 1. Vấn đề
 
@@ -345,3 +345,22 @@ Vì kế toán và hóa đơn đều ở MISA, chọn theo hai giai đoạn:
 - Một nguồn phát hành duy nhất cho mỗi đơn: khi bật giai đoạn 2, đánh dấu chứng từ đẩy sang AMIS là "đã có hóa đơn" để kế toán không phát hành lại.
 
 Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn 1) | `meinvoice` (giai đoạn 2).
+
+## 16. Trạng thái triển khai (2026-12-04)
+
+| Bước | Trạng thái | Mã chính |
+|---|---|---|
+| 1. Mô hình + quản lý của operator | **Xong** | `CommerceService.Application/Organizations/BuyerOrganizations.cs`, `Infrastructure/Persistence/CommerceOrganizationPersistence.cs`, migration `AddBuyerOrganizations`, `Api/CommerceOrganizationAdminEndpoints.cs`, operator `features/organizations` |
+| 2. Backfill | **Xong** | `Infrastructure/Persistence/CommerceOrganizationBackfill.cs`; `POST /commerce/admin/organizations/backfill?dryRun=true` (mặc định chạy thử, trả báo cáo `tierRaised`, `needsReview`); migration `AddOrganizationToOrdersAndRfqs` |
+| 3. Endpoint Identity cấp tài khoản + lời mời | Chưa làm | — (hiện operator thêm thành viên bằng mã tài khoản đã có) |
+| 4. Ngữ cảnh công ty cho buyer | **Xong, sau cờ** `Commerce:Organizations:Enabled` | `Api/CommerceBuyerContext.cs` (header `X-Buyer-Organization`, cache thành viên `MembershipCacheSeconds`, mặc định 30 giây), `Api/CommerceBuyerOrganizationEndpoints.cs` (`GET /me/organizations`, `GET /organization`); đơn/RFQ/giỏ/giá theo công ty; buyer app: bộ chọn công ty, interceptor, chọn địa chỉ từ sổ địa chỉ |
+| 5. Phê duyệt | Chưa làm | |
+| 6. Sổ công nợ + duyệt tín dụng | Chưa làm | |
+| 7. MISA AMIS / meInvoice | Chưa làm | |
+
+Ghi chú triển khai bước 4:
+- Giỏ hàng tách theo công ty bằng khóa chủ giỏ `userId#org:<id>` trong cột `UserId` hiện có (không đổi khóa bảng).
+- Mua cá nhân khi cờ bật dùng hạng giá của hồ sơ cá nhân (giữ nguyên giá cho buyer lẻ hiện có); danh sách đơn/RFQ cá nhân chỉ gồm bản ghi không thuộc công ty.
+- Viewer xem được đơn của công ty nhưng không đặt/gửi RFQ; công ty chưa `active` thì chỉ xem.
+- Thứ tự bật: deploy (cờ tắt) → chạy backfill thử, rà `tierRaised`/`needsReview` → chạy thật → bật cờ (`PUT .../services/commerceservice/env`).
+

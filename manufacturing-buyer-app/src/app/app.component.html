@@ -59,6 +59,18 @@
         </button>
 
         @if (isAuthenticated$ | async) {
+          @if (organizations.companies().length) {
+            <label class="company-picker">
+              <span class="visually-hidden">{{ 'buyer.company.actingFor' | hhTranslate }}</span>
+              <mat-icon aria-hidden="true">domain</mat-icon>
+              <select [value]="organizations.selected() ?? ''" (change)="organizations.choose($any($event.target).value)" [attr.aria-label]="'buyer.company.actingFor' | hhTranslate">
+                @for (company of organizations.companies(); track company.id) {
+                  <option [value]="company.id">{{ company.legalName }}</option>
+                }
+                <option [value]="personal">{{ 'buyer.company.personal' | hhTranslate }}</option>
+              </select>
+            </label>
+          }
           <a class="icon-btn" routerLink="/notifications" [attr.aria-label]="'buyer.notifications' | hhTranslate">
             <mat-icon>notifications</mat-icon>
           </a>
