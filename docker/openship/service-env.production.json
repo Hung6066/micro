@@ -61,7 +61,7 @@
       "PLATFORM_PKI_FILE_RABBITMQ_CA": "${MICRO_RABBITMQ_CA}",
       "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_CRT": "${MICRO_RABBITMQ_CLIENT_CRT}",
       "PLATFORM_PKI_FILE_RABBITMQ_CLIENT_KEY": "${MICRO_RABBITMQ_CLIENT_KEY}",
-      "Authentication__Revocation__Enabled": "false",
+      "Authentication__Revocation__Enabled": "true",
       "Authentication__Revocation__IdentityRedisKeyPrefix": "proj_yjgzp0J1iU4amRKd:svc_hX-2gCes20kQfGGg:production:"
     },
     "contentservice": {
