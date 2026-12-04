@@ -23,7 +23,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowProductSpecification" | hhTranslate: "Product specification lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowProductSpecification' | hhTranslate: 'Product specification lifecycle'" [steps]="referenceWorkflowSteps" />
       </section>
-      <hh-tabs label="Specification sections"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'create'" [class.active]="activeTab === 'create'" (click)="selectTab('create')">{{ 'customerPortal.createSpecification' | hhTranslate: 'Create specification' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'list'" [class.active]="activeTab === 'list'" (click)="selectTab('list')">{{ 'customerPortal.qualityGovernance' | hhTranslate: 'Quality and finished goods' }}</button></hh-tabs>
+      <hh-tabs [label]="'operator.tabs.specification' | hhTranslate: 'Specification sections'"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'create'" [class.active]="activeTab === 'create'" (click)="selectTab('create')">{{ 'customerPortal.createSpecification' | hhTranslate: 'Create specification' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'list'" [class.active]="activeTab === 'list'" (click)="selectTab('list')">{{ 'customerPortal.qualityGovernance' | hhTranslate: 'Quality and finished goods' }}</button></hh-tabs>
       @if (loading) { <hh-state kind="loading" [message]="'customerPortal.loadingSpecifications' | hhTranslate: 'Loading specifications…'" /> }
       @else {
         <section class="section form-section">

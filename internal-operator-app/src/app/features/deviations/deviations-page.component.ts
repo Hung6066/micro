@@ -25,7 +25,7 @@ import { ExportCsvButtonComponent } from "../../core/components/export-csv-butto
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowDeviation" | hhTranslate: "Deviation lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowDeviation' | hhTranslate: 'Deviation lifecycle'" [steps]="referenceWorkflowSteps" />
       </section>
-      <hh-tabs label="Deviation sections"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'create'" [class.active]="activeTab === 'create'" (click)="selectTab('create')">{{ 'customerPortal.raiseDeviation' | hhTranslate: 'Raise deviation' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'list'" [class.active]="activeTab === 'list'" (click)="selectTab('list')">{{ 'customerPortal.deviationGovernance' | hhTranslate: 'Deviation control' }}</button></hh-tabs>
+      <hh-tabs [label]="'operator.tabs.deviation' | hhTranslate: 'Deviation sections'"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'create'" [class.active]="activeTab === 'create'" (click)="selectTab('create')">{{ 'customerPortal.raiseDeviation' | hhTranslate: 'Raise deviation' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'list'" [class.active]="activeTab === 'list'" (click)="selectTab('list')">{{ 'customerPortal.deviationGovernance' | hhTranslate: 'Deviation control' }}</button></hh-tabs>
       @if (loading) { <hh-state kind="loading" [message]="'customerPortal.loadingDeviations' | hhTranslate: 'Loading deviations…'" /> }
       @else {
         <section class="section form-section">
