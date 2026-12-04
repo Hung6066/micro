@@ -23,7 +23,9 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const TERMINAL_OK = new Set(["ready"]);
 const TERMINAL_FAILED = new Set(["failed", "cancelled", "canceled", "rejected", "rolled_back"]);
-const DEPLOY_FIRST = ["identityservice"];
+// identityservice first (it seeds permissions); then manufacturingservice, which consumes Commerce's events:
+// a queue binding for a new event type exists only once the consumer runs, and events published before are lost.
+const DEPLOY_FIRST = ["identityservice", "manufacturingservice"];
 /** Integration test project that must pass before each service deploys (CI job "integration"). */
 export const INTEGRATION_TESTS = {
   // identityservice joins once IdentityService.IntegrationTests (864 tests) has run green in CI.

@@ -72,6 +72,7 @@ test("path matching is by directory boundary", () => {
 
 test("deploy order is stable and puts identityservice first", () => {
   assert.deepEqual(orderForDeploy(["identityservice", "admin-app", "commerceservice", "admin-app"]), ["identityservice", "admin-app", "commerceservice"]);
+  assert.deepEqual(orderForDeploy(["commerceservice", "manufacturingservice", "identityservice"]), ["identityservice", "manufacturingservice", "commerceservice"]);
 });
 
 test("a held project lock is waited for, other rejections are not", () => {
