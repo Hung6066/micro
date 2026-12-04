@@ -15,6 +15,7 @@ import {
   orderForDeploy,
   preDeployChangedServices,
   parseArgs,
+  requestPrebuilds,
   serviceRoots,
 } from "./deploy-changed-services.mjs";
 
@@ -143,4 +144,50 @@ test("a service whose preDeploy job was added or changed is redeployed so the jo
 
 test("every integration test project the CI job runs exists", () => {
   for (const [service, project] of Object.entries(INTEGRATION_TESTS)) assert.ok(existsSync(r(project)), `${service}: ${project}`);
+});
+
+test("prebuild is on by default and --no-prebuild turns it off", () => {
+  const sha = "a".repeat(40);
+  assert.equal(parseArgs(["--base", sha, "--head", sha]).prebuild, true);
+  assert.equal(parseArgs(["--base", sha, "--head", sha, "--no-prebuild"]).prebuild, false);
+});
+
+test("every service is prebuilt in deploy order at the tested commit, one request each", async () => {
+  const head = "d".repeat(40);
+  const calls = [];
+  const call = async (method, path, body) => {
+    calls.push({ method, path, body });
+    return { status: 202, json: { data: { prebuilds: [{ id: `pb_${body.serviceIds[0]}`, status: "queued", queued: true }] } }, detail: "" };
+  };
+  const results = await requestPrebuilds(
+    { id: "proj_1" },
+    ["identityservice", "manufacturingservice", "admin-app"],
+    { identityservice: "svc_id", manufacturingservice: "svc_mf", "admin-app": "svc_admin" },
+    { head, environment: "production" },
+    call,
+  );
+  assert.deepEqual(calls.map((c) => c.body.serviceIds), [["svc_id"], ["svc_mf"], ["svc_admin"]]);
+  assert.ok(calls.every((c) => c.method === "POST" && c.path === "/projects/proj_1/prebuilds" && c.body.commitSha === head && c.body.environment === "production"));
+  assert.deepEqual(results.map((r) => r.ok), [true, true, true]);
+});
+
+test("a prebuild that is refused, fails in transit or is unknown to OpenShip never stops the deploys", async () => {
+  const answers = [
+    () => { throw new Error("The operation was aborted due to timeout"); },
+    () => ({ status: 404, json: { error: "Not found" }, detail: ": Not found" }),
+    () => ({ status: 503, json: { error: "Prebuilds are turned off on this instance." }, detail: ": Prebuilds are turned off on this instance." }),
+    () => ({ status: 202, json: { data: { prebuilds: [{ id: "pb_x", status: "signed", queued: false }] } }, detail: "" }),
+  ];
+  const call = async () => answers.shift()();
+  const results = await requestPrebuilds(
+    { id: "proj_1" },
+    ["identityservice", "commerceservice", "contentservice", "admin-app"],
+    { identityservice: "a", commerceservice: "b", contentservice: "c", "admin-app": "d" },
+    { head: "e".repeat(40), environment: "production" },
+    call,
+  );
+  assert.deepEqual(results.map((r) => r.ok), [false, false, false, true]);
+  assert.match(results[0].reason, /timeout/);
+  assert.match(results[1].reason, /HTTP 404/);
+  assert.equal(results[3].joined, true);
 });

@@ -15,6 +15,13 @@
 // Each changed service is deployed on its own (a failed multi-service K3s rollout reverts
 // all of them); identityservice goes first, since its migrations seed the permissions
 // other services' new endpoints check. The first failure stops the run.
+//
+// Before the first deploy, every selected service is sent to OpenShip's prebuild
+// (POST /api/v1/projects/:id/prebuilds): the images are built and signed at the same
+// commit while earlier services roll out, and each deployment then reuses its signed
+// digest (OpenShip verifies the signature and attestations again) instead of building.
+// A prebuild that fails or is unavailable changes nothing: that deployment builds as
+// before. --no-prebuild skips the step.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
@@ -39,7 +46,7 @@ const toPosix = (path) => path.split(sep).join("/");
 const repoRelative = (absolute) => toPosix(relative(REPO_ROOT, absolute));
 
 export function parseArgs(argv) {
-  const opts = { project: "micro", branch: "developer", environment: "production", dryRun: false };
+  const opts = { project: "micro", branch: "developer", environment: "production", dryRun: false, prebuild: true };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = () => {
@@ -54,6 +61,7 @@ export function parseArgs(argv) {
     else if (arg === "--services") opts.services = next().split(",").map((s) => s.trim()).filter(Boolean);
     else if (arg === "--compose-json") opts.composeJson = next();
     else if (arg === "--dry-run") opts.dryRun = true;
+    else if (arg === "--no-prebuild") opts.prebuild = false;
     else if (arg === "--integration-tests") opts.integrationTests = true;
     else throw new Error(`Unknown argument ${arg}.`);
   }
@@ -282,6 +290,35 @@ async function adoptInFlight(id, serviceId, head) {
   }
 }
 
+/**
+ * Ask OpenShip to build and sign every service ahead of its turn, in deploy order (its
+ * build queue is first come, first built). One request per service, so one service that
+ * cannot be prebuilt does not stop the others. Never throws: a failed or refused
+ * prebuild only means that service's deployment builds its own image, as before.
+ */
+export async function requestPrebuilds(project, targets, ids, opts, call = api) {
+  const results = [];
+  for (const name of targets) {
+    let outcome;
+    try {
+      const { status, json, detail } = await call("POST", `/projects/${encodeURIComponent(project.id)}/prebuilds`, {
+        commitSha: opts.head, serviceIds: [ids[name]], environment: opts.environment,
+      }, 60_000);
+      const prebuild = json?.data?.prebuilds?.[0];
+      outcome = (status === 202 || status === 200) && prebuild
+        ? { name, ok: true, id: prebuild.id, status: prebuild.status, joined: prebuild.queued === false }
+        : { name, ok: false, reason: `HTTP ${status}${detail}` };
+    } catch (error) {
+      outcome = { name, ok: false, reason: String(error?.message ?? error) };
+    }
+    results.push(outcome);
+    console.log(outcome.ok
+      ? `prebuild ${name}: ${outcome.id} ${outcome.status}${outcome.joined ? " (already requested)" : ""}`
+      : `prebuild ${name}: unavailable (${outcome.reason.slice(0, 200)}); its deployment builds the image itself`);
+  }
+  return results;
+}
+
 async function deployOne(project, serviceName, serviceId, opts) {
   // Another deployment holding the project lock answers 409: wait for it (up to 60 min).
   let accepted;
@@ -372,6 +409,7 @@ async function main() {
   const ids = await resolveServiceIds(project);
   const missing = targets.filter((name) => !ids[name]);
   if (missing.length) throw new Error(`OpenShip project ${opts.project} has no service named ${missing.join(", ")}.`);
+  if (opts.prebuild) await requestPrebuilds(project, targets, ids, opts);
   for (const name of targets) await deployOne(project, name, ids[name], opts);
 }
 
