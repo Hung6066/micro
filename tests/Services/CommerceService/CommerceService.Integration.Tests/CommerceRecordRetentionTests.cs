@@ -144,7 +144,7 @@ public sealed class CommerceRecordRetentionTests : IAsyncLifetime
             var organizations = await db.BuyerOrganizations.IgnoreQueryFilters().Select(x => x.Id).ToListAsync();
             organizations.Should().NotContain(oldOrganization);
             organizations.Should().Contain(organizationWithLedger, "a company with ledger rows is a legal record");
-            (await db.ReceivableEntries.CountAsync(x => x.TenantKey == Tenant)).Should().Be(2, "ledger rows younger than 10 years stay");
+            (await db.ReceivableEntries.CountAsync(x => x.TenantKey == Tenant)).Should().Be(2, "the ledger is never purged");
             var audit = await db.AuditEvents.Where(x => x.TenantKey == Tenant && x.Action == "retention.purged").ToListAsync();
             audit.Should().ContainSingle().Which.Changes.Should().Contain("orders");
         }
@@ -156,72 +156,57 @@ public sealed class CommerceRecordRetentionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Ledger_rows_go_only_after_ten_years_and_only_together_with_their_order_keeping_the_balance()
+    public async Task Ledger_rows_and_the_orders_they_name_are_never_purged_however_old()
     {
         var now = DateTimeOffset.UtcNow;
-        var elevenYears = now.AddYears(-11);
+        var twentyYears = now.AddYears(-20);
         var organization = await AddOrganizationAsync(Tenant);
-        var purgedOrder = await PlaceAsync(Tenant);       // soft-deleted 8 years ago, all ledger rows 11 years old
-        var liveOrder = await PlaceAsync(Tenant);         // not deleted: its 11-year-old invoice stays
-        var mixedOrder = await PlaceAsync(Tenant);        // soft-deleted, but one ledger row is only 5 years old
+        var invoicedOrder = await PlaceAsync(Tenant);       // soft-deleted 15 years ago, invoiced and paid 20 years ago
+        var plainOrder = await PlaceAsync(Tenant);          // soft-deleted 15 years ago, no ledger row: purged
         await using (var db = factory.CreateDbContext())
         {
-            CommerceReceivableEntryEntity Row(string kind, Guid? orderId, decimal amount, DateTimeOffset at, string reference) => new()
+            CommerceReceivableEntryEntity Row(string kind, Guid? orderId, decimal amount, string reference) => new()
             {
                 Id = Guid.NewGuid(), TenantKey = Tenant, OrganizationId = organization, Kind = kind, OrderId = orderId,
-                Reference = reference, Amount = amount, OccurredAt = at, RecordedBy = "system",
+                Reference = reference, Amount = amount, OccurredAt = twentyYears, RecordedBy = "system",
             };
             db.ReceivableEntries.AddRange(
-                Row(CommerceReceivableKinds.Invoice, purgedOrder, 100, elevenYears, "INV-P"),
-                Row(CommerceReceivableKinds.Payment, purgedOrder, -60, elevenYears.AddDays(10), "PAY-P"),
-                Row(CommerceReceivableKinds.Payment, null, -15, elevenYears, "BANK-OLD"),
-                Row(CommerceReceivableKinds.Invoice, liveOrder, 70, elevenYears, "INV-L"),
-                Row(CommerceReceivableKinds.Invoice, mixedOrder, 50, elevenYears, "INV-M"),
-                Row(CommerceReceivableKinds.Payment, mixedOrder, -50, now.AddYears(-5), "PAY-M"),
-                Row(CommerceReceivableKinds.Adjustment, null, 5, now.AddYears(-3), "ADJ-RECENT"));
+                Row(CommerceReceivableKinds.Invoice, invoicedOrder, 100, "INV-OLD"),
+                Row(CommerceReceivableKinds.Payment, invoicedOrder, -100, "PAY-OLD"),
+                Row(CommerceReceivableKinds.Payment, null, -15, "BANK-OLD"));
             await db.SaveChangesAsync();
-            db.Orders.RemoveRange(await db.Orders.Where(x => x.Id == purgedOrder || x.Id == mixedOrder).ToListAsync());
+            db.Orders.RemoveRange(await db.Orders.Where(x => x.Id == invoicedOrder || x.Id == plainOrder).ToListAsync());
+            db.BuyerOrganizations.Remove(await db.BuyerOrganizations.SingleAsync(x => x.Id == organization));
             await db.SaveChangesAsync();
-            await SetDeletedAtAsync(db, "commerce_orders", now.AddYears(-8), purgedOrder, mixedOrder);
+            await SetDeletedAtAsync(db, "commerce_orders", now.AddYears(-15), invoicedOrder, plainOrder);
+            await SetDeletedAtAsync(db, "commerce_buyer_organizations", now.AddYears(-15), organization);
         }
-        var balanceBefore = await BalanceAsync(organization);
 
-        var summary = await new CommerceRetentionPurge(factory).PurgeAsync(now, 7, 10);
+        var summary = await new CommerceRetentionPurge(factory).PurgeAsync(now, 7);
 
-        summary.Orders.Should().Be(1);
-        summary.LedgerEntries.Should().Be(3, "the purged order's invoice and payment, and the old unlinked payment");
+        summary.Orders.Should().Be(1, "only the order no ledger row names");
+        summary.BuyerOrganizations.Should().Be(0, "a company with ledger rows is kept");
         await using (var db = factory.CreateDbContext())
         {
             var orderIds = await db.Orders.IgnoreQueryFilters().Select(x => x.Id).ToListAsync();
-            orderIds.Should().NotContain(purgedOrder);
-            orderIds.Should().Contain([liveOrder, mixedOrder]);
-            var references = await db.ReceivableEntries.Where(x => x.OrganizationId == organization).Select(x => x.Reference).ToListAsync();
-            references.Should().NotContain(["INV-P", "PAY-P", "BANK-OLD"]);
-            references.Should().Contain(["INV-L", "INV-M", "PAY-M", "ADJ-RECENT"]);
+            orderIds.Should().Contain(invoicedOrder);
+            orderIds.Should().NotContain(plainOrder);
+            (await db.OrderLines.IgnoreQueryFilters().CountAsync(x => x.OrderId == invoicedOrder)).Should().Be(1);
+            (await db.ReceivableEntries.Where(x => x.OrganizationId == organization).Select(x => x.Reference).ToListAsync())
+                .Should().BeEquivalentTo(["INV-OLD", "PAY-OLD", "BANK-OLD"], "the ledger is kept indefinitely");
+            (await db.BuyerOrganizations.IgnoreQueryFilters().AnyAsync(x => x.Id == organization)).Should().BeTrue();
             // No ledger row names an order that no longer exists.
             (await db.ReceivableEntries.Where(x => x.OrderId != null)
                 .AnyAsync(x => !db.Orders.IgnoreQueryFilters().Any(o => o.Id == x.OrderId))).Should().BeFalse();
-            var carry = await db.ReceivableEntries
-                .SingleAsync(x => x.OrganizationId == organization && x.Reference.StartsWith(CommerceRetentionPurge.CarryForwardPrefix));
-            carry.Amount.Should().Be(25m, "100 - 60 - 15 carried forward");
-            carry.Kind.Should().Be(CommerceReceivableKinds.Adjustment);
-            carry.OrderId.Should().BeNull();
-            var audit = await db.AuditEvents.Where(x => x.TenantKey == Tenant && x.Action == "retention.purged").ToListAsync();
-            audit.Should().ContainSingle().Which.Changes.Should().Contain("ledgerEntries");
         }
-        (await BalanceAsync(organization)).Should().Be(balanceBefore, "purging carries the company's balance forward");
 
-        // The next run (even a year later) does not churn the carry-forward row, and the ledger is never cut below 10 years.
-        (await new CommerceRetentionPurge(factory).PurgeAsync(now, 7, 10)).Total.Should().Be(0);
-        (await new CommerceRetentionPurge(factory).PurgeAsync(now.AddYears(1), 7, 10)).LedgerEntries.Should().Be(0);
-        var act = () => new CommerceRetentionPurge(factory).PurgeAsync(now, 7, 9);
-        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
-    }
-
-    private async Task<decimal> BalanceAsync(Guid organizationId)
-    {
-        await using var db = factory.CreateDbContext();
-        return await db.ReceivableEntries.Where(x => x.OrganizationId == organizationId).SumAsync(x => x.Amount);
+        // However long the retention, nothing more goes; and the database refuses a direct delete of a ledger row.
+        (await new CommerceRetentionPurge(factory).PurgeAsync(now.AddYears(30), 7)).Orders.Should().Be(0);
+        await using (var db = factory.CreateDbContext())
+        {
+            var act = () => db.ReceivableEntries.Where(x => x.Reference == "BANK-OLD").ExecuteDeleteAsync();
+            await act.Should().ThrowAsync<Npgsql.PostgresException>().Where(e => e.MessageText.Contains("append-only"));
+        }
     }
 
     [Fact]

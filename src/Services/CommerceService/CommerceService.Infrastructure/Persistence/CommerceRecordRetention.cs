@@ -22,14 +22,13 @@ namespace His.Hope.CommerceService.Infrastructure.Persistence;
 /// are a shopping basket, not a record), so the conversion is a guarantee for future code paths.</para>
 /// <para><b>Legal records</b> (<see cref="LegalHoldTypes"/>): the receivables ledger
 /// (<c>commerce_receivable_entries</c>: invoices, payments, credit notes, adjustments) and the
-/// hash-chained audit trail (<c>commerce_audit_events</c>). An EF delete of either throws: neither is ever
-/// soft-deleted or removed ad hoc. The ledger is the accounting record and is kept
-/// <see cref="CommerceRetentionOptions.LedgerYears"/> (default and minimum 10, the Vietnamese accounting-law
-/// minimum for bookkeeping documents) from each row's document date; only <see cref="CommerceRetentionPurge"/>
-/// may then remove rows, never leaving a ledger row that names a purged order (an invoiced order is purged only
-/// with all its ledger rows, once every one is past the ledger period), carrying each company's net balance
-/// forward, and writing an audit row. The audit trail is never purged: removing any row breaks verification of
-/// every later row in the tenant's chain.</para>
+/// hash-chained audit trail (<c>commerce_audit_events</c>) are kept indefinitely and are never deleted by
+/// software. Vietnamese accounting law requires bookkeeping documents for at least 10 years; that is a
+/// minimum, not an expiry, and the platform keeps them permanently. An EF delete of either throws, their
+/// database triggers refuse every UPDATE and DELETE, and <see cref="CommerceRetentionPurge"/> never touches
+/// them. It also never removes an order or a buyer company that any ledger row references, so no ledger row
+/// ever names a missing order. Removing an audit row would also break verification of every later row in the
+/// tenant's chain.</para>
 /// <para><b>Not covered</b>: cart lines (transient basket, hard-deleted as before), notifications,
 /// the outbox, the manufacturing product mirror, and buyer profiles. A profile is a person's contact data
 /// keyed by their user id; its lifecycle follows the person (erasure on request), not record retention.
@@ -93,8 +92,7 @@ public static class CommerceRecordRetention
 /// Turns EF deletes of Commerce business records into soft deletes and refuses deletes of legal records
 /// (<see cref="CommerceRecordRetention"/>). Added by <see cref="CommerceDbContext"/> itself, so every
 /// context (requests, workers, tests) gets it. Bulk <c>ExecuteDelete</c> bypasses interceptors; only
-/// <see cref="CommerceRetentionPurge"/> uses it, on rows soft-deleted past retention and on ledger rows past the
-/// ledger period.
+/// <see cref="CommerceRetentionPurge"/> uses it, on rows soft-deleted past retention (never on legal records).
 /// </summary>
 public sealed class CommerceSoftDeleteInterceptor : SaveChangesInterceptor
 {
@@ -151,16 +149,15 @@ public sealed class CommerceSoftDeleteInterceptor : SaveChangesInterceptor
     }
 }
 
-public sealed record CommerceRetentionRunSummary(
-    int Orders, int OrderLines, int Rfqs, int RfqLines, int BuyerOrganizations, int BuyerAddresses, int LedgerEntries = 0)
+public sealed record CommerceRetentionRunSummary(int Orders, int OrderLines, int Rfqs, int RfqLines, int BuyerOrganizations, int BuyerAddresses)
 {
-    public static CommerceRetentionRunSummary Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
+    public static CommerceRetentionRunSummary Empty { get; } = new(0, 0, 0, 0, 0, 0);
 
-    public int Total => Orders + OrderLines + Rfqs + RfqLines + BuyerOrganizations + BuyerAddresses + LedgerEntries;
+    public int Total => Orders + OrderLines + Rfqs + RfqLines + BuyerOrganizations + BuyerAddresses;
 
     public CommerceRetentionRunSummary Add(CommerceRetentionRunSummary other) => new(
         Orders + other.Orders, OrderLines + other.OrderLines, Rfqs + other.Rfqs, RfqLines + other.RfqLines,
-        BuyerOrganizations + other.BuyerOrganizations, BuyerAddresses + other.BuyerAddresses, LedgerEntries + other.LedgerEntries);
+        BuyerOrganizations + other.BuyerOrganizations, BuyerAddresses + other.BuyerAddresses);
 }
 
 /// <summary>
@@ -170,19 +167,11 @@ public sealed record CommerceRetentionRunSummary(
 /// <para>Business records: <see cref="CommerceRetentionOptions.Years"/> (<c>Commerce:Retention:Years</c>, default 7;
 /// FSSC 22000 asks for product shelf life plus one year, seven years covers every product line with margin).
 /// Only rows soft-deleted longer ago than that are removed (<see cref="CommerceRecordRetention.SoftDeleteTypes"/>).</para>
-/// <para>Receivables ledger: <see cref="CommerceRetentionOptions.LedgerYears"/> (<c>Commerce:Retention:LedgerYears</c>,
-/// default and minimum 10, the Vietnamese accounting-law minimum for bookkeeping documents; the ledger's database
-/// trigger refuses any younger delete too). A ledger row goes only
-/// when its document date (<c>OccurredAt</c>) is older than that, and never alone where it would break a reference:
-/// a row naming an order goes only together with that order, in the same transaction, and the order goes only if
-/// every one of its ledger rows is past the ledger period. Rows of a buyer company that are purged are replaced
-/// by one <c>adjustment</c> row (source system, reference <see cref="CarryForwardPrefix"/>, dated at the ledger
-/// cutoff) carrying their net amount, together with the company's earlier carry-forward row, so the company's
-/// balance and overdue amount do not change and it keeps at most one such row.</para>
-/// <para>Always kept: orders named by a buyer complaint, buyer companies with ledger rows or with orders/RFQs still
-/// stored, and the hash-chained audit trail (removing any audit row breaks verification of every later row).
-/// A purged order takes its lines (database cascade), its approvals and its shipment with it. Each tenant run that
-/// removes rows appends one <c>retention.purged</c> audit row with the counts, in the same transaction.</para>
+/// <para>Never removed: the receivables ledger and the audit trail (see <see cref="CommerceRecordRetention"/>);
+/// orders referenced by any ledger row (invoiced or paid sales) or by a buyer complaint, and their lines; buyer
+/// companies with ledger rows or with orders/RFQs still stored. A purged order takes its lines (database cascade),
+/// its approvals and its shipment with it. Each tenant run that removes rows appends one <c>retention.purged</c>
+/// audit row with the counts, in the same transaction.</para>
 /// <para>Run daily by <see cref="CommerceRetentionWorker"/>, after its notification and cart cleanup. ADR 019:
 /// tenants are discovered with one cross-tenant read per connection (the cross-tenant login when RLS is enforced,
 /// else the fallback tenants), then each tenant is purged inside its own <see cref="HisHopeTenantScope"/>, so
@@ -191,12 +180,7 @@ public sealed record CommerceRetentionRunSummary(
 public sealed class CommerceRetentionPurge
 {
     public const int DefaultRetentionYears = 7;
-    public const int DefaultLedgerYears = 10;
-    /// <summary>The ledger is never kept for less than this, whatever the configuration says.</summary>
-    public const int MinimumLedgerYears = 10;
     private const string ServiceName = "commerce";
-    /// <summary>Reference of the balance row that replaces purged ledger rows of a company.</summary>
-    public const string CarryForwardPrefix = "retention-carry-forward:";
 
     private readonly IHisHopeDbContextFactory<CommerceDbContext> _dbFactory;
     private readonly TenantRlsOptions _rlsOptions;
@@ -223,27 +207,20 @@ public sealed class CommerceRetentionPurge
         _crossTenantFactory = crossTenantFactory;
     }
 
-    /// <summary>
-    /// Purges rows soft-deleted before <paramref name="asOf"/> minus <paramref name="retentionYears"/>, and ledger rows
-    /// dated before <paramref name="asOf"/> minus <paramref name="ledgerYears"/> (at least <see cref="MinimumLedgerYears"/>).
-    /// </summary>
-    public async Task<CommerceRetentionRunSummary> PurgeAsync(
-        DateTimeOffset asOf, int retentionYears, int ledgerYears = DefaultLedgerYears, CancellationToken cancellationToken = default)
+    /// <summary>Purges rows soft-deleted before <paramref name="asOf"/> minus <paramref name="retentionYears"/>.</summary>
+    public async Task<CommerceRetentionRunSummary> PurgeAsync(DateTimeOffset asOf, int retentionYears, CancellationToken cancellationToken = default)
     {
         if (retentionYears < 1)
             throw new ArgumentOutOfRangeException(nameof(retentionYears), retentionYears, "Retention must be at least one year.");
-        if (ledgerYears < MinimumLedgerYears)
-            throw new ArgumentOutOfRangeException(nameof(ledgerYears), ledgerYears, $"The ledger is kept at least {MinimumLedgerYears} years.");
         var cutoff = asOf.ToUniversalTime().AddYears(-retentionYears);
-        var ledgerCutoff = asOf.ToUniversalTime().AddYears(-ledgerYears);
         var totals = CommerceRetentionRunSummary.Empty;
         foreach (var connectionName in _dbFactory.GetRegisteredConnectionNames())
         {
-            foreach (var tenantKey in await DiscoverTenantsAsync(connectionName, cutoff, ledgerCutoff, cancellationToken))
+            foreach (var tenantKey in await DiscoverTenantsAsync(connectionName, cutoff, cancellationToken))
             {
                 try
                 {
-                    totals = totals.Add(await PurgeTenantAsync(connectionName, tenantKey, cutoff, ledgerCutoff, retentionYears, ledgerYears, cancellationToken));
+                    totals = totals.Add(await PurgeTenantAsync(connectionName, tenantKey, cutoff, retentionYears, cancellationToken));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -257,8 +234,7 @@ public sealed class CommerceRetentionPurge
     }
 
     private async Task<CommerceRetentionRunSummary> PurgeTenantAsync(
-        string connectionName, string tenantKey, DateTimeOffset cutoff, DateTimeOffset ledgerCutoff,
-        int retentionYears, int ledgerYears, CancellationToken cancellationToken)
+        string connectionName, string tenantKey, DateTimeOffset cutoff, int retentionYears, CancellationToken cancellationToken)
     {
         using var tenantScope = HisHopeTenantScope.Begin(tenantKey);
         await using var db = await _dbFactory.CreateDbContextForConnectionAsync(connectionName, cancellationToken);
@@ -267,11 +243,11 @@ public sealed class CommerceRetentionPurge
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            // ExecuteDelete bypasses CommerceSoftDeleteInterceptor on purpose: this is the hard delete, and the
-            // only code path allowed to remove ledger rows.
-            // Orders still inside the ledger period: any ledger row of theirs is younger than the ledger cutoff.
-            var ledgerHeldOrderIds = db.ReceivableEntries
-                .Where(x => x.TenantKey == tenantKey && x.OrderId != null && x.OccurredAt >= ledgerCutoff)
+            // ExecuteDelete bypasses CommerceSoftDeleteInterceptor on purpose: this is the hard delete. It never
+            // targets the ledger or the audit trail.
+            // Orders named by any ledger row are invoiced or paid sales: kept, like the ledger itself.
+            var ledgerOrderIds = db.ReceivableEntries
+                .Where(x => x.TenantKey == tenantKey && x.OrderId != null)
                 .Select(x => x.OrderId!.Value);
             // A buyer complaint is the customer's record of a dispute: the order it names is kept with it.
             var complainedOrderIds = db.Complaints
@@ -279,55 +255,9 @@ public sealed class CommerceRetentionPurge
                 .Select(x => x.OrderId!.Value);
 
             var orderIds = await CommerceRecordRetention.SoftDeletedBefore(db.Orders, cutoff)
-                .Where(x => x.TenantKey == tenantKey && !ledgerHeldOrderIds.Contains(x.Id) && !complainedOrderIds.Contains(x.Id))
+                .Where(x => x.TenantKey == tenantKey && !ledgerOrderIds.Contains(x.Id) && !complainedOrderIds.Contains(x.Id))
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
-
-            // Ledger rows to remove: those of the orders purged now (all past the ledger period, see above), and rows
-            // without an order dated before the ledger cutoff. A row naming an order that stays is kept.
-            var ledgerRows = await db.ReceivableEntries
-                .Where(x => x.TenantKey == tenantKey &&
-                            ((x.OrderId != null && orderIds.Contains(x.OrderId.Value)) ||
-                             (x.OrderId == null && x.OccurredAt < ledgerCutoff && !x.Reference.StartsWith(CarryForwardPrefix))))
-                .Select(x => new { x.Id, x.OrganizationId, x.Amount, x.Currency })
-                .ToListAsync(cancellationToken);
-            if (ledgerRows.Count > 0)
-            {
-                // Fold the companies' earlier carry-forward rows into the new one, so each company keeps at most one.
-                var companies = ledgerRows.Select(x => x.OrganizationId).Distinct().ToList();
-                ledgerRows.AddRange(await db.ReceivableEntries
-                    .Where(x => x.TenantKey == tenantKey && x.OrderId == null && x.Reference.StartsWith(CarryForwardPrefix) &&
-                                companies.Contains(x.OrganizationId))
-                    .Select(x => new { x.Id, x.OrganizationId, x.Amount, x.Currency })
-                    .ToListAsync(cancellationToken));
-            }
-            var ledgerEntries = 0;
-            if (ledgerRows.Count > 0)
-            {
-                // The ledger's append-only trigger lets a DELETE through only in a transaction that says it is this
-                // purge, and only for rows more than 10 years old (migration AddCommerceRecordSoftDelete).
-                await db.Database.ExecuteSqlRawAsync("SELECT set_config('commerce.retention_purge', 'on', true)", cancellationToken);
-                var ledgerIds = ledgerRows.Select(x => x.Id).ToList();
-                ledgerEntries = await db.ReceivableEntries
-                    .Where(x => x.TenantKey == tenantKey && ledgerIds.Contains(x.Id))
-                    .ExecuteDeleteAsync(cancellationToken);
-                // Keep every company's balance: one carry-forward row per company and currency for the net amount.
-                var runId = Guid.NewGuid().ToString("N")[..12];
-                foreach (var carry in ledgerRows.GroupBy(x => new { x.OrganizationId, x.Currency }))
-                {
-                    var net = carry.Sum(x => x.Amount);
-                    if (net == 0) continue;
-                    db.ReceivableEntries.Add(new CommerceReceivableEntryEntity
-                    {
-                        Id = Guid.NewGuid(), TenantKey = tenantKey, OrganizationId = carry.Key.OrganizationId,
-                        Kind = CommerceReceivableKinds.Adjustment, Reference = $"{CarryForwardPrefix}{ledgerCutoff:yyyyMMdd}:{runId}",
-                        Amount = net, Currency = carry.Key.Currency, OccurredAt = ledgerCutoff, RecordedBy = "system", Source = "system",
-                        Note = $"Số dư chuyển sang khi xóa {carry.Count()} dòng công nợ quá {ledgerYears} năm (retention carry-forward)",
-                    });
-                }
-
-                await db.SaveChangesAsync(cancellationToken);
-            }
 
             if (orderIds.Count > 0)
             {
@@ -337,7 +267,8 @@ public sealed class CommerceRetentionPurge
 
             // Lines removed from a kept order on their own; lines of a purged order go with it (cascade).
             var orderLines = await CommerceRecordRetention.SoftDeletedBefore(db.OrderLines, cutoff)
-                .Where(x => x.TenantKey == tenantKey && !orderIds.Contains(x.OrderId))
+                .Where(x => x.TenantKey == tenantKey && !orderIds.Contains(x.OrderId)
+                            && !ledgerOrderIds.Contains(x.OrderId) && !complainedOrderIds.Contains(x.OrderId))
                 .ExecuteDeleteAsync(cancellationToken);
             var orders = orderIds.Count == 0 ? 0 : await db.Orders.IgnoreQueryFilters()
                 .Where(x => x.TenantKey == tenantKey && orderIds.Contains(x.Id))
@@ -377,22 +308,19 @@ public sealed class CommerceRetentionPurge
                     .ExecuteDeleteAsync(cancellationToken);
             }
 
-            var summary = new CommerceRetentionRunSummary(orders, orderLines, rfqs, rfqLines, organizations, addresses, ledgerEntries);
+            var summary = new CommerceRetentionRunSummary(orders, orderLines, rfqs, rfqLines, organizations, addresses);
             if (summary.Total > 0)
             {
                 await CommerceAuditWriter.AppendAsync(db, tenantKey, "retention", Guid.NewGuid().ToString("D"), "retention.purged",
                 [
                     new CommerceAuditChange("retentionYears", null, retentionYears),
                     new CommerceAuditChange("deletedBefore", null, cutoff.ToString("O")),
-                    new CommerceAuditChange("ledgerYears", null, ledgerYears),
-                    new CommerceAuditChange("ledgerDatedBefore", null, ledgerCutoff.ToString("O")),
                     new CommerceAuditChange("orders", null, orders),
                     new CommerceAuditChange("orderLines", null, orderLines),
                     new CommerceAuditChange("rfqs", null, rfqs),
                     new CommerceAuditChange("rfqLines", null, rfqLines),
                     new CommerceAuditChange("buyerOrganizations", null, organizations),
                     new CommerceAuditChange("buyerAddresses", null, addresses),
-                    new CommerceAuditChange("ledgerEntries", null, ledgerEntries),
                 ], cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }
@@ -406,7 +334,7 @@ public sealed class CommerceRetentionPurge
     /// CROSS-TENANT READ: lists the tenants that have purgeable rows on the connection and reads nothing else.
     /// </summary>
     private async Task<IReadOnlyList<string>> DiscoverTenantsAsync(
-        string connectionName, DateTimeOffset cutoff, DateTimeOffset ledgerCutoff, CancellationToken cancellationToken)
+        string connectionName, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         using var noTenant = HisHopeTenantScope.Begin(null);
         CommerceDbContext? discoveryDb;
@@ -439,8 +367,6 @@ public sealed class CommerceRetentionPurge
             .Union(CommerceRecordRetention.SoftDeletedBefore(db.RfqLines.AsNoTracking(), cutoff).Select(x => x.TenantKey))
             .Union(CommerceRecordRetention.SoftDeletedBefore(db.BuyerOrganizations.AsNoTracking(), cutoff).Select(x => x.TenantKey))
             .Union(CommerceRecordRetention.SoftDeletedBefore(db.BuyerAddresses.AsNoTracking(), cutoff).Select(x => x.TenantKey))
-            .Union(db.ReceivableEntries.AsNoTracking()
-                .Where(x => x.OrderId == null && x.OccurredAt < ledgerCutoff && !x.Reference.StartsWith(CarryForwardPrefix)).Select(x => x.TenantKey))
             .ToListAsync(cancellationToken);
         return tenants
             .Where(tenant => !string.IsNullOrWhiteSpace(tenant))

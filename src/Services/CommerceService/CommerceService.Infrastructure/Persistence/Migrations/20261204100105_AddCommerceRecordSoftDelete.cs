@@ -9,11 +9,7 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
     /// Plan 2.8: soft-delete columns (IsDeleted default false, DeletedAt, DeletedBy) on orders, order lines,
     /// RFQs, RFQ lines, buyer companies and buyer addresses. Additive; existing rows stay visible.
     /// CommerceRetentionPurge removes only rows soft-deleted longer ago than the retention period.
-    /// The receivables ledger stays append-only, with one narrow exception for that purge: a DELETE is let
-    /// through only inside a transaction that set <c>commerce.retention_purge = on</c> (set_config, local) and
-    /// only for a row whose OccurredAt is more than 10 years old (the accounting-law minimum), so the database
-    /// itself refuses to remove younger ledger rows. UPDATE is still always refused. The audit trail trigger is
-    /// unchanged (never deleted).
+    /// The receivables ledger and the audit trail are untouched: their append-only triggers stay as they are.
     /// </summary>
     public partial class AddCommerceRecordSoftDelete : Migration
     {
@@ -139,36 +135,11 @@ namespace CommerceService.Infrastructure.Persistence.Migrations
                 type: "boolean",
                 nullable: false,
                 defaultValue: false);
-
-            migrationBuilder.Sql("""
-                CREATE OR REPLACE FUNCTION commerce_receivable_entries_append_only() RETURNS trigger
-                LANGUAGE plpgsql AS $$
-                BEGIN
-                    IF TG_OP = 'DELETE'
-                       AND current_setting('commerce.retention_purge', true) = 'on'
-                       AND OLD."OccurredAt" < now() - interval '10 years' THEN
-                        RETURN OLD;
-                    END IF;
-                    RAISE EXCEPTION 'commerce_receivable_entries is append-only (% refused)', TG_OP
-                        USING ERRCODE = 'insufficient_privilege';
-                END;
-                $$;
-                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("""
-                CREATE OR REPLACE FUNCTION commerce_receivable_entries_append_only() RETURNS trigger
-                LANGUAGE plpgsql AS $$
-                BEGIN
-                    RAISE EXCEPTION 'commerce_receivable_entries is append-only (% refused)', TG_OP
-                        USING ERRCODE = 'insufficient_privilege';
-                END;
-                $$;
-                """);
-
             migrationBuilder.DropColumn(
                 name: "DeletedAt",
                 table: "commerce_rfqs");
