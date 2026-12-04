@@ -6,6 +6,8 @@ public sealed class EmailProviderOptions
     public const string NoopProvider = "noop";
     public const string HttpProvider = "http";
     public const string CloudflareProvider = "cloudflare";
+    /// <summary>SMTP with STARTTLS (e.g. Gmail: smtp.gmail.com:587 with an app password).</summary>
+    public const string SmtpProvider = "smtp";
 
     public bool Enabled { get; set; }
     /// <summary>noop (default, drops nothing because nothing is sent), http or cloudflare.</summary>
@@ -17,6 +19,14 @@ public sealed class EmailProviderOptions
     public string AccountId { get; set; } = string.Empty;
     public string ApiKeySecretPath { get; set; } = string.Empty;
     public string ApiKeySecretKey { get; set; } = "api_key";
+
+    /// <summary>smtp: server host, e.g. smtp.gmail.com.</summary>
+    public string SmtpHost { get; set; } = string.Empty;
+    /// <summary>smtp: submission port with STARTTLS (587).</summary>
+    public int SmtpPort { get; set; } = 587;
+    /// <summary>smtp: login name (the mailbox address for Gmail). The password is read from Vault
+    /// at <see cref="ApiKeySecretPath"/> / <see cref="ApiKeySecretKey"/>, never from configuration.</summary>
+    public string SmtpUsername { get; set; } = string.Empty;
 
     /// <summary>True when a real provider is selected; false means mail is not delivered.</summary>
     public bool DeliversMail =>

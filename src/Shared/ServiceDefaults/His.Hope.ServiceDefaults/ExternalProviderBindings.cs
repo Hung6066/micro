@@ -244,6 +244,11 @@ internal sealed class HttpExternalEmailSender(
             await SendCloudflareAsync(options, to, subject, body, cancellationToken);
             return;
         }
+        if (options.Provider.Equals(EmailProviderOptions.SmtpProvider, StringComparison.OrdinalIgnoreCase))
+        {
+            await SendSmtpAsync(options, to, subject, body, cancellationToken);
+            return;
+        }
         if (!options.Provider.Equals(EmailProviderOptions.HttpProvider, StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint))
             throw new InvalidOperationException("External email provider is not configured with a valid HTTP endpoint.");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
@@ -343,6 +348,52 @@ internal sealed class HttpExternalEmailSender(
         recipients?.Any(item => string.Equals(item?.Trim(), to.Trim(), StringComparison.OrdinalIgnoreCase)) == true;
 
     private static string MaskAddress(string? address) => ExternalEmailAddress.Mask(address);
+
+    /// <summary>
+    /// SMTP submission with STARTTLS. Gmail needs an app password (2-step verification on); the password
+    /// comes from Vault. Authentication and bad-recipient errors are permanent; anything else is retried
+    /// by the caller's outbox.
+    /// </summary>
+    private async Task SendSmtpAsync(EmailProviderOptions options, string to, string subject, string body, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(options.SmtpHost) || string.IsNullOrWhiteSpace(options.SmtpUsername) || string.IsNullOrWhiteSpace(options.From))
+            throw new ExternalProviderNotConfiguredException("SMTP e-mail provider requires ExternalProviders:Email:SmtpHost, SmtpUsername and From.");
+        if (string.IsNullOrWhiteSpace(options.ApiKeySecretPath))
+            throw new ExternalProviderNotConfiguredException("SMTP e-mail provider requires the password's Vault path (ApiKeySecretPath).");
+        var password = await secrets.GetAsync(options.ApiKeySecretPath, options.ApiKeySecretKey, ct);
+        if (string.IsNullOrWhiteSpace(password))
+            throw new ExternalProviderNotConfiguredException("SMTP password is missing from Vault.");
+
+        using var message = new System.Net.Mail.MailMessage(options.From, to, subject, body)
+        {
+            BodyEncoding = System.Text.Encoding.UTF8,
+            SubjectEncoding = System.Text.Encoding.UTF8,
+        };
+#pragma warning disable SYSLIB0021, CS0618 // SmtpClient: adequate for plain-text transactional mail over STARTTLS.
+        using var client = new System.Net.Mail.SmtpClient(options.SmtpHost.Trim(), options.SmtpPort)
+        {
+            EnableSsl = true,
+            DeliveryMethod = System.Net.Mail.SmtpDeliveryMethod.Network,
+            UseDefaultCredentials = false,
+            Credentials = new System.Net.NetworkCredential(options.SmtpUsername.Trim(), password),
+            Timeout = 30_000,
+        };
+#pragma warning restore SYSLIB0021, CS0618
+        try
+        {
+            await client.SendMailAsync(message, ct);
+        }
+        catch (System.Net.Mail.SmtpFailedRecipientException ex)
+        {
+            throw new ExternalEmailPermanentFailureException("recipient_rejected", ex.Message);
+        }
+        catch (System.Net.Mail.SmtpException ex) when (ex.StatusCode is System.Net.Mail.SmtpStatusCode.MustIssueStartTlsFirst
+                                                           or System.Net.Mail.SmtpStatusCode.ClientNotPermitted)
+        {
+            logger.LogWarning("SMTP provider refused the login or TLS: {Status}", ex.StatusCode);
+            throw new ExternalEmailPermanentFailureException("smtp_auth_failed", ex.Message);
+        }
+    }
 
     internal static async Task AddApiKeyAsync(HttpRequestMessage request, string path, string key, IVaultSecretProvider secrets, CancellationToken ct)
     {

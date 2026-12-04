@@ -381,3 +381,12 @@ Ghi chú triển khai bước 3 (thay cho bảng `commerce_buyer_invitations` tr
   2. IdentityService env: `Identity__BuyerProvisioning__AllowedClientIds__0=<client id>`, `Identity__BuyerProvisioning__ActivationUrl=https://<buyer app>/account/activate`, `Identity__BuyerProvisioning__TenantKeys__0=manufacturing`.
   3. CommerceService env: `Commerce__BuyerInvitations__IdentityBaseUrl`, `__TokenEndpoint`, `__ClientId`, `__ClientSecret` (secret từ Vault), `__BuyerTenantKey`.
 
+### Gửi e-mail kích hoạt (IdentityService)
+E-mail kích hoạt đi qua outbox e-mail của IdentityService và provider `ExternalProviders:Email`. Provider hỗ trợ: `noop` (mặc định — **không gửi gì**), `http`, `cloudflare`, và từ 2026-12-04 `smtp`. Env production trong repo không đặt provider; kiểm tra env đang chạy trước khi mời buyer.
+
+Dùng Gmail (`smtp`):
+1. Bật xác minh 2 bước cho tài khoản Gmail, tạo **mật khẩu ứng dụng** (không dùng mật khẩu đăng nhập).
+2. Lưu mật khẩu ứng dụng vào Vault, ví dụ `secret/his-hope/identity/email-smtp`, khóa `password`.
+3. IdentityService env: `ExternalProviders__Email__Enabled=true`, `__Provider=smtp`, `__SmtpHost=smtp.gmail.com`, `__SmtpPort=587`, `__SmtpUsername=<địa chỉ Gmail>`, `__From=<địa chỉ Gmail>`, `__ApiKeySecretPath=<đường dẫn Vault>`, `__ApiKeySecretKey=password`.
+4. Gmail giới hạn số thư/ngày và có thể đánh dấu thư từ địa chỉ @gmail.com gửi thay tên miền khác là spam; về lâu dài nên dùng tên miền nacoms.com.vn (Cloudflare Email đã có sẵn provider).
+
