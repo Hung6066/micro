@@ -358,6 +358,13 @@ Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn
 | 6. Sổ công nợ + duyệt tín dụng | **Xong** | `Infrastructure/Persistence/CommerceReceivables.cs` (bảng `commerce_receivable_entries` chỉ thêm, có trigger; `CommerceCreditGate` khóa theo công ty), migration `AddReceivablesLedger`, `Api/CommerceCreditEndpoints.cs`; hóa đơn ghi khi đơn chuyển `shipped`, thanh toán ghi từ `PaymentCaptured` và operator; operator: phần Công nợ + hàng đợi Duyệt tín dụng trên trang Công ty B2B |
 | 7. MISA AMIS / meInvoice | **Một phần**: xuất file | `Infrastructure/Persistence/CommerceAccountingExport.cs`; `GET /commerce/admin/accounting/export/{customers|sales|receipts}?from&to` (CSV UTF-8 BOM, tên cột theo cách gọi của AMIS; kế toán ghép cột khi nhập); nút "Xuất cho MISA" trên trang Công ty B2B. **Chưa làm**: đồng bộ qua API AMIS (cần đặc tả "Kết nối ứng dụng") và lấy số dư công nợ từ AMIS |
 
+Bổ sung sau bước 7 (2026-12-04):
+- **Báo giá theo dòng → đơn hàng**: operator nhập đơn giá từng dòng RFQ (tổng = tổng các dòng, đơn giá làm tròn theo tiền tệ); buyer chấp nhận rồi bấm "Đặt hàng theo báo giá" (`POST /commerce/rfqs/{id}/order`). Đơn đi qua phê duyệt công ty và cổng tín dụng như checkout; mỗi báo giá thành tối đa một đơn (id đơn suy ra từ báo giá, khóa dòng RFQ khi gắn). Báo giá chỉ có tổng thì không đặt hàng trực tiếp được.
+- **Đặt đơn nguyên tử**: xóa giỏ và thông báo nằm trong transaction tạo đơn.
+- **Khóa lạc quan**: sản phẩm và RFQ có version (`xmin`); operator app gửi `If-Match`, sửa trên dữ liệu cũ trả `409 concurrency_conflict`.
+- **Support elevation**: Commerce hỏi IdentityService (`POST /api/v1/internal/support-elevations/verify`, scope `identity.support-elevations.verify`) thay vì từ chối mọi elevation; chưa cấu hình client thì vẫn từ chối.
+- **Danh sách đơn operator**: lọc trạng thái, mã đơn/PO/người mua, khoảng ngày; phân trang 50.
+
 Ghi chú triển khai bước 4:
 - Giỏ hàng tách theo công ty bằng khóa chủ giỏ `userId#org:<id>` trong cột `UserId` hiện có (không đổi khóa bảng).
 - Mua cá nhân khi cờ bật dùng hạng giá của hồ sơ cá nhân (giữ nguyên giá cho buyer lẻ hiện có); danh sách đơn/RFQ cá nhân chỉ gồm bản ghi không thuộc công ty.
@@ -366,12 +373,12 @@ Ghi chú triển khai bước 4:
 
 Ghi chú triển khai bước 5:
 - Đơn cần duyệt lưu trạng thái `pending_approval`, **không** ghi `OrderPlaced`/yêu cầu thanh toán; lần duyệt cuối ghi cả hai trong cùng transaction (khóa dòng đơn để hai người duyệt cùng lúc không phát hai lần).
-- Hết hạn 7 ngày được xử lý khi có người bấm duyệt (đơn bị hủy, trả `approval_expired`). **Chưa có** job nền tự hủy đơn quá hạn và chưa gửi thông báo cho người duyệt — việc tiếp theo.
+- Hết hạn 7 ngày: job nền `CommerceApprovalExpiryWorker` hủy đơn chờ duyệt quá hạn và báo người đặt; khi đặt đơn, người duyệt (admin/approver, trừ người đặt) nhận thông báo trong app. E-mail cho người duyệt vẫn là giai đoạn sau.
 
 Ghi chú triển khai bước 6:
 - Cổng tín dụng chạy trong transaction lưu đơn (và ở lần duyệt cuối của buyer), dưới khóa advisory theo công ty: chỉ công ty trả sau (`net15/30/60`); vượt hạn mức hoặc có nợ quá hạn → `credit_review`, không phát `OrderPlaced`.
 - Quyền riêng (migration IdentityService `20261204120000_SeedCommerceCustomerAndCreditPermissions`): `commerce.customers.manage` (công ty, thành viên, lời mời, hạng giá, backfill), `commerce.credit.approve` (duyệt tín dụng), `commerce.receivables.record` (ghi công nợ). Migration cấp cả ba cho mọi vai trò đang có `commerce.orders.update`, nên không ai mất quyền; quản trị có thể thu hẹp sau. Xem công nợ và hàng đợi vẫn cần `commerce.orders.view`.
-- Saga thanh toán hiện vẫn chạy cho mọi đơn khi đơn được đặt; với công ty trả sau, nên tắt bước thu tiền ngay — việc cần làm khi nối Billing thật.
+- Yêu cầu thanh toán (`PaymentAuthorizationRequested`) vẫn ghi outbox cho mọi đơn đã chấp nhận, nhưng production chưa có Billing và các consumer saga thanh toán đang tắt (`Consumers:PaymentAuthorizedCaptureEnabled`/`PaymentCapturedShipmentEnabled` không đặt), nên không thu tiền ngay. Khi nối Billing thật: bỏ qua thu tiền cho công ty trả sau (`net15/30/60`).
 
 Ghi chú triển khai bước 3 (thay cho bảng `commerce_buyer_invitations` trong thiết kế ban đầu: token mời là token đặt lại mật khẩu do Identity phát, Commerce thêm thành viên ngay khi Identity trả `userId`):
 - Tài khoản mới được tạo **không có vai trò**, mật khẩu ngẫu nhiên không ai biết, chưa xác nhận e-mail; người được mời đặt mật khẩu qua liên kết `/account/activate` (dùng `POST /api/v1/auth/reset-password`), việc này xác nhận luôn e-mail.
@@ -379,10 +386,10 @@ Ghi chú triển khai bước 3 (thay cho bảng `commerce_buyer_invitations` tr
 - **Cấu hình cần làm trước khi dùng** (chưa có thì API mời trả `503 invitations_not_configured`):
   1. admin-app → tạo client workload (client credentials) cho CommerceService, cấp scope `identity.buyer-accounts.provision` (tạo scope nếu chưa có).
   2. IdentityService env: `Identity__BuyerProvisioning__AllowedClientIds__0=<client id>`, `Identity__BuyerProvisioning__ActivationUrl=https://<buyer app>/account/activate`, `Identity__BuyerProvisioning__TenantKeys__0=manufacturing`.
-  3. CommerceService env: `Commerce__BuyerInvitations__IdentityBaseUrl`, `__TokenEndpoint`, `__ClientId`, `__ClientSecret` (secret từ Vault), `__BuyerTenantKey`.
+  3. CommerceService env: `Commerce__BuyerInvitations__IdentityBaseUrl`, `__ClientId`, `__ClientSecret` (secret từ Vault), `__BuyerTenantKey` (`__TokenEndpoint` không bắt buộc, mặc định `{IdentityBaseUrl}/connect/token`). Các khóa này đã có trong `service-env.production.json`, mặc định tắt — xem doc 13.
 
 ### Gửi e-mail kích hoạt (IdentityService)
-E-mail kích hoạt đi qua outbox e-mail của IdentityService và provider `ExternalProviders:Email`. Provider hỗ trợ: `noop` (mặc định — **không gửi gì**), `http`, `cloudflare`, và từ 2026-12-04 `smtp`. Env production trong repo không đặt provider; kiểm tra env đang chạy trước khi mời buyer.
+E-mail kích hoạt đi qua outbox e-mail của IdentityService và provider `ExternalProviders:Email`. Provider hỗ trợ: `noop` (mặc định — **không gửi gì**), `http`, `cloudflare`, và từ 2026-12-04 `smtp`. Production đã bật `cloudflare` trong `appsettings.Production.json` (`no-reply@nacoms.com.vn`), nên thư kích hoạt dùng đường đó; Gmail SMTP dưới đây chỉ là phương án thay thế. Xem [13-cau-hinh-production-buyer.vi.md](13-cau-hinh-production-buyer.vi.md) mục 4.
 
 Dùng Gmail (`smtp`):
 1. Bật xác minh 2 bước cho tài khoản Gmail, tạo **mật khẩu ứng dụng** (không dùng mật khẩu đăng nhập).
