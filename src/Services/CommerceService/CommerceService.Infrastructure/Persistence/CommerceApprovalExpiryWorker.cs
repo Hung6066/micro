@@ -21,6 +21,10 @@ public sealed class CommerceApprovalExpiryWorker(
         if (!configuration.GetValue("Commerce:Organizations:ApprovalExpiryEnabled", true))
             return;
         var interval = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Commerce:Organizations:ApprovalExpiryMinutes", 15), 1, 1440));
+        // Scanned one by one in their own tenant scope, so the job keeps working once RLS is enforced.
+        var tenants = configuration.GetSection("Commerce:Organizations:ApprovalExpiryTenants").Get<string[]>() is { Length: > 0 } configured
+            ? configured
+            : [configuration["Commerce:BuyerInvitations:BuyerTenantKey"] is { Length: > 0 } buyerTenant ? buyerTenant : "manufacturing"];
         using var timer = new PeriodicTimer(interval);
         do
         {
@@ -29,7 +33,7 @@ public sealed class CommerceApprovalExpiryWorker(
                 using var scope = scopeFactory.CreateScope();
                 if (scope.ServiceProvider.GetService<ICommerceOrderApprovalPersistence>() is PostgresCommerceOrderApprovalPersistence approvals)
                 {
-                    var expired = await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow, cancellationToken: stoppingToken);
+                    var expired = await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow, cancellationToken: stoppingToken, tenantKeys: tenants);
                     if (expired > 0)
                         logger.LogInformation("Cancelled {Count} order(s) that waited for approval longer than {Days} days", expired, CommerceApprovalRules.Expiry.TotalDays);
                 }

@@ -135,7 +135,8 @@ public sealed class CommerceOrderApprovalTests : IAsyncLifetime
         await using (var db = factory.CreateDbContext())
             (await db.Notifications.CountAsync(x => x.UserId == "approver-9" && x.Message.Contains(waiting.ToString("D")))).Should().Be(1);
 
-        (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow)).Should().BeGreaterThanOrEqualTo(1);
+        (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow, tenantKeys: ["another-tenant"])).Should().Be(0, "only the listed tenants are scanned");
+        (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow, tenantKeys: [Tenant])).Should().BeGreaterThanOrEqualTo(1);
         (await approvals.ExpireOverdueAsync(DateTimeOffset.UtcNow)).Should().Be(0, "a second run finds nothing left");
 
         (await orders.GetOrderAsync(overdue, Tenant))!.Status.Should().Be("cancelled");

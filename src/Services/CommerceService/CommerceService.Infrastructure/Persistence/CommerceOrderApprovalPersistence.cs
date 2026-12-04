@@ -178,16 +178,26 @@ public sealed class PostgresCommerceOrderApprovalPersistence(IDbContextFactory<C
     /// Cancels orders that waited for approval longer than <see cref="CommerceApprovalRules.Expiry"/> and tells
     /// the person who placed them. Safe on several replicas: each order is re-checked under a row lock.
     /// </summary>
-    public async Task<int> ExpireOverdueAsync(DateTimeOffset now, int batchSize = 100, CancellationToken cancellationToken = default)
+    /// <param name="tenantKeys">
+    /// Tenants to scan, each in its own tenant scope, so the scan works with row-level security enforced.
+    /// Null scans every tenant in one query (only possible while RLS is not enforced).
+    /// </param>
+    public async Task<int> ExpireOverdueAsync(DateTimeOffset now, int batchSize = 100, CancellationToken cancellationToken = default, IReadOnlyCollection<string>? tenantKeys = null)
     {
         var cutoff = now - CommerceApprovalRules.Expiry;
-        await using var scan = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var candidates = await scan.Orders.AsNoTracking()
-            .Where(x => x.Status == "pending_approval" && x.CreatedAt < cutoff)
-            .OrderBy(x => x.CreatedAt)
-            .Select(x => new { x.Id, x.TenantKey })
-            .Take(Math.Clamp(batchSize, 1, 500))
-            .ToListAsync(cancellationToken);
+        var candidates = new List<(Guid Id, string TenantKey)>();
+        foreach (var tenant in tenantKeys is null ? [(string?)null] : tenantKeys.Select(key => (string?)key))
+        {
+            using var scanScope = tenant is null ? null : His.Hope.AspNetCore.Tenancy.HisHopeTenantScope.Begin(tenant);
+            await using var scan = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var query = scan.Orders.AsNoTracking().Where(x => x.Status == "pending_approval" && x.CreatedAt < cutoff);
+            if (tenant is not null) query = query.Where(x => x.TenantKey == tenant);
+            candidates.AddRange((await query.OrderBy(x => x.CreatedAt)
+                    .Select(x => new { x.Id, x.TenantKey })
+                    .Take(Math.Clamp(batchSize, 1, 500))
+                    .ToListAsync(cancellationToken))
+                .Select(x => (x.Id, x.TenantKey)));
+        }
         var expired = 0;
         foreach (var candidate in candidates)
         {

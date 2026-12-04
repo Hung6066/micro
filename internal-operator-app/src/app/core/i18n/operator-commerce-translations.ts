@@ -1,6 +1,12 @@
 export const operatorCommerceTranslations = {
   "vi-VN": {
     "operator.rfq.nav": "Báo giá B2B",
+    "operator.misa.export": "Xuất cho MISA",
+    "operator.misa.from": "Từ ngày",
+    "operator.misa.to": "Đến ngày",
+    "operator.misa.customers": "Khách hàng",
+    "operator.misa.sales": "Chứng từ bán hàng",
+    "operator.misa.receipts": "Phiếu thu",
     "operator.org.inviteEmail": "E-mail người được mời",
     "operator.org.inviteName": "Họ tên",
     "operator.org.invite": "Mời qua e-mail",
@@ -211,6 +217,12 @@ export const operatorCommerceTranslations = {
   },
   "en-US": {
     "operator.rfq.nav": "B2B RFQs",
+    "operator.misa.export": "MISA export",
+    "operator.misa.from": "From",
+    "operator.misa.to": "To",
+    "operator.misa.customers": "Customers",
+    "operator.misa.sales": "Sales vouchers",
+    "operator.misa.receipts": "Receipts",
     "operator.org.inviteEmail": "E-mail to invite",
     "operator.org.inviteName": "Full name",
     "operator.org.invite": "Invite by e-mail",

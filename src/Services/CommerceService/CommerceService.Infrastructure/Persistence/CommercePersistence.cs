@@ -1218,6 +1218,7 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrganizationPersistence, PostgresCommerceOrganizationPersistence>();
         services.AddSingleton<CommerceOrganizationBackfill>();
         services.AddSingleton<CommerceReceivablesStore>();
+        services.AddSingleton<CommerceAccountingExport>();
         services.AddHostedService<CommerceApprovalExpiryWorker>();
         services.AddSingleton<His.Hope.CommerceService.Application.Organizations.ICommerceOrderApprovalPersistence, PostgresCommerceOrderApprovalPersistence>();
         services.AddHostedService<Messaging.PaymentCapturedShipmentConsumer>();

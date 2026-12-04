@@ -356,7 +356,7 @@ Chọn giai đoạn bằng `Commerce:EInvoice:Mode` = `accounting` (giai đoạn
 | 4. Ngữ cảnh công ty cho buyer | **Xong, sau cờ** `Commerce:Organizations:Enabled` | `Api/CommerceBuyerContext.cs` (header `X-Buyer-Organization`, cache thành viên `MembershipCacheSeconds`, mặc định 30 giây), `Api/CommerceBuyerOrganizationEndpoints.cs` (`GET /me/organizations`, `GET /organization`); đơn/RFQ/giỏ/giá theo công ty; buyer app: bộ chọn công ty, interceptor, chọn địa chỉ từ sổ địa chỉ |
 | 5. Phê duyệt | **Xong** (khi cờ bật) | `Application/Organizations/CommerceOrderApprovals.cs` (quy tắc số người duyệt), `Infrastructure/Persistence/CommerceOrderApprovalPersistence.cs`, migration `AddOrderApprovals`, `Api/CommerceOrderApprovalEndpoints.cs` (`GET /approvals`, `POST /orders/{id}/approval`); buyer app trang "Chờ duyệt"; operator chỉ được hủy, không duyệt hộ đơn `pending_approval` |
 | 6. Sổ công nợ + duyệt tín dụng | **Xong** | `Infrastructure/Persistence/CommerceReceivables.cs` (bảng `commerce_receivable_entries` chỉ thêm, có trigger; `CommerceCreditGate` khóa theo công ty), migration `AddReceivablesLedger`, `Api/CommerceCreditEndpoints.cs`; hóa đơn ghi khi đơn chuyển `shipped`, thanh toán ghi từ `PaymentCaptured` và operator; operator: phần Công nợ + hàng đợi Duyệt tín dụng trên trang Công ty B2B |
-| 7. MISA AMIS / meInvoice | Chưa làm | |
+| 7. MISA AMIS / meInvoice | **Một phần**: xuất file | `Infrastructure/Persistence/CommerceAccountingExport.cs`; `GET /commerce/admin/accounting/export/{customers|sales|receipts}?from&to` (CSV UTF-8 BOM, tên cột theo cách gọi của AMIS; kế toán ghép cột khi nhập); nút "Xuất cho MISA" trên trang Công ty B2B. **Chưa làm**: đồng bộ qua API AMIS (cần đặc tả "Kết nối ứng dụng") và lấy số dư công nợ từ AMIS |
 
 Ghi chú triển khai bước 4:
 - Giỏ hàng tách theo công ty bằng khóa chủ giỏ `userId#org:<id>` trong cột `UserId` hiện có (không đổi khóa bảng).
@@ -389,4 +389,6 @@ Dùng Gmail (`smtp`):
 2. Lưu mật khẩu ứng dụng vào Vault, ví dụ `secret/his-hope/identity/email-smtp`, khóa `password`.
 3. IdentityService env: `ExternalProviders__Email__Enabled=true`, `__Provider=smtp`, `__SmtpHost=smtp.gmail.com`, `__SmtpPort=587`, `__SmtpUsername=<địa chỉ Gmail>`, `__From=<địa chỉ Gmail>`, `__ApiKeySecretPath=<đường dẫn Vault>`, `__ApiKeySecretKey=password`.
 4. Gmail giới hạn số thư/ngày và có thể đánh dấu thư từ địa chỉ @gmail.com gửi thay tên miền khác là spam; về lâu dài nên dùng tên miền nacoms.com.vn (Cloudflare Email đã có sẵn provider).
+
+Job hết hạn duyệt quét lần lượt từng tenant trong phạm vi tenant đó (`Commerce:Organizations:ApprovalExpiryTenants`, mặc định tenant của buyer), nên vẫn chạy khi bật RLS bắt buộc.
 

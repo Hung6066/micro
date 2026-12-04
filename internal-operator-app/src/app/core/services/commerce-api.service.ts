@@ -262,6 +262,12 @@ export class CommerceApiService {
     return this.http.post<ReceivableEntry>(`${this.base}/admin/organizations/${encodeURIComponent(id)}/receivables`, body);
   }
 
+  /** CSV for MISA AMIS import: customers, sales vouchers or receipts of the period. */
+  exportAccounting(kind: "customers" | "sales" | "receipts", from: string, to: string) {
+    const params = new HttpParams().set("from", from).set("to", to);
+    return this.http.get(`${this.base}/admin/accounting/export/${kind}`, { params, responseType: "blob" });
+  }
+
   getCreditReviews() {
     return this.http.get<{ items: CreditReviewItem[] }>(`${this.base}/admin/credit-reviews`);
   }

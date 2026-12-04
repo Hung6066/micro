@@ -88,6 +88,14 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
             <hh-action-button kind="secondary" icon="search" type="submit" [label]="'common.search' | hhTranslate: 'Search'" [disabled]="busy()" />
             <hh-action-button kind="primary" icon="add" (pressed)="startCreate()" [label]="'operator.org.new' | hhTranslate: 'New company'" />
           </form>
+          <div class="toolbar export">
+            <span>{{ 'operator.misa.export' | hhTranslate: 'MISA export' }}</span>
+            <input type="date" name="exportFrom" [(ngModel)]="exportFrom" [attr.aria-label]="'operator.misa.from' | hhTranslate: 'From'" />
+            <input type="date" name="exportTo" [(ngModel)]="exportTo" [attr.aria-label]="'operator.misa.to' | hhTranslate: 'To'" />
+            @for (k of exportKinds; track k) {
+              <hh-action-button kind="secondary" icon="download" (pressed)="download(k)" [label]="'operator.misa.' + k | hhTranslate: k" [disabled]="busy()" />
+            }
+          </div>
           @if (items().length) {
             <ul class="rows">
               @for (org of items(); track org.id) {
@@ -286,6 +294,7 @@ const EMPTY_ADDRESS: Omit<BuyerAddress, "organizationId"> = {
     .pager { display: flex; gap: var(--space-sm); align-items: center; justify-content: flex-end; margin-top: var(--space-sm); }
     .error { color: var(--color-danger); }
     .reviews { margin-bottom: var(--space-md); }
+    .export { margin-top: var(--space-sm); font-size: var(--font-size-caption); color: var(--text-secondary); }
     .danger { color: var(--color-danger); }
     .num { text-align: right; white-space: nowrap; }
     .ledger small { display: block; color: var(--text-secondary); }
@@ -315,6 +324,9 @@ export class OrganizationsPageComponent implements OnInit {
   readonly creditReviews = signal<CreditReviewItem[]>([]);
   readonly credit = signal<{ position: CreditPosition; available: number | null; entries: ReceivableEntry[] } | null>(null);
   receivable = { kind: "payment", amount: 0, reference: "", note: "" };
+  readonly exportKinds = ["customers", "sales", "receipts"] as const;
+  exportFrom = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  exportTo = new Date().toISOString().slice(0, 10);
   inviteForm = { email: "", displayName: "", role: "admin", spendingLimit: null as number | null };
   readonly inviteNotice = signal("");
 
@@ -434,6 +446,19 @@ export class OrganizationsPageComponent implements OnInit {
       this.inviteNotice.set(r.created ? "operator.org.invitedNew" : "operator.org.invitedExisting");
       this.inviteForm = { email: "", displayName: "", role: "purchaser", spendingLimit: null };
       this.open(id);
+    });
+  }
+
+  download(kind: "customers" | "sales" | "receipts"): void {
+    const from = new Date(`${this.exportFrom}T00:00:00`).toISOString();
+    const to = new Date(`${this.exportTo}T23:59:59`).toISOString();
+    this.run(this.api.exportAccounting(kind, from, to), (blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `misa-${kind}-${this.exportFrom}-${this.exportTo}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
     });
   }
 

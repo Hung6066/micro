@@ -58,6 +58,23 @@ internal static class CommerceCreditEndpoints
         })
         .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersUpdate);
 
+        // MISA AMIS import files: customers, sales (shipped company orders) and receipts, as CSV.
+        commerce.MapGet("/admin/accounting/export/{kind}", async (string kind, HttpContext context, DateTimeOffset? from, DateTimeOffset? to) =>
+        {
+            var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);
+            if (string.IsNullOrWhiteSpace(tenantKey)) return Results.Forbid();
+            if (!CommerceAccountingExport.Kinds.Contains(kind)) return Problem(StatusCodes.Status404NotFound, "unknown_export");
+            var end = to ?? DateTimeOffset.UtcNow;
+            var start = from ?? end.AddDays(-31);
+            if (start >= end || end - start > TimeSpan.FromDays(366))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["from"] = ["The period must be positive and at most one year."] });
+            if (context.RequestServices.GetService<CommerceAccountingExport>() is not { } export) return Problem(StatusCodes.Status503ServiceUnavailable, "export_needs_database");
+            var csv = await export.ExportAsync(tenantKey, kind, start, end, context.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8",
+                $"misa-{kind}-{start:yyyyMMdd}-{end:yyyyMMdd}.csv");
+        })
+        .RequireAuthorization(CommerceAuthorizationPolicies.OperatorFulfill, AuthorizationPolicyNames.Permissions.CommerceOrdersView);
+
         commerce.MapGet("/admin/credit-reviews", async (HttpContext context, ICommerceOrderPersistence orders) =>
         {
             var tenantKey = CommerceHttpExtensions.ResolveCommerceTenant(context);

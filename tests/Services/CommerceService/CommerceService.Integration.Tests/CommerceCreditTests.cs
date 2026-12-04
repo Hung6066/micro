@@ -120,3 +120,60 @@ public sealed class CommerceCreditTests : IAsyncLifetime
         public Task<CommerceDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
     }
 }
+
+public sealed class CommerceAccountingExportTests : IAsyncLifetime
+{
+    private const string Tenant = "tenant-ex";
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder()
+        .WithImage("postgres:16-alpine").WithDatabase("commerceexport").WithUsername("testuser").WithPassword("testpass123!").WithCleanUp(true).Build();
+    private Factory factory = null!;
+
+    public async Task InitializeAsync()
+    {
+        await container.StartAsync();
+        factory = new Factory(container.GetConnectionString());
+        await using var db = factory.CreateDbContext();
+        await db.Database.MigrateAsync();
+    }
+
+    public Task DisposeAsync() => container.DisposeAsync().AsTask();
+
+    [Fact]
+    public async Task Exports_customers_sales_lines_with_vat_and_receipts_for_misa()
+    {
+        var organizations = new PostgresCommerceOrganizationPersistence(factory);
+        var org = (await organizations.CreateAsync(new BuyerOrganizationSnapshot(Guid.Empty, Tenant, "KH-1", "CÔNG TY TNHH TÂM AN, CN HN", "0109973247",
+            "active", "standard", "net30", 100_000_000m, "VND", null, null, "0109973247", default, default)))!;
+        await organizations.UpsertAddressAsync(new BuyerAddressSnapshot(Guid.Empty, Tenant, org.Id, "billing", "HQ", "", "", "Số 60 LK5", "Đại Thanh", "Hà Nội", true, true));
+        var orders = new PostgresCommerceOrderPersistence(factory);
+        var id = Guid.NewGuid();
+        var order = new CommerceOrderSnapshot(id, Tenant, "buyer-1", "pending", 1_080_000m, DateTimeOffset.UtcNow,
+            [new CommerceOrderLineSnapshot(Guid.NewGuid(), "FX-MANGO", "Xoài sấy", 10, 54_000m, "bag"), new CommerceOrderLineSnapshot(Guid.NewGuid(), "FX-PINE", "Thơm sấy", 10, 54_000m, "bag")],
+            "VND", 0.08m, 80_000m, new CommerceOrderPurchaseDetails("PO-77", "", ""), org.Id);
+        await orders.SaveOrderAndOutboxAsync(order, new CommerceOrderPlacedV1(Guid.NewGuid(), 1, order.CreatedAt, id, Tenant, "buyer-1", order.TotalAmount, []));
+        await orders.UpdateOrderStatusAsync(id, Tenant, "confirmed", "pending");
+        await orders.UpdateOrderStatusAsync(id, Tenant, "shipped", "confirmed");
+        await new CommerceReceivablesStore(factory).RecordAsync(Tenant, org.Id, CommerceReceivableKinds.Payment, -1_080_000m, "UNC-9", "=thu tiền", "operator", DateTimeOffset.UtcNow);
+
+        var export = new CommerceAccountingExport(factory);
+        var from = DateTimeOffset.UtcNow.AddDays(-1);
+        var to = DateTimeOffset.UtcNow.AddDays(1);
+        var customers = await export.ExportAsync(Tenant, "customers", from, to);
+        var sales = await export.ExportAsync(Tenant, "sales", from, to);
+        var receipts = await export.ExportAsync(Tenant, "receipts", from, to);
+
+        customers.Should().StartWith("﻿").And.Contain("0109973247,\"CÔNG TY TNHH TÂM AN, CN HN\",0109973247,\"Số 60 LK5, Đại Thanh, Hà Nội\",net30,30,100000000,active");
+        var saleRows = sales.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
+        saleRows.Should().HaveCount(2);
+        saleRows.Should().OnlyContain(row => row.Contains("Bán hàng theo PO PO-77") && row.Contains(",8,"));
+        // Field 14: the quoted company name holds one comma, so a plain split shifts by one.
+        saleRows.Select(row => decimal.Parse(row.Split(',')[14], System.Globalization.CultureInfo.InvariantCulture)).Sum().Should().Be(80_000m, "line VAT adds up to the order VAT");
+        receipts.Should().Contain("UNC-9").And.Contain("1080000").And.Contain("'=thu tiền", "a leading = is neutralised");
+    }
+
+    private sealed class Factory(string connectionString) : IDbContextFactory<CommerceDbContext>
+    {
+        public CommerceDbContext CreateDbContext() => new(new DbContextOptionsBuilder<CommerceDbContext>().UseNpgsql(connectionString).Options);
+        public Task<CommerceDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
+    }
+}
