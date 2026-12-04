@@ -249,7 +249,7 @@ export const buyerTranslations = {
     ,"buyer.store.buyNow": "Mua ngay"
     ,"buyer.store.assurance.quality": "Sấy khép kín, giữ trọn vị ngọt tự nhiên"
     ,"buyer.store.assurance.tracking": "Theo dõi trạng thái đơn hàng trong tài khoản"
-    ,"buyer.store.assurance.support": "Hỗ trợ đặt hàng qua hotline 1900 6366"
+    ,"buyer.store.assurance.support": "Hỗ trợ đặt hàng qua hotline 0912450440"
     ,"buyer.store.specs": "Thông số sản phẩm"
     ,"buyer.store.packSize": "Quy cách"
     ,"buyer.store.unit": "Đơn vị bán"
@@ -275,7 +275,7 @@ export const buyerTranslations = {
     ,"buyer.store.trust.export": "OEM & xuất khẩu"
     ,"buyer.store.trust.exportBody": "Nhận in nhãn riêng và đơn hàng xuất khẩu"
     ,"buyer.store.trust.support": "Hỗ trợ tận tâm"
-    ,"buyer.store.trust.supportBody": "Gọi hotline 1900 6366 để được tư vấn"
+    ,"buyer.store.trust.supportBody": "Gọi hotline 0912450440 để được tư vấn"
   },
   "en-US": {
     "buyer.search.placeholder": "Search mango, pineapple, passion fruit...",
@@ -527,7 +527,7 @@ export const buyerTranslations = {
     ,"buyer.store.buyNow": "Buy now"
     ,"buyer.store.assurance.quality": "Closed-loop drying keeps the natural sweetness"
     ,"buyer.store.assurance.tracking": "Track every order from your account"
-    ,"buyer.store.assurance.support": "Ordering help on hotline 1900 6366"
+    ,"buyer.store.assurance.support": "Ordering help on hotline 0912450440"
     ,"buyer.store.specs": "Specifications"
     ,"buyer.store.packSize": "Pack size"
     ,"buyer.store.unit": "Sales unit"
@@ -553,6 +553,6 @@ export const buyerTranslations = {
     ,"buyer.store.trust.export": "OEM & export"
     ,"buyer.store.trust.exportBody": "Private label and export orders welcome"
     ,"buyer.store.trust.support": "Dedicated support"
-    ,"buyer.store.trust.supportBody": "Call 1900 6366 for advice"
+    ,"buyer.store.trust.supportBody": "Call 0912450440 for advice"
   }
 } as const;
