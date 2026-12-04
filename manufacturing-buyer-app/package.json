@@ -6,7 +6,8 @@
   "scripts": {
     "start": "ng serve --port 4205",
     "build": "ng build",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "test": "ng test"
   },
   "dependencies": {
     "@angular/animations": "^21.2.25",
