@@ -258,20 +258,10 @@ builder.Services.AddIdempotency(builder.Configuration);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                // Keep the gateway limiter configurable. A single admin/IAM
-                // route loads several read endpoints in parallel; the old
-                // hard-coded 100 requests/minute caused legitimate navigation
-                // to receive 429s and made the UI appear intermittently down.
-                // Authentication endpoints retain their stricter named policy.
-                PermitLimit = builder.Configuration.GetValue("RateLimiting:MaxRequestsPerIp", 1000),
-                Window = TimeSpan.FromMinutes(builder.Configuration.GetValue("RateLimiting:WindowMinutes", 1)),
-                QueueLimit = builder.Configuration.GetValue("RateLimiting:QueueLimit", 25),
-            }));
+    // Per client IP, plus per credential (token or BFF session) so one token cannot spread over many IPs.
+    // A single admin/IAM route loads several read endpoints in parallel: keep the limits configurable
+    // (an old hard-coded 100/min made the UI look intermittently down). Auth endpoints keep their stricter policy.
+    options.GlobalLimiter = His.Hope.ApiGateway.GatewayRateLimitPartitions.Create(builder.Configuration);
 });
 
 var requireGatewayHttps = builder.Configuration.GetValue(HisHopeConfigurationKeys.Gateway.RequireHttps, false);
