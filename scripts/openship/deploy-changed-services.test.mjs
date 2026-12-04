@@ -33,7 +33,7 @@ const services = [
 
 test("a shared .NET library change deploys every service that references it, identityservice first", () => {
   const changed = changedServices(["src/Shared/Contracts/His.Hope.Contracts/Events/OrderPlaced.cs"], services);
-  assert.deepEqual(changed, ["identityservice", "commerceservice", "contentservice", "manufacturingservice"]);
+  assert.deepEqual(changed, ["identityservice", "manufacturingservice", "commerceservice", "contentservice"]);
 });
 
 test("a service-only change deploys just that service", () => {
