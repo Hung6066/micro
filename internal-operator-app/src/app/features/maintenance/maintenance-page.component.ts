@@ -1,14 +1,16 @@
-import { DatePipe } from "@angular/common";
+import { DatePipe, NgTemplateOutlet } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { forkJoin } from "rxjs";
+import { Observable, forkJoin, shareReplay, tap } from "rxjs";
 import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
   HisHopeTabsComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
 } from "@his-hope/frontend-foundation/ui";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeMaintenanceWorkOrderDto, HisHopeMachineTelemetryDto, HisHopeManufacturingMachineDto, HisHopeManufacturingDowntimeDto, HisHopeMaintenancePlanDto, HisHopeMachineCalibrationDto } from "@his-hope/frontend-foundation/contracts";
@@ -25,20 +27,19 @@ import { EntityPickerComponent, EntityPickerSearch } from "../../core/components
 import { machinePickerLabel } from "../../core/utils/picker-labels";
 import { ServerPagedList } from "../../core/utils/server-paged-list";
 
+type MaintenanceTab = "work-orders" | "machines" | "plans" | "downtime" | "history";
+
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, ConcurrencyConflictNoticeComponent, ListPagerComponent, EntityPickerComponent],
+  imports: [RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, ConcurrencyConflictNoticeComponent, ListPagerComponent, EntityPickerComponent, NgTemplateOutlet, HIS_HOPE_TAB_PANEL_IMPORTS],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.maintenanceTitle' | hhTranslate: 'Machine maintenance'" [subtitle]="pageSubtitle" />
-      <hh-tabs [label]="'operator.tabs.maintenance' | hhTranslate: 'Maintenance sections'"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'work-orders'" [class.active]="activeTab === 'work-orders'" (click)="selectTab('work-orders')">{{ 'customerPortal.maintenanceQueue' | hhTranslate: 'Work orders' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'machines'" [class.active]="activeTab === 'machines'" (click)="selectTab('machines')">{{ 'customerPortal.machine' | hhTranslate: 'Machines' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'plans'" [class.active]="activeTab === 'plans'" (click)="selectTab('plans')">{{ 'customerPortal.maintenancePlans' | hhTranslate: 'Plans & calibration' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'downtime'" [class.active]="activeTab === 'downtime'" (click)="selectTab('downtime')">{{ 'customerPortal.downtimeControl' | hhTranslate: 'Downtime control' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'history'" [class.active]="activeTab === 'history'" (click)="selectTab('history')">{{ 'customerPortal.maintenance' | hhTranslate: 'Maintenance history' }}</button></hh-tabs>
-      @if (loading) {
-        <hh-state kind="loading" [message]="'customerPortal.loadingMaintenance' | hhTranslate: 'Loading maintenance…'" />
-      } @else if (error) {
-        <hh-state kind="error" [message]="error" />
-      } @else {
-        <section class="section form-section" [class.tab-panel--hidden]="activeTab !== 'work-orders'">
+      <hh-tabs [label]="'operator.tabs.maintenance' | hhTranslate: 'Maintenance sections'" [controller]="tabs"><button hhTab="work-orders">{{ 'customerPortal.maintenanceQueue' | hhTranslate: 'Work orders' }}</button><button hhTab="machines">{{ 'customerPortal.machine' | hhTranslate: 'Machines' }}</button><button hhTab="plans">{{ 'customerPortal.maintenancePlans' | hhTranslate: 'Plans & calibration' }}</button><button hhTab="downtime">{{ 'customerPortal.downtimeControl' | hhTranslate: 'Downtime control' }}</button><button hhTab="history">{{ 'customerPortal.maintenance' | hhTranslate: 'Maintenance history' }}</button></hh-tabs>
+      <hh-tab-panel tab="work-orders" [for]="tabs"><ng-template hhTabPanelContent>
+        @if (loadErrors['work-orders']) { <hh-state kind="error" [message]="loadErrors['work-orders']" /> }
+        <section class="section form-section">
           <div class="section-heading">
             <div>
               <p class="eyebrow">{{ 'customerPortal.preventiveMaintenance' | hhTranslate: 'Preventive maintenance' }}</p>
@@ -66,10 +67,14 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
             </label>
             <hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.scheduleMaintenance' | hhTranslate: 'Schedule'" [disabled]="saving" />
           </form>
-          @if (conflict) { <op-concurrency-conflict [busy]="loading" (reload)="reloadAfterConflict()" /> } @else if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+          @if (conflict) { <op-concurrency-conflict [busy]="workOrderList.loading()" (reload)="reloadAfterConflict()" /> } @else if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
         </section>
+        <ng-container [ngTemplateOutlet]="workOrderListSection" />
+      </ng-template></hh-tab-panel>
 
-        <section class="section" [class.tab-panel--hidden]="activeTab !== 'machines'">
+      <hh-tab-panel tab="machines" [for]="tabs"><ng-template hhTabPanelContent>
+        @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+        <section class="section">
           <div class="section-heading">
             <div>
               <p class="eyebrow">{{ 'customerPortal.machineCondition' | hhTranslate: 'Machine condition' }}</p>
@@ -116,8 +121,14 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
             </div>
           }
         </section>
+      </ng-template></hh-tab-panel>
 
-        <section class="section" [class.tab-panel--hidden]="activeTab !== 'plans'">
+      <hh-tab-panel tab="plans" [for]="tabs"><ng-template hhTabPanelContent>
+        @if (tabs.isLoading('plans')) { <hh-state kind="loading" [message]="'customerPortal.loadingMaintenance' | hhTranslate: 'Loading maintenance…'" /> }
+        @else if (loadErrors.plans) { <hh-state kind="error" [message]="loadErrors.plans" /> }
+        @else {
+        @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+        <section class="section">
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.maintenancePlans' | hhTranslate: 'Preventive maintenance plans' }}</p><h2>{{ 'customerPortal.planAndCalibration' | hhTranslate: 'Plans & calibration' }}</h2></div></div>
           <form class="work-order-form" (ngSubmit)="createPlan()"><label for="planMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="planMachine" name="planMachine" [(ngModel)]="planDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="rememberMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label><label>{{ 'customerPortal.planCode' | hhTranslate: 'Plan code' }}<input name="planCode" [(ngModel)]="planDraft.planCode" required /></label><label>{{ 'customerPortal.frequencyDays' | hhTranslate: 'Frequency (days)' }}<input name="frequencyDays" type="number" min="1" [(ngModel)]="planDraft.frequencyDays" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="planNextDue" type="datetime-local" [(ngModel)]="planDraft.nextDueAt" required /></label><label>{{ 'customerPortal.checklist' | hhTranslate: 'Checklist' }}<input name="planChecklist" [(ngModel)]="planDraft.checklist" /></label><hh-action-button kind="primary" icon="add_task" type="submit" [label]="'customerPortal.createPlan' | hhTranslate: 'Create plan'" [disabled]="planBusy" /></form>
           @if (plans.length) { <div class="cards">@for (plan of plans; track plan.id) { <article class="card"><header><strong>{{ plan.planCode }}</strong><span class="status">{{ plan.active ? ('common.active' | hhTranslate: 'Active') : ('common.inactive' | hhTranslate: 'Inactive') }}</span></header><p class="meta">{{ machineLabel(plan.machineId) }} · {{ plan.maintenanceType }} · {{ plan.frequencyDays }} {{ 'customerPortal.days' | hhTranslate: 'days' }}</p><p class="meta">{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}: {{ plan.nextDueAt | date:'medium' }}</p></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noMaintenancePlans' | hhTranslate: 'No maintenance plans.' }}</p> }
@@ -125,8 +136,15 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
           <form class="work-order-form" (ngSubmit)="createCalibration()"><label for="calMachine">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="calMachine" name="calMachine" [(ngModel)]="calibrationDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="onCalibrationMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label><label>{{ 'customerPortal.calibrationType' | hhTranslate: 'Calibration type' }}<input name="calType" [(ngModel)]="calibrationDraft.calibrationType" required /></label><label>{{ 'customerPortal.certificateNumber' | hhTranslate: 'Certificate number' }}<input name="calCert" [(ngModel)]="calibrationDraft.certificateNumber" required /></label><label>{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}<input name="calNextDue" type="datetime-local" [(ngModel)]="calibrationDraft.nextDueAt" required /></label><label>{{ 'customerPortal.provider' | hhTranslate: 'Provider' }}<input name="calProvider" [(ngModel)]="calibrationDraft.provider" /></label><hh-action-button kind="secondary" icon="verified" type="submit" [label]="'customerPortal.recordCalibration' | hhTranslate: 'Record calibration'" [disabled]="calibrationBusy" /></form>
           @if (calibrations.length) { <div class="cards">@for (calibration of calibrations; track calibration.id) { <article class="card"><header><strong>{{ calibration.calibrationType }}</strong><span class="status">{{ calibrationResultLabel(calibration.result) }}</span></header><p class="meta">{{ calibration.certificateNumber }} · {{ calibration.provider || '—' }}</p><p class="meta">{{ 'customerPortal.nextDueAt' | hhTranslate: 'Next due' }}: {{ calibration.nextDueAt | date:'medium' }}</p></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noCalibrations' | hhTranslate: 'No calibration records.' }}</p> }
         </section>
+        }
+      </ng-template></hh-tab-panel>
 
-        <section class="section form-section" [class.tab-panel--hidden]="activeTab !== 'downtime'">
+      <hh-tab-panel tab="downtime" [for]="tabs"><ng-template hhTabPanelContent>
+        @if (tabs.isLoading('downtime')) { <hh-state kind="loading" [message]="'customerPortal.loadingMaintenance' | hhTranslate: 'Loading maintenance…'" /> }
+        @else if (loadErrors.downtime) { <hh-state kind="error" [message]="loadErrors.downtime" /> }
+        @else {
+        @if (actionError) { <p class="action-error" role="alert">{{ actionError }}</p> }
+        <section class="section form-section">
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.downtimeControl' | hhTranslate: 'Downtime control' }}</p><h2>{{ 'customerPortal.recordDowntime' | hhTranslate: 'Record machine downtime' }}</h2></div><span class="count">{{ openDowntimes.length }}</span></div>
           <form class="work-order-form" (ngSubmit)="openDowntime()">
             <label for="downtimeMachineId">{{ 'customerPortal.machine' | hhTranslate: 'Machine' }}<op-entity-picker inputId="downtimeMachineId" name="downtimeMachineId" [(ngModel)]="downtimeDraft.machineId" required [search]="machineSearch" [displayWith]="machineOptionLabel" (selectedChange)="rememberMachine($event)" [placeholder]="'customerPortal.selectMachine' | hhTranslate: 'Select machine'" /></label>
@@ -137,8 +155,17 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
           </form>
           @if (openDowntimes.length) { <div class="cards">@for (downtime of openDowntimes; track downtime.id) { <article class="card"><header><div><strong>{{ machineLabel(downtime.machineId) }}</strong><p class="meta">{{ downtime.reason }} · {{ downtime.startedAt | date:'medium' }}</p></div><span class="status fault">{{ maintenanceStatusLabel(downtime.status) }}</span></header><p class="meta">{{ downtime.notes }}</p><hh-action-button opRequires="manufacturing.maintenance.manage" kind="secondary" icon="play_circle" [label]="'customerPortal.resolveDowntime' | hhTranslate: 'Resolve downtime'" [disabled]="savingDowntime" (pressed)="resolveDowntime(downtime)" /></article> }</div> } @else { <p class="empty">{{ 'customerPortal.noOpenDowntime' | hhTranslate: 'No open downtime.' }}</p> }
         </section>
+        }
+      </ng-template></hh-tab-panel>
 
-        <section class="section" [class.tab-panel--hidden]="activeTab !== 'work-orders' && activeTab !== 'history'">
+      <hh-tab-panel tab="history" [for]="tabs"><ng-template hhTabPanelContent>
+        @if (loadErrors.history) { <hh-state kind="error" [message]="loadErrors.history" /> }
+        <ng-container [ngTemplateOutlet]="workOrderListSection" />
+      </ng-template></hh-tab-panel>
+
+      <!-- The work-order list, shown in both the Work orders and Maintenance history tabs. -->
+      <ng-template #workOrderListSection>
+        <section class="section">
           <div class="section-heading">
             <div>
               <p class="eyebrow">{{ 'customerPortal.maintenanceQueue' | hhTranslate: 'Maintenance queue' }}</p>
@@ -181,13 +208,12 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
             </div>
           }
         </section>
-      }
+      </ng-template>
     </hh-page-layout>
   `,
   styles: [`
     :host { display: block; }
     .section { display: grid; gap: var(--space-md); }
-    .tab-panel--hidden { display: none !important; }
     .form-section { padding: var(--space-md); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-white); }
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
     .heading-actions { display: flex; align-items: center; gap: var(--space-sm); }
@@ -217,9 +243,6 @@ import { ServerPagedList } from "../../core/utils/server-paged-list";
 })
 export class MaintenancePageComponent implements OnInit {
   private readonly confirmService = inject(OperatorConfirmService);
-  activeTab = "work-orders";
-  selectTab(tab: string): void { this.activeTab = tab; this.applyTabVisibility(); this.cdr.markForCheck(); }
-  private applyTabVisibility(): void { /* tab panel visibility is controlled by Angular bindings */ }
   private readonly api = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
@@ -227,12 +250,12 @@ export class MaintenancePageComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
-  loading = true;
   saving = false;
   savingId: string | null = null;
   generating = false;
-  error = "";
   actionError = "";
+  /** Error of the last load of each tab, shown in that tab's body. */
+  loadErrors: Partial<Record<MaintenanceTab, string>> = {};
   /** The last completion hit a work order someone else changed (409 concurrency_conflict). */
   conflict = false;
   tenantLabel: string | null = null;
@@ -270,41 +293,75 @@ export class MaintenancePageComponent implements OnInit {
   planDraft = { machineId: "", planCode: "", maintenanceType: "Preventive", frequencyDays: 30, nextDueAt: new Date(Date.now() + 86400000).toISOString().slice(0, 16), checklist: "" };
   calibrationDraft = { machineId: "", calibrationType: "Scale", certificateNumber: "", nextDueAt: new Date(Date.now() + 31536000000).toISOString().slice(0, 16), provider: "" };
 
+  /** Machine names for the cards (legacy full list), fetched once per tenant by the tabs that show them. */
+  private machineNames$: Observable<HisHopeManufacturingMachineDto[]> | null = null;
+  /** The work-order list loaded for this tenant (it is shared by the Work orders and history tabs). */
+  private workOrdersRequested = false;
+  /**
+   * Each tab loads on first view: Work orders / history (the work-order page and machine names),
+   * Machines (the machine page and its telemetry), Plans & calibration (plans, machine names and the
+   * first machine's calibrations), Downtime (downtimes and machine names). `?tab=` deep-links a tab.
+   */
+  readonly tabs = hisHopeLazyTabs<MaintenanceTab>({
+    tabs: ["work-orders", "machines", "plans", "downtime", "history"],
+    resetOn: this.tenantContext.activeTenantKey$.pipe(tap(() => this.resetTenantData())),
+    loaders: {
+      "work-orders": () => this.loadWorkOrders("work-orders"),
+      machines: () => { this.machineList.load(); },
+      plans: () => this.loadTab("plans", forkJoin({ plans: this.api.getMaintenancePlans(undefined, true), machines: this.machineNames() }).pipe(tap(({ plans, machines }) => {
+        this.plans = plans ?? [];
+        if (!this.calibrationMachineId && machines[0]) this.loadCalibrations(machines[0].id);
+      }))),
+      downtime: () => this.loadTab("downtime", forkJoin({ downtimes: this.api.getMachineDowntimes(), machines: this.machineNames() }).pipe(tap(({ downtimes }) => { this.downtimes = downtimes ?? []; }))),
+      history: () => this.loadWorkOrders("history"),
+    },
+  });
+
   get pageSubtitle(): string { this.i18n.locale(); return this.i18n.t("customerPortal.tenantScope", "Tenant: {{tenant}}", { tenant: this.tenantLabel ?? this.i18n.t("customerPortal.tenantUnknown", "—") }); }
   get openDowntimes(): HisHopeManufacturingDowntimeDto[] { return this.downtimes.filter((x) => x.status === "Open"); }
 
   ngOnInit(): void {
     this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => { this.tenantLabel = label; this.cdr.markForCheck(); });
-    this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
+    this.tabs.start();
   }
 
   /** Re-fetches the work orders so the user sees the version someone else saved, then acts again. */
   reloadAfterConflict(): void {
     this.conflict = false;
     this.actionError = "";
-    this.load();
+    this.workOrderList.load();
   }
 
-  load(): void {
-    this.loading = true; this.error = "";
-    this.machineLabels = {}; this.calibrationMachineId = ""; this.calibrations = []; this.telemetryByMachine = {};
-    this.machineList.load();
-    this.workOrderList.load();
-    forkJoin({ machines: this.api.getMachines(), downtimes: this.api.getMachineDowntimes() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ machines, downtimes }) => {
-        for (const machine of machines ?? []) this.rememberMachine(machine);
-        this.downtimes = downtimes ?? [];
-        this.api.getMaintenancePlans(undefined, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (plans) => { this.plans = plans ?? []; this.cdr.markForCheck(); } });
-        this.loading = false; this.cdr.markForCheck();
-      },
-      error: (error) => { this.error = this.errors.message(error, "customerPortal.maintenanceLoadFailed"); this.loading = false; this.cdr.markForCheck(); },
-    });
+  /** A tenant switch: forget the previous tenant's machine names, calibrations, telemetry and work orders. */
+  private resetTenantData(): void {
+    this.machineLabels = {}; this.machineNames$ = null; this.calibrationMachineId = ""; this.calibrations = []; this.telemetryByMachine = {};
+    this.workOrdersRequested = false; this.loadErrors = {};
+  }
+
+  /** Work orders / history tab: the work-order page (once for both tabs) and the machine names of its cards. */
+  private loadWorkOrders(tab: "work-orders" | "history"): Observable<unknown> {
+    if (!this.workOrdersRequested) { this.workOrdersRequested = true; this.workOrderList.load(); }
+    return this.loadTab(tab, this.machineNames());
+  }
+
+  /** The legacy machine list, for the machine names on cards: one request per tenant, shared by the tabs. */
+  private machineNames(): Observable<HisHopeManufacturingMachineDto[]> {
+    this.machineNames$ ??= this.api.getMachines().pipe(
+      tap({ next: (machines) => { for (const machine of machines ?? []) this.rememberMachine(machine); }, error: () => { this.machineNames$ = null; } }),
+      shareReplay(1),
+    );
+    return this.machineNames$;
+  }
+
+  /** One tab's requests: its load error is cleared first and kept for that tab's body on failure. */
+  private loadTab<T>(tab: MaintenanceTab, request: Observable<T>): Observable<T> {
+    this.loadErrors = { ...this.loadErrors, [tab]: "" };
+    return request.pipe(tap({ next: () => this.cdr.markForCheck(), error: (error) => { this.loadErrors = { ...this.loadErrors, [tab]: this.errors.message(error, "customerPortal.maintenanceLoadFailed") }; this.cdr.markForCheck(); } }));
   }
 
   /** A page of machine cards arrived: remember their names and fetch each one's latest telemetry. */
   private machinesLoaded(machines: HisHopeManufacturingMachineDto[]): void {
     for (const machine of machines) this.rememberMachine(machine);
-    if (!this.calibrationMachineId && machines[0]) this.loadCalibrations(machines[0].id);
     if (!machines.length) return;
     forkJoin(machines.map((machine) => this.api.getMachineTelemetry(machine.id, 5))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (telemetry) => { this.telemetryByMachine = { ...this.telemetryByMachine, ...Object.fromEntries(machines.map((machine, index) => [machine.id, telemetry[index] ?? []])) }; this.cdr.markForCheck(); },

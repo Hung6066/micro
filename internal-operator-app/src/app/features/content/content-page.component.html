@@ -5,17 +5,18 @@
     [subtitle]="'operator.content.subtitle' | hhTranslate"
   />
 
-  @if (loading()) {
-    <hh-state kind="loading" [message]="'operator.content.loading' | hhTranslate" />
-  } @else if (error()) {
+  <hh-tabs class="content-tabs" label="Content sections" data-testid="content-tabs" [controller]="tabs">
+    <button hhTab="articles">{{ 'operator.content.tab.articles' | hhTranslate }}</button>
+    <button hhTab="inquiries">{{ 'operator.content.tab.inquiries' | hhTranslate }}</button>
+    <button hhTab="media">{{ 'operator.content.tab.media' | hhTranslate }}</button>
+  </hh-tabs>
+  @if (error()) {
     <hh-state kind="error" [message]="error() | hhTranslate" />
-  } @else {
-    <hh-tabs class="content-tabs" label="Content sections" data-testid="content-tabs">
-      <button role="tab" type="button" [attr.aria-selected]="activeTab() === 'articles'" [class.active]="activeTab() === 'articles'" (click)="selectTab('articles')">{{ 'operator.content.tab.articles' | hhTranslate }}</button>
-      <button role="tab" type="button" [attr.aria-selected]="activeTab() === 'inquiries'" [class.active]="activeTab() === 'inquiries'" (click)="selectTab('inquiries')">{{ 'operator.content.tab.inquiries' | hhTranslate }}</button>
-      <button role="tab" type="button" [attr.aria-selected]="activeTab() === 'media'" [class.active]="activeTab() === 'media'" (click)="selectTab('media')">{{ 'operator.content.tab.media' | hhTranslate }}</button>
-    </hh-tabs>
-    @if (activeTab() === 'articles') {
+  }
+  <hh-tab-panel tab="articles" [for]="tabs"><ng-template hhTabPanelContent>
+    @if (tabs.isLoading('articles')) {
+      <hh-state kind="loading" [message]="'operator.content.loading' | hhTranslate" />
+    } @else {
         <div class="content-grid">
           <section class="content-list">
             <div class="content-list__head">
@@ -105,7 +106,11 @@
           </form>
         </div>
     }
-    @if (activeTab() === 'inquiries') {
+  </ng-template></hh-tab-panel>
+  <hh-tab-panel tab="inquiries" [for]="tabs"><ng-template hhTabPanelContent>
+    @if (tabs.isLoading('inquiries')) {
+      <hh-state kind="loading" [message]="'operator.content.loading' | hhTranslate" />
+    } @else {
         @if (!inquiries().length) {
           <hh-state kind="empty" [message]="'operator.content.emptyInquiries' | hhTranslate" />
         } @else {
@@ -133,7 +138,11 @@
           </div>
         }
     }
-    @if (activeTab() === 'media') {
+  </ng-template></hh-tab-panel>
+  <hh-tab-panel tab="media" [for]="tabs"><ng-template hhTabPanelContent>
+    @if (tabs.isLoading('media')) {
+      <hh-state kind="loading" [message]="'operator.content.loading' | hhTranslate" />
+    } @else {
         <div class="media-panel">
           <div class="media-panel__head">
             <div>
@@ -179,5 +188,5 @@
           }
         </div>
     }
-  }
+  </ng-template></hh-tab-panel>
 </hh-page-layout>
