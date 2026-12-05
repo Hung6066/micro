@@ -22,6 +22,7 @@ COPY shared/frontend-foundation/forms ./shared/frontend-foundation/forms
 COPY shared/frontend-foundation/i18n ./shared/frontend-foundation/i18n
 COPY shared/frontend-foundation/query ./shared/frontend-foundation/query
 COPY shared/frontend-foundation/ui ./shared/frontend-foundation/ui
+COPY shared/frontend-foundation/presets ./shared/frontend-foundation/presets
 RUN cd shared/frontend-foundation && npm install --legacy-peer-deps --ignore-scripts && npm run build
 WORKDIR /workspace/src/Frontend/his-hope-app
 # Copy the application lockfile and the local workspace dependency before
