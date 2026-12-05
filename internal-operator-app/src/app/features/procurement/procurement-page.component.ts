@@ -93,7 +93,7 @@ type ProcurementTab = "requirements" | "facilities" | "master-data" | "suppliers
         hhPageHeader
         [title]="'customerPortal.procurementTitle' | hhTranslate: 'Procurement'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="purchase-orders.csv" permission="manufacturing.procurement.manage" /><op-print-list list="purchase-orders" permission="manufacturing.procurement.manage" [source]="purchaseOrderPrintSource" [filters]="{ status: purchaseOrderStatusFilter }" [search]="purchaseOrderList.query().search" />
+      ><op-export-csv path="purchase-orders.csv" permission="manufacturing.procurement.manage" /><op-print-list list="purchase-orders" permission="manufacturing.procurement.manage" [source]="purchaseOrderPrintSource" [filters]="{ status: purchaseOrderStatusFilter }" [search]="purchaseOrderList.query().search" /></hh-page-header>
       @if (tabs.active() === "purchase-orders") {
         <section class="workflow-reference" [attr.data-testid]="'procurement-workflow-reference'">
           <h2 class="workflow-reference__title">

@@ -62,7 +62,7 @@ import { isConcurrencyConflict } from "../../core/http/row-version";
         hhPageHeader
         [title]="'customerPortal.inventoryLotsTitle' | hhTranslate: 'Inventory lots'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="lots.csv" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" /><op-print-list list="lots" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" [source]="lotPrintSource" [filters]="{ disposition: dispositionFilter }" [search]="lotQuery.search" />
+      ><op-export-csv path="lots.csv" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" /><op-print-list list="lots" permission="manufacturing.inventory.manage|manufacturing.quality.inspect" [source]="lotPrintSource" [filters]="{ disposition: dispositionFilter }" [search]="lotQuery.search" /></hh-page-header>
       <div class="filters">
         <hh-select [ngModel]="dispositionFilter" (ngModelChange)="onDispositionChange($event)">
           <option value="">{{ "customerPortal.dispositionAll" | hhTranslate: "All dispositions" }}</option>

@@ -44,7 +44,7 @@ const FILTER_LABELS: Record<string, { labelKey: string; label: string }> = {
         [label]="'operator.print.button' | hhTranslate: 'Print / PDF'" />
     </div>
   `,
-  styles: [`.print { display: flex; justify-content: flex-end; margin: 0 0 var(--space-sm, 8px); }`],
+  styles: [`.print { display: inline-flex; }`],
 })
 export class PrintListButtonComponent {
   /** The list, named as its CSV export. */

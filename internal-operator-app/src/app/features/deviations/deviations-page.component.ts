@@ -37,7 +37,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
   imports: [ExportCsvButtonComponent, PrintListButtonComponent, RequiresPermissionDirective, DatePipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, EntityStatusHistoryPanelComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent, EntityPickerComponent, HIS_HOPE_TAB_PANEL_IMPORTS],
   template: `
     <hh-page-layout>
-      <hh-page-header hhPageHeader [title]="'customerPortal.deviationsTitle' | hhTranslate: 'Quality deviations'" [subtitle]="pageSubtitle" /><op-export-csv path="deviations.csv" permission="manufacturing.quality.inspect" /><op-print-list list="deviations" permission="manufacturing.quality.inspect" [source]="deviationPrintSource" [search]="deviationList.query().search" />
+      <hh-page-header hhPageHeader [title]="'customerPortal.deviationsTitle' | hhTranslate: 'Quality deviations'" [subtitle]="pageSubtitle" ><op-export-csv path="deviations.csv" permission="manufacturing.quality.inspect" /><op-print-list list="deviations" permission="manufacturing.quality.inspect" [source]="deviationPrintSource" [search]="deviationList.query().search" /></hh-page-header>
       <section class="workflow-reference" data-testid="deviation-workflow-reference">
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowDeviation" | hhTranslate: "Deviation lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowDeviation' | hhTranslate: 'Deviation lifecycle'" [steps]="referenceWorkflowSteps" />

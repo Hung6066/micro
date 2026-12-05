@@ -24,7 +24,7 @@ import { environment } from "../../../environments/environment";
         [label]="'operator.export.csv' | hhTranslate: 'Export CSV'" />
     </div>
   `,
-  styles: [`.export { display: flex; justify-content: flex-end; margin: 0 0 var(--space-sm, 8px); }`],
+  styles: [`.export { display: inline-flex; }`],
 })
 export class ExportCsvButtonComponent {
   /** Path under /api/v1/manufacturing, e.g. "deviations.csv". */

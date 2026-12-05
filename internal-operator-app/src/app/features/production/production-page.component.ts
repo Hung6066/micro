@@ -85,7 +85,7 @@ type ProductionTab = "orders" | "batches" | "operations" | "recipes";
         hhPageHeader
         [title]="'customerPortal.productionTitle' | hhTranslate: 'Production'"
         [subtitle]="pageSubtitle"
-      /><op-export-csv path="production-orders.csv" permission="manufacturing.production.execute" /><op-print-list list="production-orders" permission="manufacturing.production.execute" [source]="orderPrintSource" [search]="orderList.query().search" /><op-export-csv path="production-batches.csv" permission="manufacturing.production.execute" /><op-print-list list="production-batches" permission="manufacturing.production.execute" [source]="batchPrintSource" [search]="batchList.query().search" />
+      >@if (tabs.active() === "batches") {<op-export-csv path="production-batches.csv" permission="manufacturing.production.execute" /><op-print-list list="production-batches" permission="manufacturing.production.execute" [source]="batchPrintSource" [search]="batchList.query().search" />} @else {<op-export-csv path="production-orders.csv" permission="manufacturing.production.execute" /><op-print-list list="production-orders" permission="manufacturing.production.execute" [source]="orderPrintSource" [search]="orderList.query().search" />}</hh-page-header>
       <section class="workflow-reference" [attr.data-testid]="'production-workflow-reference'">
         <h2 class="workflow-reference__title">
           {{
