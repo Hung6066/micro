@@ -1,9 +1,18 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
 import {
+  Component,
+  provideZonelessChangeDetection,
+  signal,
+} from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
+import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
+import {
+  HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
+  HisHopeDataTableMobilePresentation,
 } from "./his-hope-data-table.component";
+import { HisHopeViewportService } from "./his-hope-viewport.service";
 
 describe("HisHopeDataTableComponent row keys and column resize", () => {
   const column: HisHopeDataTableColumn = { key: "name", label: "Name" };
@@ -74,5 +83,168 @@ describe("HisHopeDataTableComponent row keys and column resize", () => {
 
     document.dispatchEvent(new PointerEvent("pointermove", { clientX: 400 }));
     expect(table.columnWidth(column)).toBe(200);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [HisHopeDataTableComponent, HisHopeDataTableCellDirective],
+  template: `<hh-data-table
+    [columns]="columns"
+    [rows]="rows()"
+    [urlSync]="false"
+    [selection]="true"
+    [mobilePresentation]="presentation()"
+    ><ng-template hhDataTableCell="name" let-row let-value="value"
+      ><b class="custom-name">{{ value }}!</b></ng-template
+    ></hh-data-table
+  >`,
+})
+class TableHostComponent {
+  readonly columns: HisHopeDataTableColumn[] = [
+    { key: "name", label: "Name", sortable: true },
+    { key: "createdAt", label: "Created", format: "date", sortable: true },
+  ];
+  readonly rows = signal<Record<string, unknown>[]>([
+    { id: 1, name: "Bravo", createdAt: "2026-02-01T00:00:00Z" },
+    { id: 2, name: "Alpha", createdAt: "2026-01-01T00:00:00Z" },
+    { id: 3, name: "Charlie", createdAt: "2026-03-01T00:00:00Z" },
+  ]);
+  readonly presentation = signal<HisHopeDataTableMobilePresentation>("auto");
+}
+
+describe("HisHopeDataTableComponent rendering", () => {
+  function create(compact: boolean) {
+    const compactState = signal(compact);
+    TestBed.configureTestingModule({
+      imports: [TableHostComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        {
+          provide: HisHopeViewportService,
+          useValue: {
+            compact: compactState.asReadonly(),
+            mediumOrSmaller: compactState.asReadonly(),
+            matches: () => compactState.asReadonly(),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(TableHostComponent);
+    fixture.detectChanges();
+    const debug = fixture.debugElement.query(
+      By.directive(HisHopeDataTableComponent),
+    );
+    return {
+      fixture,
+      compactState,
+      table: debug.componentInstance as HisHopeDataTableComponent,
+      element: debug.nativeElement as HTMLElement,
+    };
+  }
+  const bodyNames = (element: HTMLElement) =>
+    Array.from(element.querySelectorAll("tbody tr td:nth-child(2)")).map(
+      (cell) => cell.textContent?.trim(),
+    );
+
+  it("renders only the table on wide viewports and only cards on compact ones", async () => {
+    const { fixture, compactState, element } = create(false);
+    expect(element.querySelector("table")).not.toBeNull();
+    expect(element.querySelector(".hh-data-table__mobile-list")).toBeNull();
+
+    compactState.set(true);
+    await fixture.whenStable();
+    expect(element.querySelector("table")).toBeNull();
+    expect(
+      element.querySelectorAll(".hh-data-table__mobile-item").length,
+    ).toBe(3);
+    expect(
+      element.querySelector(".hh-data-table__mobile-item strong")?.textContent,
+    ).toBe("Bravo");
+
+    fixture.componentInstance.presentation.set("table");
+    await fixture.whenStable();
+    expect(element.querySelector("table")).not.toBeNull();
+    expect(element.querySelector(".hh-data-table__mobile-list")).toBeNull();
+  });
+
+  it("switches compact cards to the table while printing", () => {
+    const { element } = create(true);
+    expect(element.querySelector("table")).toBeNull();
+
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(element.querySelector("table")).not.toBeNull();
+    expect(element.querySelector(".hh-data-table__mobile-list")).toBeNull();
+
+    window.dispatchEvent(new Event("afterprint"));
+    expect(element.querySelector("table")).toBeNull();
+    expect(element.querySelector(".hh-data-table__mobile-list")).not.toBeNull();
+  });
+
+  it("formats cells once and re-sorts only when the sort changes", async () => {
+    const { fixture, table, element } = create(false);
+    const formatDate = spyOn(
+      TestBed.inject(HisHopeI18nService),
+      "formatDate",
+    ).and.callThrough();
+    const pageSlices = spyOn(table.rows(), "slice").and.callThrough();
+
+    for (let pass = 0; pass < 5; pass++) fixture.detectChanges();
+    expect(formatDate).not.toHaveBeenCalled();
+    expect(pageSlices).not.toHaveBeenCalled();
+    expect(bodyNames(element)).toEqual(["Bravo!", "Alpha!", "Charlie!"]);
+
+    table.sortBy("name");
+    await fixture.whenStable();
+    expect(bodyNames(element)).toEqual(["Alpha!", "Bravo!", "Charlie!"]);
+    table.sortBy("name");
+    await fixture.whenStable();
+    expect(bodyNames(element)).toEqual(["Charlie!", "Bravo!", "Alpha!"]);
+    // Sorting reorders rows; display strings are recomputed only for the new
+    // order, not on every pass.
+    formatDate.calls.reset();
+    for (let pass = 0; pass < 5; pass++) fixture.detectChanges();
+    expect(formatDate).not.toHaveBeenCalled();
+
+    fixture.componentInstance.rows.set([
+      { id: 9, name: "Zulu", createdAt: "2026-04-01T00:00:00Z" },
+    ]);
+    await fixture.whenStable();
+    expect(bodyNames(element)).toEqual(["Zulu!"]);
+    expect(formatDate).toHaveBeenCalledTimes(1);
+  });
+
+  it("reflects row and select-all selection in the rendered checkboxes", async () => {
+    const { fixture, table, element } = create(false);
+    const emitted: number[] = [];
+    table.selectionChange.subscribe((rows) => emitted.push(rows.length));
+    const rowBoxes = () =>
+      Array.from(
+        element.querySelectorAll<HTMLInputElement>(
+          "tbody td.hh-data-table__select input",
+        ),
+      ).map((box) => box.checked);
+    const header = () =>
+      element.querySelector<HTMLInputElement>(
+        "thead th.hh-data-table__select input",
+      )!.checked;
+
+    table.toggleRow(table.rows()[1]);
+    await fixture.whenStable();
+    expect(rowBoxes()).toEqual([false, true, false]);
+    expect(header()).toBeFalse();
+    expect(table.hasSelection()).toBeTrue();
+
+    table.toggleAll();
+    await fixture.whenStable();
+    expect(rowBoxes()).toEqual([true, true, true]);
+    expect(header()).toBeTrue();
+    expect(element.querySelector(".hh-data-table__selection")?.textContent).toContain("3 selected");
+
+    table.toggleAll();
+    await fixture.whenStable();
+    expect(rowBoxes()).toEqual([false, false, false]);
+    expect(table.hasSelection()).toBeFalse();
+    expect(emitted).toEqual([1, 3, 0]);
   });
 });

@@ -1,15 +1,16 @@
 import { ActivatedRoute, Router } from "@angular/router";
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
-  ContentChildren,
   Directive,
   DestroyRef,
   EventEmitter,
-  QueryList,
   Renderer2,
   TemplateRef,
   Output,
+  computed,
+  contentChildren,
   effect,
   inject,
   input,
@@ -193,6 +194,35 @@ export function createHisHopeCursorQuery(
 export class HisHopeDataTableCellDirective {
   constructor(readonly template: TemplateRef<unknown>) {}
   key = input.required<string>({ alias: "hhDataTableCell" });
+}
+
+/** Precomputed per-column render state, read by the table header and cells. */
+export interface HisHopeDataTableColumnView {
+  readonly key: string;
+  readonly column: HisHopeDataTableColumn;
+  readonly width: number | null;
+  readonly left: number | null;
+  readonly right: number | null;
+  readonly actions: boolean;
+  readonly template: HisHopeDataTableCellDirective | undefined;
+  readonly sorted: boolean;
+  readonly sortIcon: string;
+  readonly sortPriority: number | null;
+  readonly sortLabel: string;
+}
+
+/**
+ * Precomputed per-row render state: display strings for every visible column,
+ * keyed by column key, plus the row's selection, expansion and edit flags.
+ */
+export interface HisHopeDataTableRowView {
+  readonly key: string;
+  readonly row: Record<string, unknown>;
+  readonly values: Readonly<Record<string, string>>;
+  readonly title: string;
+  readonly selected: boolean;
+  readonly expanded: boolean;
+  readonly editing: boolean;
 }
 
 @Component({
@@ -644,562 +674,547 @@ export class HisHopeDataTableCellDirective {
             <p>{{ emptyMessage() | hhTranslate }}</p>
           </div>
         } @else {
-          <div
-            class="hh-data-table__content"
-            [class.hh-data-table__content--virtualized]="virtualize()"
-            (scroll)="onVirtualScroll($event)"
-          >
-            <table>
-              <caption class="hh-visually-hidden">
-                {{
-                  label() | hhTranslate
-                }}
-              </caption>
-              <thead>
-                <tr>
-                  @if (selection()) {
-                    <th scope="col" class="hh-data-table__select">
+          @if (showCards()) {
+            <div
+              class="hh-data-table__mobile-list"
+              [attr.aria-label]="'common.mobileTableList' | hhTranslate"
+            >
+              @for (view of rowViews(); track view.key) {
+                <article
+                  class="hh-data-table__mobile-item"
+                  [class.hh-data-table__row--clickable]="
+                    rowClickable() || !!detailTemplate()
+                  "
+                  [attr.tabindex]="
+                    (rowClickable() || !!detailTemplate()) && !selection() && !inlineEdit() ? 0 : null
+                  "
+                  [attr.role]="
+                    (rowClickable() || !!detailTemplate()) && !selection() && !inlineEdit() ? 'button' : null
+                  "
+                  [attr.aria-expanded]="detailTemplate() ? view.expanded : null"
+                  (click)="onMobileRowClick(view.row)"
+                  (keydown.enter)="onMobileRowClick(view.row)"
+                  (keydown.space)="$event.preventDefault(); onMobileRowClick(view.row)"
+                >
+                  <header class="hh-data-table__mobile-item-header">
+                    @if (selection()) {
                       <input
                         type="checkbox"
-                        [checked]="allVisibleSelected()"
-                        (change)="toggleAll()"
-                        [attr.aria-label]="'common.selectAllRows' | hhTranslate"
+                        [checked]="view.selected"
+                        (click)="$event.stopPropagation()"
+                        (change)="toggleRow(view.row)"
+                        [attr.aria-label]="
+                          'common.selectRow'
+                            | hhTranslate
+                              : 'Select row ' + view.key
+                              : { row: view.key }
+                        "
                       />
-                    </th>
-                  }
-                  @if (virtualizeColumns() && columnVirtualLeadingWidth() > 0) {
-                    <th
-                      class="hh-data-table__column-spacer"
-                      [style.width.px]="columnVirtualLeadingWidth()"
-                      aria-hidden="true"
-                    ></th>
-                  }
-                  @for (column of renderedColumns(); track column.key) {
-                    <th
-                      scope="col"
-                      [style.text-align]="column.align ?? 'start'"
-                      [style.width.px]="columnWidth(column)"
-                      [class.hh-data-table__actions-column]="
-                        column.key === 'actions'
-                      "
-                      [class.hh-data-table__cell--pin-left]="
-                        column.pinned === 'left'
-                      "
-                      [class.hh-data-table__cell--pin-right]="
-                        column.pinned === 'right'
-                      "
-                      [style.left.px]="pinnedOffset(column, 'left')"
-                      [style.right.px]="pinnedOffset(column, 'right')"
-                      [attr.draggable]="column.reorderable !== false"
-                      (dragstart)="beginColumnDrag(column.key)"
-                      (dragover)="$event.preventDefault()"
-                      (drop)="dropColumn(column.key)"
-                    >
-                      @if (column.sortable) {
+                    }
+                    <strong>{{ view.title }}</strong>
+                    @if (inlineEdit()) {
+                      @if (view.editing) {
                         <button
                           type="button"
-                          class="hh-data-table__sort"
-                          (click)="sortBy(column.key, $event)"
-                          [attr.aria-label]="sortLabel(column)"
-                          [attr.aria-pressed]="sortStates().some(item => item.key === column.key)"
+                          class="hh-button hh-button--secondary hh-button--small"
+                          (click)="cancelEdit(); $event.stopPropagation()"
                         >
-                          {{ column.label }}
-                          <span
-                            class="material-icons hh-data-table__sort-icon"
-                            aria-hidden="true"
-                            >{{ sortIcon(column.key) }}</span
-                          >
-                          @if (sortPriority(column.key); as priority) {
-                            <span class="hh-data-table__sort-priority">{{
-                              priority
-                            }}</span>
-                          }
+                          {{ "common.cancel" | hhTranslate }}
                         </button>
                       } @else {
-                        {{ column.label }}
+                        <hh-action-button
+                          kind="row"
+                          mode="icon-only"
+                          icon="edit"
+                          [label]="'common.edit' | hhTranslate"
+                          (pressed)="startEdit(view.row)"
+                          (click)="$event.stopPropagation()"
+                        />
                       }
-                      @if (column.reorderable !== false) {
-                        <button
-                          type="button"
-                          class="hh-data-table__reorder"
-                          [attr.aria-label]="
-                            'Reorder ' + column.label + ' column'
-                          "
-                          [attr.title]="'common.reorderColumn' | hhTranslate"
-                          (click)="
-                            moveColumn(column.key, $event.shiftKey ? -1 : 1)
-                          "
-                          (keydown.arrowleft)="
-                            moveColumn(column.key, -1); $event.preventDefault()
-                          "
-                          (keydown.arrowright)="
-                            moveColumn(column.key, 1); $event.preventDefault()
-                          "
+                    }
+                  </header>
+                  <dl class="hh-data-table__mobile-fields">
+                    @for (column of visibleColumns(); track column.key) {
+                      @if (column.key !== mobileTitleKey()) {
+                        <div>
+                          <dt>{{ column.label }}</dt>
+                          <dd>
+                            @if (view.editing && column.editable) {
+                              <hh-table-editor
+                                [type]="column.editor ?? 'text'"
+                                [options]="column.options ?? []"
+                                [value]="draftValue(column.key)"
+                                [ariaLabel]="'Edit ' + column.label"
+                                [invalid]="!!editError(column.key)"
+                                [listId]="'hh-mobile-options-' + column.key"
+                                (valueChange)="
+                                  updateDraftValue(column.key, $event)
+                                "
+                              />
+                              @if (editError(column.key); as message) {
+                                <small
+                                  class="hh-data-table__edit-error"
+                                  role="alert"
+                                  >{{ message }}</small
+                                >
+                              }
+                            } @else if (column.status) {
+                              <hh-status-badge
+                                [status]="view.values[column.key]"
+                                [label]="view.values[column.key]"
+                              />
+                            } @else {
+                              {{ view.values[column.key] }}
+                            }
+                          </dd>
+                        </div>
+                      }
+                    }
+                  </dl>
+                  @if (detailTemplate() && view.expanded) {
+                    <div class="hh-data-table__mobile-detail" role="region">
+                      <ng-container
+                        *ngTemplateOutlet="
+                          detailTemplate()!.template;
+                          context: { $implicit: view.row, row: view.row }
+                        "
+                      />
+                    </div>
+                  }
+                  @if (view.editing) {
+                    <footer class="hh-data-table__mobile-item-actions">
+                      @if (isSaving(view.row)) {
+                        <span class="hh-data-table__saving" role="status"
+                          >Saving...</span
                         >
-                          <span class="material-icons" aria-hidden="true"
-                            >drag_indicator</span
-                          >
-                        </button>
-                        <button
-                          type="button"
-                          class="hh-data-table__resize"
-                          role="separator"
-                          aria-orientation="vertical"
-                          [attr.aria-label]="
-                            'Resize ' + column.label + ' column'
-                          "
-                          [attr.aria-valuenow]="columnWidth(column) ?? 160"
-                          [attr.aria-valuemin]="column.minWidth ?? 96"
-                          [attr.aria-valuemax]="column.maxWidth ?? 640"
-                          [attr.title]="'common.resizeColumn' | hhTranslate"
-                          (pointerdown)="beginColumnResize($event, column)"
-                          (keydown.arrowleft)="
-                            resizeByKeyboard($any($event), column, -8)
-                          "
-                          (keydown.arrowright)="
-                            resizeByKeyboard($any($event), column, 8)
-                          "
-                        ></button>
                       }
-                    </th>
+                      <button
+                        type="button"
+                        class="hh-button hh-button--primary hh-button--small"
+                        [disabled]="hasEditErrors() || isSaving(view.row)"
+                        (click)="saveEdit(view.row); $event.stopPropagation()"
+                      >
+                        {{ "common.save" | hhTranslate }}
+                      </button>
+                    </footer>
                   }
-                  @if (
-                    virtualizeColumns() && columnVirtualTrailingWidth() > 0
-                  ) {
-                    <th
-                      class="hh-data-table__column-spacer"
-                      [style.width.px]="columnVirtualTrailingWidth()"
-                      aria-hidden="true"
-                    ></th>
-                  }
-                  @if (inlineEdit()) {
-                    <th scope="col" class="hh-data-table__edit-actions">
-                      {{ "common.edit" | hhTranslate }}
-                    </th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @if (virtualize() && virtualStart() > 0) {
-                  <tr aria-hidden="true">
-                    <td
-                      [attr.colspan]="
-                        visibleColumns().length +
-                        (selection() ? 1 : 0) +
-                        (inlineEdit() ? 1 : 0)
-                      "
-                      [style.height.px]="virtualStart() * virtualRowHeight()"
-                    ></td>
-                  </tr>
-                }
-                @for (
-                  row of renderedRows();
-                  track rowKeyValue(row);
-                  let rowIndex = $index
-                ) {
-                  <tr
-                    [class.hh-data-table__row--clickable]="rowClickable()"
-                    [attr.tabindex]="rowClickable() ? 0 : null"
-                    [attr.role]="rowClickable() ? 'button' : null"
-                    (click)="onRowClick(row)"
-                    (keydown.enter)="onRowClick(row)"
-                    (keydown.space)="$event.preventDefault(); onRowClick(row)"
-                    [attr.aria-label]="
-                      rowClickable() ? 'Open row ' + rowKeyValue(row) : null
-                    "
-                  >
+                </article>
+              }
+            </div>
+          } @else {
+            <div
+              class="hh-data-table__content"
+              [class.hh-data-table__content--virtualized]="virtualize()"
+              (scroll)="onVirtualScroll($event)"
+            >
+              <table>
+                <caption class="hh-visually-hidden">
+                  {{
+                    label() | hhTranslate
+                  }}
+                </caption>
+                <thead>
+                  <tr>
                     @if (selection()) {
-                      <td class="hh-data-table__select">
+                      <th scope="col" class="hh-data-table__select">
                         <input
                           type="checkbox"
-                          [checked]="isSelected(row)"
-                          (change)="toggleRow(row)"
-                          [attr.aria-label]="
-                            'common.selectRow'
-                              | hhTranslate
-                                : 'Select row ' + rowKeyValue(row)
-                                : { row: rowKeyValue(row) }
-                          "
+                          [checked]="allVisibleSelected()"
+                          (change)="toggleAll()"
+                          [attr.aria-label]="'common.selectAllRows' | hhTranslate"
                         />
-                      </td>
+                      </th>
                     }
-                    @if (
-                      virtualizeColumns() && columnVirtualLeadingWidth() > 0
-                    ) {
-                      <td
+                    @if (virtualizeColumns() && columnVirtualLeadingWidth() > 0) {
+                      <th
                         class="hh-data-table__column-spacer"
                         [style.width.px]="columnVirtualLeadingWidth()"
                         aria-hidden="true"
-                      ></td>
+                      ></th>
                     }
-                    @for (
-                      column of renderedColumns();
-                      track column.key;
-                      let columnIndex = $index
-                    ) {
-                      <td
-                        [style.text-align]="column.align ?? 'start'"
-                        [class.hh-data-table__actions-column]="
-                          column.key === 'actions'
-                        "
+                    @for (col of columnViews(); track col.key) {
+                      <th
+                        scope="col"
+                        [style.text-align]="col.column.align ?? 'start'"
+                        [style.width.px]="col.width"
+                        [class.hh-data-table__actions-column]="col.actions"
                         [class.hh-data-table__cell--pin-left]="
-                          column.pinned === 'left'
+                          col.column.pinned === 'left'
                         "
                         [class.hh-data-table__cell--pin-right]="
-                          column.pinned === 'right'
+                          col.column.pinned === 'right'
                         "
-                        [style.left.px]="pinnedOffset(column, 'left')"
-                        [style.right.px]="pinnedOffset(column, 'right')"
-                        [attr.tabindex]="keyboardNavigation() ? 0 : null"
-                        (keydown)="onCellKeydown($event, rowIndex, columnIndex)"
+                        [style.left.px]="col.left"
+                        [style.right.px]="col.right"
+                        [attr.draggable]="col.column.reorderable !== false"
+                        (dragstart)="beginColumnDrag(col.key)"
+                        (dragover)="$event.preventDefault()"
+                        (drop)="dropColumn(col.key)"
                       >
-                        @if (
-                          columnIndex === 0 &&
-                          (detailTemplate() || treeChildrenKey())
-                        ) {
+                        @if (col.column.sortable) {
                           <button
                             type="button"
-                            class="hh-icon-button hh-icon-button--small"
+                            class="hh-data-table__sort"
+                            (click)="sortBy(col.key, $event)"
+                            [attr.aria-label]="col.sortLabel"
+                            [attr.aria-pressed]="col.sorted"
+                          >
+                            {{ col.column.label }}
+                            <span
+                              class="material-icons hh-data-table__sort-icon"
+                              aria-hidden="true"
+                              >{{ col.sortIcon }}</span
+                            >
+                            @if (col.sortPriority; as priority) {
+                              <span class="hh-data-table__sort-priority">{{
+                                priority
+                              }}</span>
+                            }
+                          </button>
+                        } @else {
+                          {{ col.column.label }}
+                        }
+                        @if (col.column.reorderable !== false) {
+                          <button
+                            type="button"
+                            class="hh-data-table__reorder"
                             [attr.aria-label]="
-                              isExpanded(row) ? 'Collapse row' : 'Expand row'
+                              'Reorder ' + col.column.label + ' column'
                             "
-                            [attr.title]="
-                              isExpanded(row) ? 'Collapse row' : 'Expand row'
-                            "
+                            [attr.title]="'common.reorderColumn' | hhTranslate"
                             (click)="
-                              toggleExpanded(row); $event.stopPropagation()
+                              moveColumn(col.key, $event.shiftKey ? -1 : 1)
+                            "
+                            (keydown.arrowleft)="
+                              moveColumn(col.key, -1); $event.preventDefault()
+                            "
+                            (keydown.arrowright)="
+                              moveColumn(col.key, 1); $event.preventDefault()
                             "
                           >
-                            <span class="material-icons" aria-hidden="true">{{
-                              isExpanded(row) ? "expand_less" : "expand_more"
-                            }}</span>
-                          </button>
-                        }
-                        @if (isEditing(row) && column.editable) {
-                          <hh-table-editor
-                            [type]="column.editor ?? 'text'"
-                            [options]="column.options ?? []"
-                            [value]="draftValue(column.key)"
-                            [ariaLabel]="'Edit ' + column.label"
-                            [invalid]="!!editError(column.key)"
-                            [listId]="'hh-options-' + column.key"
-                            (valueChange)="updateDraftValue(column.key, $event)"
-                          />
-                          @if (editError(column.key); as message) {
-                            <small
-                              class="hh-data-table__edit-error"
-                              role="alert"
-                              >{{ message }}</small
+                            <span class="material-icons" aria-hidden="true"
+                              >drag_indicator</span
                             >
-                          }
-                        } @else {
-                          @if (cellTemplate(column.key); as template) {
-                            <span
-                              class="hh-data-table__cell-template"
-                              [class.hh-data-table__actions-content]="
-                                column.key === 'actions'
-                              "
-                              ><ng-container
-                                *ngTemplateOutlet="
-                                  template.template;
-                                  context: {
-                                    $implicit: row,
-                                    row: row,
-                                    value: cellValue(row, column.key),
-                                  }
-                                "
-                            /></span>
-                          } @else {
-                            {{ cellValue(row, column.key) }}
-                          }
+                          </button>
+                          <button
+                            type="button"
+                            class="hh-data-table__resize"
+                            role="separator"
+                            aria-orientation="vertical"
+                            [attr.aria-label]="
+                              'Resize ' + col.column.label + ' column'
+                            "
+                            [attr.aria-valuenow]="col.width ?? 160"
+                            [attr.aria-valuemin]="col.column.minWidth ?? 96"
+                            [attr.aria-valuemax]="col.column.maxWidth ?? 640"
+                            [attr.title]="'common.resizeColumn' | hhTranslate"
+                            (pointerdown)="beginColumnResize($event, col.column)"
+                            (keydown.arrowleft)="
+                              resizeByKeyboard($any($event), col.column, -8)
+                            "
+                            (keydown.arrowright)="
+                              resizeByKeyboard($any($event), col.column, 8)
+                            "
+                          ></button>
                         }
-                      </td>
+                      </th>
                     }
                     @if (
                       virtualizeColumns() && columnVirtualTrailingWidth() > 0
                     ) {
-                      <td
+                      <th
                         class="hh-data-table__column-spacer"
                         [style.width.px]="columnVirtualTrailingWidth()"
                         aria-hidden="true"
-                      ></td>
+                      ></th>
                     }
                     @if (inlineEdit()) {
-                      <td class="hh-data-table__edit-actions">
-                        <div class="hh-data-table__edit-actions-content">
-                          @if (isEditing(row)) {
-                            @if (isSaving(row)) {
-                              <span class="hh-data-table__saving" role="status"
-                                >Saving...</span
-                              >
-                            }
-                            @if (editErrorMessage(); as message) {
-                              <small
-                                class="hh-data-table__save-error"
-                                role="alert"
-                                >{{ message }}</small
-                              >
-                            }
-                            @if (editErrorMessage()) {
-                              <button
-                                type="button"
-                                class="hh-button hh-button--secondary hh-button--small"
-                                (click)="
-                                  retryEditSave(); $event.stopPropagation()
-                                "
-                              >
-                                {{ "common.retry" | hhTranslate }}
-                              </button>
-                            }
-                            @if (editConflict(); as conflict) {
-                              <small
-                                class="hh-data-table__save-error"
-                                role="alert"
-                                >{{ conflict.message }}</small
-                              >
-                              <button
-                                type="button"
-                                class="hh-button hh-button--secondary hh-button--small"
-                                (click)="
-                                  resolveConflict('latest');
-                                  $event.stopPropagation()
-                                "
-                              >
-                                {{ "common.useLatest" | hhTranslate }}
-                              </button>
-                              <button
-                                type="button"
-                                class="hh-button hh-button--secondary hh-button--small"
-                                (click)="
-                                  resolveConflict('mine');
-                                  $event.stopPropagation()
-                                "
-                              >
-                                {{ "common.keepMine" | hhTranslate }}
-                              </button>
-                              @if (conflict.mergeableFields?.length) {
-                                <button
-                                  type="button"
-                                  class="hh-button hh-button--secondary hh-button--small"
-                                  (click)="
-                                    resolveConflict('merge');
-                                    $event.stopPropagation()
-                                  "
-                                >
-                                  {{ "common.merge" | hhTranslate }}
-                                </button>
-                              }
-                            }
-                            <span
-                              class="hh-data-table__dirty"
-                              [class.hh-data-table__dirty--visible]="
-                                isDirty(row)
-                              "
-                              >{{ isDirty(row) ? "Unsaved changes" : "" }}</span
-                            >
-                            <button
-                              type="button"
-                              class="hh-button hh-button--primary hh-button--small"
-                              [disabled]="hasEditErrors() || isSaving(row)"
-                              (click)="saveEdit(row); $event.stopPropagation()"
-                            >
-                              {{ "common.save" | hhTranslate }}
-                            </button>
-                            <button
-                              type="button"
-                              class="hh-button hh-button--secondary hh-button--small"
-                              (click)="cancelEdit(); $event.stopPropagation()"
-                            >
-                              {{ "common.cancel" | hhTranslate }}
-                            </button>
-                            @if (lastEdit(); as transaction) {
-                              <button
-                                type="button"
-                                class="hh-button hh-button--secondary hh-button--small"
-                                (click)="
-                                  undoEdit(transaction);
-                                  $event.stopPropagation()
-                                "
-                              >
-                                {{ "common.undo" | hhTranslate }}
-                              </button>
-                            }
-                          } @else {
-                            <hh-action-button
-                              kind="row"
-                              mode="icon-only"
-                              icon="edit"
-                              [label]="'common.edit' | hhTranslate"
-                              (pressed)="startEdit(row)"
-                              (click)="$event.stopPropagation()"
-                            />
-                          }
-                        </div>
-                      </td>
+                      <th scope="col" class="hh-data-table__edit-actions">
+                        {{ "common.edit" | hhTranslate }}
+                      </th>
                     }
                   </tr>
-                  @if (isExpanded(row) && detailTemplate()) {
-                    <tr class="hh-data-table__detail-row">
+                </thead>
+                <tbody>
+                  @if (virtualize() && virtualStart() > 0) {
+                    <tr aria-hidden="true">
                       <td
-                        [attr.colspan]="
-                          visibleColumns().length +
-                          (selection() ? 1 : 0) +
-                          (inlineEdit() ? 1 : 0)
-                        "
-                      >
-                        <ng-container
-                          *ngTemplateOutlet="
-                            detailTemplate()!.template;
-                            context: { $implicit: row, row: row }
-                          "
-                        />
-                      </td>
+                        [attr.colspan]="fullColspan()"
+                        [style.height.px]="virtualStart() * virtualRowHeight()"
+                      ></td>
                     </tr>
                   }
-                }
-                @if (virtualize() && virtualEnd() < pagedRows().length) {
-                  <tr aria-hidden="true">
-                    <td
-                      [attr.colspan]="
-                        visibleColumns().length +
-                        (selection() ? 1 : 0) +
-                        (inlineEdit() ? 1 : 0)
-                      "
-                      [style.height.px]="
-                        (pagedRows().length - virtualEnd()) * virtualRowHeight()
-                      "
-                    ></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <div
-            class="hh-data-table__mobile-list"
-            [attr.aria-label]="'common.mobileTableList' | hhTranslate"
-          >
-            @for (row of renderedRows(); track rowKeyValue(row)) {
-              <article
-                class="hh-data-table__mobile-item"
-                [class.hh-data-table__row--clickable]="
-                  rowClickable() || !!detailTemplate()
-                "
-                [attr.tabindex]="
-                  (rowClickable() || !!detailTemplate()) && !selection() && !inlineEdit() ? 0 : null
-                "
-                [attr.role]="
-                  (rowClickable() || !!detailTemplate()) && !selection() && !inlineEdit() ? 'button' : null
-                "
-                [attr.aria-expanded]="detailTemplate() ? isExpanded(row) : null"
-                (click)="onMobileRowClick(row)"
-                (keydown.enter)="onMobileRowClick(row)"
-                (keydown.space)="$event.preventDefault(); onMobileRowClick(row)"
-              >
-                <header class="hh-data-table__mobile-item-header">
-                  @if (selection()) {
-                    <input
-                      type="checkbox"
-                      [checked]="isSelected(row)"
-                      (click)="$event.stopPropagation()"
-                      (change)="toggleRow(row)"
+                  @for (
+                    view of rowViews();
+                    track view.key;
+                    let rowIndex = $index
+                  ) {
+                    <tr
+                      [class.hh-data-table__row--clickable]="rowClickable()"
+                      [attr.tabindex]="rowClickable() ? 0 : null"
+                      [attr.role]="rowClickable() ? 'button' : null"
+                      (click)="onRowClick(view.row)"
+                      (keydown.enter)="onRowClick(view.row)"
+                      (keydown.space)="$event.preventDefault(); onRowClick(view.row)"
                       [attr.aria-label]="
-                        'common.selectRow'
-                          | hhTranslate
-                            : 'Select row ' + rowKeyValue(row)
-                            : { row: rowKeyValue(row) }
+                        rowClickable() ? 'Open row ' + view.key : null
                       "
-                    />
-                  }
-                  <strong>{{ mobileItemTitle(row) }}</strong>
-                  @if (inlineEdit()) {
-                    @if (isEditing(row)) {
-                      <button
-                        type="button"
-                        class="hh-button hh-button--secondary hh-button--small"
-                        (click)="cancelEdit(); $event.stopPropagation()"
-                      >
-                        {{ "common.cancel" | hhTranslate }}
-                      </button>
-                    } @else {
-                      <hh-action-button
-                        kind="row"
-                        mode="icon-only"
-                        icon="edit"
-                        [label]="'common.edit' | hhTranslate"
-                        (pressed)="startEdit(row)"
-                        (click)="$event.stopPropagation()"
-                      />
-                    }
-                  }
-                </header>
-                <dl class="hh-data-table__mobile-fields">
-                  @for (column of visibleColumns(); track column.key) {
-                    @if (column.key !== mobileTitleKey()) {
-                      <div>
-                        <dt>{{ column.label }}</dt>
-                        <dd>
-                          @if (isEditing(row) && column.editable) {
-                            <hh-table-editor
-                              [type]="column.editor ?? 'text'"
-                              [options]="column.options ?? []"
-                              [value]="draftValue(column.key)"
-                              [ariaLabel]="'Edit ' + column.label"
-                              [invalid]="!!editError(column.key)"
-                              [listId]="'hh-mobile-options-' + column.key"
-                              (valueChange)="
-                                updateDraftValue(column.key, $event)
+                    >
+                      @if (selection()) {
+                        <td class="hh-data-table__select">
+                          <input
+                            type="checkbox"
+                            [checked]="view.selected"
+                            (change)="toggleRow(view.row)"
+                            [attr.aria-label]="
+                              'common.selectRow'
+                                | hhTranslate
+                                  : 'Select row ' + view.key
+                                  : { row: view.key }
+                            "
+                          />
+                        </td>
+                      }
+                      @if (
+                        virtualizeColumns() && columnVirtualLeadingWidth() > 0
+                      ) {
+                        <td
+                          class="hh-data-table__column-spacer"
+                          [style.width.px]="columnVirtualLeadingWidth()"
+                          aria-hidden="true"
+                        ></td>
+                      }
+                      @for (
+                        col of columnViews();
+                        track col.key;
+                        let columnIndex = $index
+                      ) {
+                        <td
+                          [style.text-align]="col.column.align ?? 'start'"
+                          [class.hh-data-table__actions-column]="col.actions"
+                          [class.hh-data-table__cell--pin-left]="
+                            col.column.pinned === 'left'
+                          "
+                          [class.hh-data-table__cell--pin-right]="
+                            col.column.pinned === 'right'
+                          "
+                          [style.left.px]="col.left"
+                          [style.right.px]="col.right"
+                          [attr.tabindex]="keyboardNavigation() ? 0 : null"
+                          (keydown)="onCellKeydown($event, rowIndex, columnIndex)"
+                        >
+                          @if (
+                            columnIndex === 0 &&
+                            (detailTemplate() || treeChildrenKey())
+                          ) {
+                            <button
+                              type="button"
+                              class="hh-icon-button hh-icon-button--small"
+                              [attr.aria-label]="
+                                view.expanded ? 'Collapse row' : 'Expand row'
                               "
+                              [attr.title]="
+                                view.expanded ? 'Collapse row' : 'Expand row'
+                              "
+                              (click)="
+                                toggleExpanded(view.row); $event.stopPropagation()
+                              "
+                            >
+                              <span class="material-icons" aria-hidden="true">{{
+                                view.expanded ? "expand_less" : "expand_more"
+                              }}</span>
+                            </button>
+                          }
+                          @if (view.editing && col.column.editable) {
+                            <hh-table-editor
+                              [type]="col.column.editor ?? 'text'"
+                              [options]="col.column.options ?? []"
+                              [value]="draftValue(col.key)"
+                              [ariaLabel]="'Edit ' + col.column.label"
+                              [invalid]="!!editError(col.key)"
+                              [listId]="'hh-options-' + col.key"
+                              (valueChange)="updateDraftValue(col.key, $event)"
                             />
-                            @if (editError(column.key); as message) {
+                            @if (editError(col.key); as message) {
                               <small
                                 class="hh-data-table__edit-error"
                                 role="alert"
                                 >{{ message }}</small
                               >
                             }
-                          } @else if (column.status) {
-                            <hh-status-badge
-                              [status]="displayValue(row, column.key)"
-                              [label]="displayValue(row, column.key)"
-                            />
                           } @else {
-                            {{ cellValue(row, column.key) }}
+                            @if (col.template; as template) {
+                              <span
+                                class="hh-data-table__cell-template"
+                                [class.hh-data-table__actions-content]="col.actions"
+                                ><ng-container
+                                  *ngTemplateOutlet="
+                                    template.template;
+                                    context: {
+                                      $implicit: view.row,
+                                      row: view.row,
+                                      value: view.values[col.key],
+                                    }
+                                  "
+                              /></span>
+                            } @else {
+                              {{ view.values[col.key] }}
+                            }
                           }
-                        </dd>
-                      </div>
+                        </td>
+                      }
+                      @if (
+                        virtualizeColumns() && columnVirtualTrailingWidth() > 0
+                      ) {
+                        <td
+                          class="hh-data-table__column-spacer"
+                          [style.width.px]="columnVirtualTrailingWidth()"
+                          aria-hidden="true"
+                        ></td>
+                      }
+                      @if (inlineEdit()) {
+                        <td class="hh-data-table__edit-actions">
+                          <div class="hh-data-table__edit-actions-content">
+                            @if (view.editing) {
+                              @if (isSaving(view.row)) {
+                                <span class="hh-data-table__saving" role="status"
+                                  >Saving...</span
+                                >
+                              }
+                              @if (editErrorMessage(); as message) {
+                                <small
+                                  class="hh-data-table__save-error"
+                                  role="alert"
+                                  >{{ message }}</small
+                                >
+                              }
+                              @if (editErrorMessage()) {
+                                <button
+                                  type="button"
+                                  class="hh-button hh-button--secondary hh-button--small"
+                                  (click)="
+                                    retryEditSave(); $event.stopPropagation()
+                                  "
+                                >
+                                  {{ "common.retry" | hhTranslate }}
+                                </button>
+                              }
+                              @if (editConflict(); as conflict) {
+                                <small
+                                  class="hh-data-table__save-error"
+                                  role="alert"
+                                  >{{ conflict.message }}</small
+                                >
+                                <button
+                                  type="button"
+                                  class="hh-button hh-button--secondary hh-button--small"
+                                  (click)="
+                                    resolveConflict('latest');
+                                    $event.stopPropagation()
+                                  "
+                                >
+                                  {{ "common.useLatest" | hhTranslate }}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="hh-button hh-button--secondary hh-button--small"
+                                  (click)="
+                                    resolveConflict('mine');
+                                    $event.stopPropagation()
+                                  "
+                                >
+                                  {{ "common.keepMine" | hhTranslate }}
+                                </button>
+                                @if (conflict.mergeableFields?.length) {
+                                  <button
+                                    type="button"
+                                    class="hh-button hh-button--secondary hh-button--small"
+                                    (click)="
+                                      resolveConflict('merge');
+                                      $event.stopPropagation()
+                                    "
+                                  >
+                                    {{ "common.merge" | hhTranslate }}
+                                  </button>
+                                }
+                              }
+                              <span
+                                class="hh-data-table__dirty"
+                                [class.hh-data-table__dirty--visible]="
+                                  isDirty(view.row)
+                                "
+                                >{{ isDirty(view.row) ? "Unsaved changes" : "" }}</span
+                              >
+                              <button
+                                type="button"
+                                class="hh-button hh-button--primary hh-button--small"
+                                [disabled]="hasEditErrors() || isSaving(view.row)"
+                                (click)="saveEdit(view.row); $event.stopPropagation()"
+                              >
+                                {{ "common.save" | hhTranslate }}
+                              </button>
+                              <button
+                                type="button"
+                                class="hh-button hh-button--secondary hh-button--small"
+                                (click)="cancelEdit(); $event.stopPropagation()"
+                              >
+                                {{ "common.cancel" | hhTranslate }}
+                              </button>
+                              @if (lastEdit(); as transaction) {
+                                <button
+                                  type="button"
+                                  class="hh-button hh-button--secondary hh-button--small"
+                                  (click)="
+                                    undoEdit(transaction);
+                                    $event.stopPropagation()
+                                  "
+                                >
+                                  {{ "common.undo" | hhTranslate }}
+                                </button>
+                              }
+                            } @else {
+                              <hh-action-button
+                                kind="row"
+                                mode="icon-only"
+                                icon="edit"
+                                [label]="'common.edit' | hhTranslate"
+                                (pressed)="startEdit(view.row)"
+                                (click)="$event.stopPropagation()"
+                              />
+                            }
+                          </div>
+                        </td>
+                      }
+                    </tr>
+                    @if (view.expanded && detailTemplate()) {
+                      <tr class="hh-data-table__detail-row">
+                        <td
+                          [attr.colspan]="fullColspan()"
+                        >
+                          <ng-container
+                            *ngTemplateOutlet="
+                              detailTemplate()!.template;
+                              context: { $implicit: view.row, row: view.row }
+                            "
+                          />
+                        </td>
+                      </tr>
                     }
                   }
-                </dl>
-                @if (detailTemplate() && isExpanded(row)) {
-                  <div class="hh-data-table__mobile-detail" role="region">
-                    <ng-container
-                      *ngTemplateOutlet="
-                        detailTemplate()!.template;
-                        context: { $implicit: row, row: row }
-                      "
-                    />
-                  </div>
-                }
-                @if (isEditing(row)) {
-                  <footer class="hh-data-table__mobile-item-actions">
-                    @if (isSaving(row)) {
-                      <span class="hh-data-table__saving" role="status"
-                        >Saving...</span
-                      >
-                    }
-                    <button
-                      type="button"
-                      class="hh-button hh-button--primary hh-button--small"
-                      [disabled]="hasEditErrors() || isSaving(row)"
-                      (click)="saveEdit(row); $event.stopPropagation()"
-                    >
-                      {{ "common.save" | hhTranslate }}
-                    </button>
-                  </footer>
-                }
-              </article>
-            }
-          </div>
+                  @if (virtualize() && virtualEnd() < pagedRows().length) {
+                    <tr aria-hidden="true">
+                      <td
+                        [attr.colspan]="fullColspan()"
+                        [style.height.px]="
+                          (pagedRows().length - virtualEnd()) * virtualRowHeight()
+                        "
+                      ></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
           @if (mobileLoadMore()) {
             <section class="hh-data-table__mobile-load-more" aria-live="polite">
               <span>{{ mobileLoadedCount() }} of {{ mobileTotalLabel() }}</span>
@@ -1372,7 +1387,7 @@ export class HisHopeDataTableCellDirective {
         overflow: auto;
       }
       .hh-data-table__mobile-list {
-        display: none;
+        display: grid;
       }
       .hh-data-table__mobile-item {
         display: grid;
@@ -2135,12 +2150,6 @@ export class HisHopeDataTableCellDirective {
         }
       }
       @media (max-width: 600px) {
-        .hh-data-table--mobile-list .hh-data-table__content {
-          display: none;
-        }
-        .hh-data-table--mobile-list .hh-data-table__mobile-list {
-          display: grid;
-        }
         .hh-data-table__mobile-fields > div {
           grid-template-columns: 1fr;
           gap: var(--space-xxs);
@@ -2149,7 +2158,6 @@ export class HisHopeDataTableCellDirective {
       @media print {
         .hh-data-table__toolbar,
         .hh-data-table__pagination,
-        .hh-data-table__mobile-list,
         .hh-data-table__edit-actions,
         .hh-data-table__reorder,
         .hh-data-table__resize {
@@ -2246,10 +2254,8 @@ export class HisHopeDataTableComponent {
    * name or a function. Defaults to `id`, then `key`, then object identity.
    */
   readonly rowKey = input<HisHopeDataTableRowKey | null>(null);
-  @ContentChildren(HisHopeDataTableCellDirective)
-  readonly cellTemplates!: QueryList<HisHopeDataTableCellDirective>;
-  @ContentChildren(HisHopeDataTableDetailDirective)
-  readonly detailTemplates!: QueryList<HisHopeDataTableDetailDirective>;
+  readonly cellTemplates = contentChildren(HisHopeDataTableCellDirective);
+  readonly detailTemplates = contentChildren(HisHopeDataTableDetailDirective);
 
   @Output() readonly retry = new EventEmitter<void>();
   @Output() readonly pageChange = new EventEmitter<number>();
@@ -2354,8 +2360,16 @@ export class HisHopeDataTableComponent {
   private resizeStartX = 0;
   private resizeStartWidth = 0;
   private previousEditRow: Record<string, unknown> | null = null;
-  private selectAllPages = false;
+  /** "Select all pages" mode; `excludedRows` then lists the opted-out keys. */
+  private readonly selectAllPages = signal(false);
   private readonly excludedRows = new Set<string>();
+  /**
+   * Bumped whenever `selectedRows` or `excludedRows` change, so computed
+   * selection state (row flags, header checkbox, count) re-evaluates.
+   */
+  private readonly selectionRevision = signal(0);
+  /** True between `beforeprint` and `afterprint`; print always uses the table. */
+  private readonly printing = signal(false);
   private lastSaveRequest: HisHopeTableEditSaveRequest | null = null;
   private lastConflict: HisHopeTableEditConflict | null = null;
   private readonly router = inject(Router, { optional: true });
@@ -2365,6 +2379,7 @@ export class HisHopeDataTableComponent {
   private readonly viewport = inject(HisHopeViewportService);
   private readonly renderer = inject(Renderer2);
   private readonly document = inject(DOCUMENT);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private resizeListenerCleanups: Array<() => void> = [];
   private readonly rowIdentityKeys = new WeakMap<object, string>();
   private nextRowIdentity = 0;
@@ -2396,13 +2411,16 @@ export class HisHopeDataTableComponent {
     effect(() => {
       const incoming = this.selectionState();
       if (!incoming) return;
-      this.selectAllPages =
-        incoming.scope === "all" && incoming.selectedKeys.length === 0;
+      this.selectAllPages.set(
+        incoming.scope === "all" && incoming.selectedKeys.length === 0,
+      );
       this.selectedRows.clear();
       this.excludedRows.clear();
       incoming.selectedKeys.forEach((key) => this.selectedRows.add(key));
       incoming.excludedKeys.forEach((key) => this.excludedRows.add(key));
+      this.markSelectionChanged();
     });
+    effect(() => this.warnAboutUnformattedColumns(this.columns()));
     effect(() => {
       const conflict = this.editConflict();
       if (conflict && conflict !== this.lastConflict) {
@@ -2434,10 +2452,32 @@ export class HisHopeDataTableComponent {
         replaceUrl: true,
       });
     });
+    this.listenForPrint();
     this.destroyRef.onDestroy(() => {
       if (this.searchTimer) clearTimeout(this.searchTimer);
       this.detachColumnResizeListeners();
     });
+  }
+
+  /**
+   * Only one layout is rendered, and print styles are written for the table.
+   * Switch to the table before the browser lays out the print copy; the
+   * explicit check makes the swap land synchronously, also without Zone.js.
+   */
+  private listenForPrint(): void {
+    const view = this.document.defaultView;
+    if (!view) return;
+    const setPrinting = (printing: boolean) => {
+      if (this.printing() === printing) return;
+      const wasCards = this.showCards();
+      this.printing.set(printing);
+      if (wasCards !== this.showCards()) this.changeDetector.detectChanges();
+    };
+    const cleanups = [
+      this.renderer.listen(view, "beforeprint", () => setPrinting(true)),
+      this.renderer.listen(view, "afterprint", () => setPrinting(false)),
+    ];
+    this.destroyRef.onDestroy(() => cleanups.forEach((cleanup) => cleanup()));
   }
 
   onSearchInput(event: Event): void {
@@ -2469,14 +2509,11 @@ export class HisHopeDataTableComponent {
     });
   }
 
-  configuredColumns(): HisHopeDataTableColumn[] {
-    this.warnAboutUnformattedColumns();
-    return this.columns();
-  }
+  readonly configuredColumns = computed(() => this.columns());
 
-  private warnAboutUnformattedColumns(): void {
+  private warnAboutUnformattedColumns(columns: HisHopeDataTableColumn[]): void {
     if (!isDevMode()) return;
-    for (const column of this.columns()) {
+    for (const column of columns) {
       if (column.computed || column.format) continue;
       const looksLikeDate = /(At|Date|Timestamp)$/.test(column.key);
       const looksLikeReference = /Id$/.test(column.key) && column.key !== "id";
@@ -2489,14 +2526,23 @@ export class HisHopeDataTableComponent {
       );
     }
   }
-  visibleColumns(): HisHopeDataTableColumn[] {
-    const hidden = this.localHiddenColumns().length
+  private readonly columnsByKey = computed(
+    () => new Map(this.columns().map((column) => [column.key, column])),
+  );
+  private readonly hiddenColumnKeys = computed(() =>
+    this.localHiddenColumns().length
       ? this.localHiddenColumns()
-      : this.hiddenColumns();
-    const responsiveVisible = this.responsiveVisibleColumns();
-    const order = this.localColumnOrder().length
+      : this.hiddenColumns(),
+  );
+  private readonly columnOrderKeys = computed(() =>
+    this.localColumnOrder().length
       ? this.localColumnOrder()
-      : this.columnOrder();
+      : this.columnOrder(),
+  );
+  readonly visibleColumns = computed<HisHopeDataTableColumn[]>(() => {
+    const hidden = this.hiddenColumnKeys();
+    const responsiveVisible = this.responsiveVisibleColumns();
+    const order = this.columnOrderKeys();
     const columns = order.length
       ? [...this.columns()].sort(
           (a, b) =>
@@ -2509,10 +2555,15 @@ export class HisHopeDataTableComponent {
         (!this.isResponsiveHidden(column) ||
           responsiveVisible.includes(column.key)),
     );
-  }
-  renderedColumns(): HisHopeDataTableColumn[] {
+  });
+  private readonly visibleColumnKeys = computed(
+    () => new Set(this.visibleColumns().map((column) => column.key)),
+  );
+  /** Column virtualization window: rendered columns plus spacer widths. */
+  private readonly columnWindow = computed(() => {
     const columns = this.visibleColumns();
-    if (!this.virtualizeColumns() || columns.length < 12) return columns;
+    if (!this.virtualizeColumns() || columns.length < 12)
+      return { columns, leading: 0, trailing: 0 };
     const left = columns.filter((column) => column.pinned === "left");
     const right = columns.filter((column) => column.pinned === "right");
     const middle = columns.filter((column) => !column.pinned);
@@ -2525,44 +2576,20 @@ export class HisHopeDataTableComponent {
       this.columnVirtualStart(),
       Math.max(0, middle.length - slots),
     );
-    return [...left, ...middle.slice(start, start + slots), ...right];
-  }
-  columnVirtualLeadingWidth(): number {
-    if (!this.virtualizeColumns() || this.visibleColumns().length < 12)
-      return 0;
-    const middle = this.visibleColumns().filter((column) => !column.pinned);
-    const left = this.visibleColumns().filter(
-      (column) => column.pinned === "left",
-    ).length;
-    const start = Math.min(
-      this.columnVirtualStart(),
-      Math.max(
-        0,
-        middle.length - (Math.ceil(this.columnVirtualViewport() / 160) + 2),
-      ),
-    );
-    return left ? 0 : start * 160;
-  }
-  columnVirtualTrailingWidth(): number {
-    if (!this.virtualizeColumns() || this.visibleColumns().length < 12)
-      return 0;
-    const columns = this.visibleColumns();
-    const middle = columns.filter((column) => !column.pinned);
-    const left = columns.filter((column) => column.pinned === "left");
-    const right = columns.filter((column) => column.pinned === "right");
-    const slots = Math.max(
-      1,
-      Math.ceil(this.columnVirtualViewport() / 160) + 2,
-    );
-    const start = Math.min(
-      this.columnVirtualStart(),
-      Math.max(0, middle.length - slots),
-    );
-    return Math.max(0, middle.length - start - slots) * 160;
-  }
-  mobileTitleKey(): string {
-    return this.visibleColumns()[0]?.key ?? "";
-  }
+    return {
+      columns: [...left, ...middle.slice(start, start + slots), ...right],
+      leading: left.length ? 0 : start * width,
+      trailing: Math.max(0, middle.length - start - slots) * width,
+    };
+  });
+  readonly renderedColumns = computed(() => this.columnWindow().columns);
+  readonly columnVirtualLeadingWidth = computed(
+    () => this.columnWindow().leading,
+  );
+  readonly columnVirtualTrailingWidth = computed(
+    () => this.columnWindow().trailing,
+  );
+  readonly mobileTitleKey = computed(() => this.visibleColumns()[0]?.key ?? "");
   mobileItemTitle(row: Record<string, unknown>): string {
     return this.cellValue(row, this.mobileTitleKey()) || this.rowKeyValue(row);
   }
@@ -2575,20 +2602,69 @@ export class HisHopeDataTableComponent {
     const parsed = column.width ? Number.parseFloat(column.width) : NaN;
     return Number.isFinite(parsed) ? parsed : null;
   }
+  /** Sticky offsets of the visible pinned columns, by column key. */
+  private readonly pinnedOffsets = computed(() => {
+    const offsets = new Map<string, number>();
+    for (const side of ["left", "right"] as const) {
+      let total = 0;
+      for (const column of this.visibleColumns()) {
+        if (column.pinned !== side) continue;
+        offsets.set(`${side}:${column.key}`, total);
+        total += this.columnWidth(column) ?? 160;
+      }
+    }
+    return offsets;
+  });
   pinnedOffset(
     column: HisHopeDataTableColumn,
     side: "left" | "right",
   ): number | null {
     if (column.pinned !== side) return null;
-    const columns = this.visibleColumns().filter(
-      (item) => item.pinned === side,
-    );
-    const index = columns.findIndex((item) => item.key === column.key);
-    if (index < 0) return null;
-    return columns
-      .slice(0, index)
-      .reduce((total, item) => total + (this.columnWidth(item) ?? 160), 0);
+    return this.pinnedOffsets().get(`${side}:${column.key}`) ?? null;
   }
+  private readonly cellTemplatesByKey = computed(() => {
+    const templates = new Map<string, HisHopeDataTableCellDirective>();
+    for (const template of this.cellTemplates())
+      if (!templates.has(template.key())) templates.set(template.key(), template);
+    return templates;
+  });
+  readonly columnViews = computed<HisHopeDataTableColumnView[]>(() => {
+    const sorts = this.sortStates();
+    const templates = this.cellTemplatesByKey();
+    return this.renderedColumns().map((column) => {
+      const sortIndex = sorts.findIndex((item) => item.key === column.key);
+      return {
+        key: column.key,
+        column,
+        width: this.columnWidth(column),
+        left: this.pinnedOffset(column, "left"),
+        right: this.pinnedOffset(column, "right"),
+        actions: column.key === "actions",
+        template: templates.get(column.key),
+        sorted: sortIndex >= 0,
+        sortIcon: this.sortIcon(column.key),
+        sortPriority: sortIndex < 0 ? null : sortIndex + 1,
+        sortLabel: this.sortLabel(column),
+      };
+    });
+  });
+  /** Column count of a full-width row (spacers, detail rows). */
+  readonly fullColspan = computed(
+    () =>
+      this.visibleColumns().length +
+      (this.selection() ? 1 : 0) +
+      (this.inlineEdit() ? 1 : 0),
+  );
+  /**
+   * Render the card list instead of the table: compact viewport, a list
+   * presentation, and not printing. Only one layout is ever in the DOM.
+   */
+  readonly showCards = computed(
+    () =>
+      this.mobilePresentation() !== "table" &&
+      this.viewport.compact() &&
+      !this.printing(),
+  );
   filterCount(): number {
     return this.localFilterGroups().reduce(
       (count, group) =>
@@ -2823,83 +2899,69 @@ export class HisHopeDataTableComponent {
       columns: this.visibleColumns().map((column) => column.key),
     });
   }
-  totalRows(): number {
-    return this.mode() === "server" && this.totalItems() !== null
+  readonly totalRows = computed(() =>
+    this.mode() === "server" && this.totalItems() !== null
       ? this.totalItems()!
-      : this.rows().length;
-  }
+      : this.rows().length,
+  );
   mobileLoadedCount(): number {
     return this.rows().length;
   }
   mobileTotalLabel(): number | string {
     return this.totalItems() === null ? this.rows().length : this.totalItems()!;
   }
-  sortStates(): HisHopeDataTableSort[] {
+  readonly sortStates = computed<HisHopeDataTableSort[]>(() => {
     const value = this.sort() ?? this.localSort();
     return !value ? [] : Array.isArray(value) ? value : [value];
-  }
+  });
   sortState(): HisHopeDataTableSort | null {
     return this.sortStates()[0] ?? null;
   }
-  pageValue(): number {
-    return this.page() > 1 ? this.page() : this.localPage();
-  }
-  pageSizeValue(): number {
-    return this.pageSize() !== 10 ? this.pageSize() : this.localPageSize();
-  }
-  pageCount(): number {
-    return Math.max(
+  readonly pageValue = computed(() =>
+    this.page() > 1 ? this.page() : this.localPage(),
+  );
+  readonly pageSizeValue = computed(() =>
+    this.pageSize() !== 10 ? this.pageSize() : this.localPageSize(),
+  );
+  readonly pageCount = computed(() =>
+    Math.max(
       1,
       Math.ceil(this.totalRows() / Math.max(1, this.pageSizeValue())),
-    );
-  }
-  cursorPaging(): boolean {
-    return (
+    ),
+  );
+  readonly cursorPaging = computed(
+    () =>
       !!this.query().cursor ||
       this.nextCursor() !== null ||
-      this.previousCursor() !== null
-    );
-  }
+      this.previousCursor() !== null,
+  );
   changeCursor(cursor: string | null): void {
     this.queryChange.emit(createHisHopeCursorQuery(this.query(), cursor));
   }
-  pageStart(): number {
-    return this.totalRows()
-      ? (this.pageValue() - 1) * this.pageSizeValue() + 1
-      : 0;
-  }
-  pageEnd(): number {
-    return Math.min(this.totalRows(), this.pageValue() * this.pageSizeValue());
-  }
-  sortedRows(): Record<string, unknown>[] {
+  readonly pageStart = computed(() =>
+    this.totalRows() ? (this.pageValue() - 1) * this.pageSizeValue() + 1 : 0,
+  );
+  readonly pageEnd = computed(() =>
+    Math.min(this.totalRows(), this.pageValue() * this.pageSizeValue()),
+  );
+  /** Client-side sort; runs once per change of rows or sort terms. */
+  readonly sortedRows = computed<Record<string, unknown>[]>(() => {
     const active = this.sortStates();
     if (this.mode() === "server" || !active.length) return this.rows();
     return [...this.rows()].sort((a, b) =>
       compareRowsBySortTerms(a, b, active),
     );
-  }
-  pagedRows(): Record<string, unknown>[] {
-    const rows = this.flattenTree(this.sortedRows());
-    if (this.mode() === "server" || this.virtualize()) return rows;
-    return rows.slice(
-      (this.pageValue() - 1) * this.pageSizeValue(),
-      this.pageValue() * this.pageSizeValue(),
-    );
-  }
-  private treeDepths = new Map<string, number>();
-  treeDepth(row: Record<string, unknown>): number {
-    return this.treeDepths.get(this.rowKeyValue(row)) ?? 0;
-  }
-  private flattenTree(
-    rows: Record<string, unknown>[],
-  ): Record<string, unknown>[] {
+  });
+  /** Tree rows flattened depth-first, with each row's depth by row key. */
+  private readonly flattenedRows = computed(() => {
+    const rows = this.sortedRows();
     const key = this.treeChildrenKey();
-    if (!key) return rows;
-    this.treeDepths.clear();
+    const depths = new Map<string, number>();
+    if (!key) return { rows, depths };
     const output: Record<string, unknown>[] = [];
     const append = (items: Record<string, unknown>[], depth: number) =>
       items.forEach((item) => {
-        this.treeDepths.set(this.rowKeyValue(item), depth);
+        depths.set(this.rowKeyValue(item), depth);
         output.push(item);
         const children = item[key];
         if (Array.isArray(children))
@@ -2912,26 +2974,65 @@ export class HisHopeDataTableComponent {
           );
       });
     append(rows, 0);
-    return output;
+    return { rows: output, depths };
+  });
+  readonly pagedRows = computed<Record<string, unknown>[]>(() => {
+    const rows = this.flattenedRows().rows;
+    if (this.mode() === "server" || this.virtualize()) return rows;
+    return rows.slice(
+      (this.pageValue() - 1) * this.pageSizeValue(),
+      this.pageValue() * this.pageSizeValue(),
+    );
+  });
+  treeDepth(row: Record<string, unknown>): number {
+    return this.flattenedRows().depths.get(this.rowKeyValue(row)) ?? 0;
   }
-  virtualEnd(): number {
-    return Math.min(
+  readonly virtualWindowSize = computed(() =>
+    Math.max(1, Math.ceil(560 / Math.max(24, this.virtualRowHeight())) + 4),
+  );
+  readonly virtualEnd = computed(() =>
+    Math.min(
       this.pagedRows().length,
       this.virtualStart() + this.virtualWindowSize(),
-    );
-  }
-  virtualWindowSize(): number {
-    return Math.max(
-      1,
-      Math.ceil(560 / Math.max(24, this.virtualRowHeight())) + 4,
-    );
-  }
-  renderedRows(): Record<string, unknown>[] {
+    ),
+  );
+  readonly renderedRows = computed<Record<string, unknown>[]>(() => {
     const rows = this.pagedRows();
     return this.virtualize()
       ? rows.slice(this.virtualStart(), this.virtualEnd())
       : rows;
-  }
+  });
+  /**
+   * Display strings for every visible column of every rendered row. This is
+   * the expensive part (computed columns, date/number formatting), so it only
+   * depends on the rows, the visible columns, the row key and the locale.
+   */
+  private readonly renderedRowCells = computed(() => {
+    const columns = this.visibleColumns();
+    const titleKey = this.mobileTitleKey();
+    return this.renderedRows().map((row) => {
+      const key = this.rowKeyValue(row);
+      const values: Record<string, string> = {};
+      for (const column of columns)
+        values[column.key] = this.formatColumnValue(row, column.key, column);
+      const title =
+        (titleKey in values ? values[titleKey] : this.cellValue(row, titleKey)) ||
+        key;
+      return { key, row, values, title };
+    });
+  });
+  /** Row view-model read by both layouts; flags are cheap to re-derive. */
+  readonly rowViews = computed<HisHopeDataTableRowView[]>(() => {
+    this.selectionRevision();
+    const expanded = this.expandedKeys();
+    const editingKey = this.editingRowKey();
+    return this.renderedRowCells().map((cells) => ({
+      ...cells,
+      selected: this.selectedRows.has(cells.key),
+      expanded: expanded.has(cells.key),
+      editing: editingKey === cells.key,
+    }));
+  });
   onVirtualScroll(event: Event): void {
     const target = event.target as HTMLElement;
     if (this.virtualizeColumns()) {
@@ -2974,7 +3075,13 @@ export class HisHopeDataTableComponent {
     return key;
   }
   cellValue(row: Record<string, unknown>, key: string): string {
-    const column = this.columns().find((item) => item.key === key);
+    return this.formatColumnValue(row, key, this.columnsByKey().get(key));
+  }
+  private formatColumnValue(
+    row: Record<string, unknown>,
+    key: string,
+    column: HisHopeDataTableColumn | undefined,
+  ): string {
     const value = column?.computed
       ? column.computed(row)
       : key
@@ -3022,20 +3129,23 @@ export class HisHopeDataTableComponent {
     return String(value);
   }
   cellTemplate(key: string): HisHopeDataTableCellDirective | undefined {
-    return this.cellTemplates?.find((template) => template.key() === key);
+    return this.cellTemplatesByKey().get(key);
   }
-  detailTemplate(): HisHopeDataTableDetailDirective | null {
-    return this.detailTemplates?.first ?? null;
-  }
+  readonly detailTemplate = computed<HisHopeDataTableDetailDirective | null>(
+    () => this.detailTemplates()[0] ?? null,
+  );
+  private readonly expandedKeys = computed(
+    () => new Set(this.expandedRowKeys()),
+  );
   isExpanded(row: Record<string, unknown>): boolean {
-    return this.expandedRowKeys().includes(this.rowKeyValue(row));
+    return this.expandedKeys().has(this.rowKeyValue(row));
   }
   toggleExpanded(row: Record<string, unknown>): void {
     const rowKey = this.rowKeyValue(row);
     this.rowExpandChange.emit({ rowKey, expanded: !this.isExpanded(row) });
   }
   isColumnVisible(key: string): boolean {
-    return this.visibleColumns().some((column) => column.key === key);
+    return this.visibleColumnKeys().has(key);
   }
   toggleColumn(key: string): void {
     const column = this.columns().find((item) => item.key === key);
@@ -3392,19 +3502,22 @@ export class HisHopeDataTableComponent {
   isSelected(row: Record<string, unknown>): boolean {
     return this.selectedRows.has(this.rowKeyValue(row));
   }
-  allVisibleSelected(): boolean {
+  readonly allVisibleSelected = computed(() => {
+    this.selectionRevision();
+    const rows = this.pagedRows();
     return (
-      this.pagedRows().length > 0 &&
-      (this.selectionScope() === "all" && this.selectAllPages
-        ? this.pagedRows().every(
-            (row) => !this.excludedRows.has(this.rowKeyValue(row)),
-          )
-        : this.pagedRows().every((row) => this.isSelected(row)))
+      rows.length > 0 &&
+      (this.selectionScope() === "all" && this.selectAllPages()
+        ? rows.every((row) => !this.excludedRows.has(this.rowKeyValue(row)))
+        : rows.every((row) => this.isSelected(row)))
     );
+  });
+  private markSelectionChanged(): void {
+    this.selectionRevision.update((revision) => revision + 1);
   }
   toggleRow(row: Record<string, unknown>): void {
     const key = this.rowKeyValue(row);
-    if (this.selectionScope() === "all" && this.selectAllPages) {
+    if (this.selectionScope() === "all" && this.selectAllPages()) {
       this.excludedRows.has(key)
         ? this.excludedRows.delete(key)
         : this.excludedRows.add(key);
@@ -3413,20 +3526,15 @@ export class HisHopeDataTableComponent {
         ? this.selectedRows.delete(key)
         : this.selectedRows.add(key);
     }
+    this.markSelectionChanged();
     this.emitSelection();
     this.emitSelectionState();
   }
   toggleAll(): void {
     if (this.selectionScope() === "all") {
-      if (this.allVisibleSelected()) {
-        this.selectAllPages = false;
-        this.excludedRows.clear();
-        this.selectedRows.clear();
-      } else {
-        this.selectAllPages = true;
-        this.excludedRows.clear();
-        this.selectedRows.clear();
-      }
+      this.selectAllPages.set(!this.allVisibleSelected());
+      this.excludedRows.clear();
+      this.selectedRows.clear();
     } else {
       this.allVisibleSelected()
         ? this.pagedRows().forEach((row) =>
@@ -3436,22 +3544,25 @@ export class HisHopeDataTableComponent {
             this.selectedRows.add(this.rowKeyValue(row)),
           );
     }
+    this.markSelectionChanged();
     this.emitSelection();
     this.emitSelectionState();
   }
   selectedRowsValue(): Record<string, unknown>[] {
     return this.rows().filter((row) =>
-      this.selectionScope() === "all" && this.selectAllPages
+      this.selectionScope() === "all" && this.selectAllPages()
         ? !this.excludedRows.has(this.rowKeyValue(row))
         : this.selectedRows.has(this.rowKeyValue(row)),
     );
   }
-  hasSelection(): boolean {
-    return this.selectAllPages || this.selectedRows.size > 0;
-  }
-  selectionCount(): string | number {
-    return this.selectAllPages ? "all" : this.selectedRows.size;
-  }
+  readonly hasSelection = computed(() => {
+    this.selectionRevision();
+    return this.selectAllPages() || this.selectedRows.size > 0;
+  });
+  readonly selectionCount = computed<string | number>(() => {
+    this.selectionRevision();
+    return this.selectAllPages() ? "all" : this.selectedRows.size;
+  });
   runBulkAction(action: HisHopeBulkAction): void {
     const rows = this.selectedRowsValue();
     action.execute?.(rows);
@@ -3483,7 +3594,7 @@ export class HisHopeDataTableComponent {
   private selectionStateValue(): HisHopeTableSelectionState {
     return {
       scope: this.selectionScope(),
-      selectedKeys: this.selectAllPages ? [] : [...this.selectedRows],
+      selectedKeys: this.selectAllPages() ? [] : [...this.selectedRows],
       excludedKeys: [...this.excludedRows],
       query: this.query(),
     };
