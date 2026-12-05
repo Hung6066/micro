@@ -12,7 +12,10 @@ public static class RabbitConsumerTopology
     private const ushort NotFound = 404;
 
     /// <summary>
-    /// Declares a durable, dead-lettered queue unless it already exists. Returns true when it was created.
+    /// Declares a durable, dead-lettered quorum queue unless it already exists. Returns true when it was created.
+    /// Quorum, not classic: a classic queue lives on one RabbitMQ node and is unavailable while that node is
+    /// down (the three consumer queues were migrated to quorum on 2026-12-05). The type is explicit so it does
+    /// not depend on the vhost's default queue type.
     /// The existence probe runs on its own channel: RabbitMQ closes the channel a failed passive declare ran
     /// on, so probing on <paramref name="channel"/> would make every later call on it fail with the probe's
     /// 404. An existing queue is left as it is, because redeclaring it with different arguments is refused.
@@ -39,6 +42,7 @@ public static class RabbitConsumerTopology
 
         channel.QueueDeclare(queue, durable: true, exclusive: false, autoDelete: false, new Dictionary<string, object>
         {
+            ["x-queue-type"] = "quorum",
             ["x-dead-letter-exchange"] = deadLetterExchange,
             ["x-dead-letter-routing-key"] = deadLetterRoutingKey,
         });

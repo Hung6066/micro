@@ -26,7 +26,8 @@ public class RabbitConsumerTopologyTests
 
         channel.Verify(m => m.QueueDeclare("q", true, false, false,
             It.Is<IDictionary<string, object>>(a => (string)a["x-dead-letter-exchange"] == "dlx"
-                && (string)a["x-dead-letter-routing-key"] == "dlq.q")), Times.Once);
+                && (string)a["x-dead-letter-routing-key"] == "dlq.q"
+                && (string)a["x-queue-type"] == "quorum")), Times.Once);
         probe.Verify(m => m.QueueDeclare(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(),
             It.IsAny<IDictionary<string, object>>()), Times.Never);
         probe.Verify(m => m.Dispose(), Times.Once);
