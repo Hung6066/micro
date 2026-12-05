@@ -12,10 +12,16 @@ public static class RabbitConsumerTopology
     private const ushort NotFound = 404;
 
     /// <summary>
-    /// Declares a durable, dead-lettered quorum queue unless it already exists. Returns true when it was created.
+    /// Declares a durable, dead-lettered quorum queue unless it already exists, and its parking queue
+    /// (<see cref="ParkingQueueName"/>). Returns true when the main queue was created.
     /// Quorum, not classic: a classic queue lives on one RabbitMQ node and is unavailable while that node is
     /// down (the three consumer queues were migrated to quorum on 2026-12-05). The type is explicit so it does
     /// not depend on the vhost's default queue type.
+    /// The parking queue receives what the consumer rejects (<c>nack</c> without requeue). Before it existed
+    /// nothing was bound to the dead-letter exchange and rejected messages were dropped.
+    /// <paramref name="atLeastOnceDeadLettering"/> (saga queues): RabbitMQ keeps a rejected message until the
+    /// parking queue has confirmed it, instead of the default at-most-once dead-lettering. Only applied when the
+    /// queue is created, because queue arguments cannot change in place.
     /// The existence probe runs on its own channel: RabbitMQ closes the channel a failed passive declare ran
     /// on, so probing on <paramref name="channel"/> would make every later call on it fail with the probe's
     /// 404. An existing queue is left as it is, because redeclaring it with different arguments is refused.
@@ -26,37 +32,77 @@ public static class RabbitConsumerTopology
         IModel channel,
         string queue,
         string deadLetterExchange,
-        string deadLetterRoutingKey)
+        string deadLetterRoutingKey,
+        bool atLeastOnceDeadLettering = false)
     {
-        using (var probe = connection.CreateModel())
+        var created = false;
+        if (!QueueExists(connection, queue))
         {
-            try
+            var arguments = new Dictionary<string, object>
             {
-                probe.QueueDeclarePassive(queue);
-                return false;
-            }
-            catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == NotFound)
+                ["x-queue-type"] = "quorum",
+                ["x-dead-letter-exchange"] = deadLetterExchange,
+                ["x-dead-letter-routing-key"] = deadLetterRoutingKey,
+            };
+            if (atLeastOnceDeadLettering)
             {
+                arguments["x-dead-letter-strategy"] = "at-least-once";
+                arguments["x-overflow"] = "reject-publish";
             }
+            channel.QueueDeclare(queue, durable: true, exclusive: false, autoDelete: false, arguments);
+            created = true;
         }
 
-        channel.QueueDeclare(queue, durable: true, exclusive: false, autoDelete: false, new Dictionary<string, object>
+        var parking = ParkingQueueName(queue);
+        if (!QueueExists(connection, parking))
         {
-            ["x-queue-type"] = "quorum",
-            ["x-dead-letter-exchange"] = deadLetterExchange,
-            ["x-dead-letter-routing-key"] = deadLetterRoutingKey,
-        });
-        return true;
+            channel.QueueDeclare(parking, durable: true, exclusive: false, autoDelete: false,
+                new Dictionary<string, object> { ["x-queue-type"] = "quorum" });
+        }
+        channel.QueueBind(parking, deadLetterExchange, deadLetterRoutingKey);
+        return created;
+    }
+
+    /// <summary>Name of the queue that holds the dead letters of <paramref name="queue"/>.</summary>
+    public static string ParkingQueueName(string queue) => queue + ".dlq";
+
+    private static bool QueueExists(IConnection connection, string queue)
+    {
+        using var probe = connection.CreateModel();
+        try
+        {
+            probe.QueueDeclarePassive(queue);
+            return true;
+        }
+        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == NotFound)
+        {
+            return false;
+        }
     }
 
     /// <summary>
-    /// Completes when the connection or channel shuts down, or when <paramref name="stoppingToken"/> fires.
+    /// Completes when the connection or channel shuts down, when the broker cancels
+    /// <paramref name="consumer"/> (basic.cancel, e.g. its queue was deleted), or when
+    /// <paramref name="stoppingToken"/> fires. Without the cancel hook a consumer whose queue was deleted kept
+    /// its connection open and silently received nothing.
     /// </summary>
-    public static Task WaitForShutdownAsync(IConnection connection, IModel channel, CancellationToken stoppingToken)
+    public static Task WaitForShutdownAsync(
+        IConnection connection,
+        IModel channel,
+        CancellationToken stoppingToken,
+        AsyncDefaultBasicConsumer? consumer = null)
     {
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.ConnectionShutdown += (_, _) => closed.TrySetResult();
         channel.ModelShutdown += (_, _) => closed.TrySetResult();
+        if (consumer is not null)
+        {
+            consumer.ConsumerCancelled += (_, _) =>
+            {
+                closed.TrySetResult();
+                return Task.CompletedTask;
+            };
+        }
         if (!connection.IsOpen || channel.IsClosed) closed.TrySetResult();
         stoppingToken.Register(() => closed.TrySetResult());
         return closed.Task;

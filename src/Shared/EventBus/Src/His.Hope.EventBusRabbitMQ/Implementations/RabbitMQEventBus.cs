@@ -231,6 +231,8 @@ public partial class RabbitMQEventBus : IEventBus, IExternalEventPublisher, IAsy
             var queueName = $"{_options.ExchangeName}.{eventName}";
             var queueArgs = new Dictionary<string, object>
             {
+                // Quorum: replicated on every RabbitMQ node (a classic queue lives on one node).
+                ["x-queue-type"] = "quorum",
                 ["x-dead-letter-exchange"] = DlxExchangeName,
                 ["x-dead-letter-routing-key"] = $"dlq.{eventName}"
             };
@@ -240,6 +242,15 @@ public partial class RabbitMQEventBus : IEventBus, IExternalEventPublisher, IAsy
 
         // Declare DLX exchange (if not already declared by DeadLetterConsumer in another service)
         _consumerChannel.ExchangeDeclare(DlxExchangeName, "topic", durable: true);
+
+        // Parking queues: without a queue bound to the DLX, rejected messages were dropped.
+        foreach (var eventName in _eventHandlers.Keys)
+        {
+            var parkingQueueName = $"{_options.ExchangeName}.{eventName}.dlq";
+            _consumerChannel.QueueDeclare(parkingQueueName, durable: true, exclusive: false, autoDelete: false,
+                arguments: new Dictionary<string, object> { ["x-queue-type"] = "quorum" });
+            _consumerChannel.QueueBind(parkingQueueName, DlxExchangeName, $"dlq.{eventName}");
+        }
         _consumerChannel.ExchangeDeclare(RetryExchangeName, "direct", durable: true);
 
         foreach (var eventName in _eventHandlers.Keys)
@@ -250,6 +261,7 @@ public partial class RabbitMQEventBus : IEventBus, IExternalEventPublisher, IAsy
                 var retryRoutingKey = RetryRoutingKey(eventName, retry);
                 var retryQueueArgs = new Dictionary<string, object>
                 {
+                    ["x-queue-type"] = "quorum",
                     ["x-message-ttl"] = (long)RetryDelays[retry - 1].TotalMilliseconds,
                     ["x-dead-letter-exchange"] = _options.ExchangeName,
                     ["x-dead-letter-routing-key"] = eventName

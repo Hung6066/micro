@@ -32,6 +32,11 @@ public sealed partial class PaymentCapturedShipmentConsumer(
             return;
         }
 
+        await RabbitConsumerTopology.RunUntilStoppedAsync(nameof(PaymentCapturedShipmentConsumer), ConsumeAsync, logger, stoppingToken);
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
         var factory = new ConnectionFactory
         {
             HostName = configuration.GetValue("EventBus:HostName", "rabbitmq"),
@@ -44,11 +49,9 @@ public sealed partial class PaymentCapturedShipmentConsumer(
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(SagaMessagingContract.PaymentExchange, ExchangeType.Topic, durable: true, autoDelete: false);
         channel.ExchangeDeclare(DeadLetterExchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        channel.QueueDeclare(Queue, durable: true, exclusive: false, autoDelete: false, arguments: new Dictionary<string, object>
-        {
-            ["x-dead-letter-exchange"] = DeadLetterExchange,
-            ["x-dead-letter-routing-key"] = $"dlq.{SagaMessagingContract.PaymentCaptured}",
-        });
+        // Saga queue: quorum, parking queue, at-least-once dead-lettering.
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(connection, channel, Queue, DeadLetterExchange,
+            $"dlq.{SagaMessagingContract.PaymentCaptured}", atLeastOnceDeadLettering: true);
         channel.QueueBind(Queue, SagaMessagingContract.PaymentExchange, SagaMessagingContract.PaymentCaptured);
         channel.BasicQos(0, 10, false);
 
@@ -119,8 +122,7 @@ public sealed partial class PaymentCapturedShipmentConsumer(
         };
         channel.BasicConsume(Queue, autoAck: false, consumer);
         LogListening(logger, Queue);
-        try { await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken); }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken, consumer);
     }
 
     [LoggerMessage(EventId = 4501, Level = LogLevel.Information, Message = "Payment captured shipment consumer is disabled.")]

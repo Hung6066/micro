@@ -115,6 +115,7 @@ public partial class DeadLetterConsumer<TDbContext> : BackgroundService
         // Declare the DLQ queue with DLX configured (in case of consumer failure)
         var dlqArgs = new Dictionary<string, object>
         {
+            ["x-queue-type"] = "quorum",
             ["x-dead-letter-exchange"] = DlxExchangeName,
             ["x-dead-letter-routing-key"] = "dlq.dead-letter"
         };

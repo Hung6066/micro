@@ -107,29 +107,10 @@ public sealed class TenantProvisioningConsumer(IServiceScopeFactory scopeFactory
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(SagaMessagingContract.IdentityExchange, ExchangeType.Topic, true, false);
         channel.ExchangeDeclare(HisHopeProtocolConstants.Messaging.DeadLetterExchange, ExchangeType.Topic, true, false);
-        var queueExists = true;
-        try
-        {
-            channel.QueueDeclarePassive(queue);
-        }
-        catch (OperationInterruptedException)
-        {
-            queueExists = false;
-        }
-
-        if (queueExists)
-            channel.QueueDeclare(queue, true, false, false);
-        else
-            channel.QueueDeclare(
-                queue,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                arguments: new Dictionary<string, object>
-                {
-                    ["x-dead-letter-exchange"] = HisHopeProtocolConstants.Messaging.DeadLetterExchange,
-                    ["x-dead-letter-routing-key"] = deadLetterRoutingKey
-                });
+        // Quorum queue with a parking queue for rejected messages. An existing queue is not redeclared: a
+        // redeclare without its arguments (the previous code) is refused as inequivalent.
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(connection, channel, queue,
+            HisHopeProtocolConstants.Messaging.DeadLetterExchange, deadLetterRoutingKey, atLeastOnceDeadLettering: true);
         channel.QueueBind(queue, SagaMessagingContract.IdentityExchange, SagaMessagingContract.TenantProvisioningRequested);
         channel.BasicQos(0, 10, false);
         var consumer = new AsyncEventingBasicConsumer(channel);

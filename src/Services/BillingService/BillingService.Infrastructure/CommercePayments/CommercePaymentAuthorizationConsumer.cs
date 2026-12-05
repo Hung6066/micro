@@ -34,6 +34,11 @@ public sealed class CommercePaymentAuthorizationConsumer(
             return;
         }
 
+        await RabbitConsumerTopology.RunUntilStoppedAsync(nameof(CommercePaymentAuthorizationConsumer), ConsumeAsync, logger, stoppingToken);
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
         var factory = new ConnectionFactory
         {
             HostName = configuration.GetValue("EventBus:HostName", "rabbitmq"),
@@ -47,12 +52,9 @@ public sealed class CommercePaymentAuthorizationConsumer(
         using var channel = connection.CreateModel();
         channel.ExchangeDeclare(SagaMessagingContract.PaymentExchange, ExchangeType.Topic, durable: true, autoDelete: false);
         channel.ExchangeDeclare(DeadLetterExchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        channel.QueueDeclare(Queue, durable: true, exclusive: false, autoDelete: false,
-            arguments: new Dictionary<string, object>
-            {
-                ["x-dead-letter-exchange"] = DeadLetterExchange,
-                ["x-dead-letter-routing-key"] = $"dlq.{SagaMessagingContract.PaymentAuthorizationRequested}",
-            });
+        // Saga queue: quorum, parking queue, at-least-once dead-lettering.
+        RabbitConsumerTopology.EnsureDeadLetteredQueue(connection, channel, Queue, DeadLetterExchange,
+            $"dlq.{SagaMessagingContract.PaymentAuthorizationRequested}", atLeastOnceDeadLettering: true);
         channel.QueueBind(Queue, SagaMessagingContract.PaymentExchange, SagaMessagingContract.PaymentAuthorizationRequested);
         channel.BasicQos(0, 10, false);
 
@@ -107,7 +109,6 @@ public sealed class CommercePaymentAuthorizationConsumer(
 
         channel.BasicConsume(Queue, autoAck: false, consumer);
         logger.LogInformation("Commerce payment consumer listening on {Queue}", Queue);
-        try { await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken); }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken, consumer);
     }
 }

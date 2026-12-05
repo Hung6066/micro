@@ -122,6 +122,6 @@ public sealed class ManufacturingEventsConsumer(
         };
         channel.BasicConsume(Queue, false, consumer);
         logger.LogInformation("Manufacturing events consumer listening on {Queue}", Queue);
-        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+        await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken, consumer);
     }
 }

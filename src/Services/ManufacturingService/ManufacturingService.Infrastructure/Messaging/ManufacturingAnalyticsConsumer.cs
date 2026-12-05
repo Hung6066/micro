@@ -154,7 +154,7 @@ public sealed class ManufacturingAnalyticsConsumer(
         ManufacturingMetrics.SetConsumerConnected(Queue, connected: true);
         try
         {
-            await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken);
+            await RabbitConsumerTopology.WaitForShutdownAsync(connection, channel, stoppingToken, consumer);
         }
         finally
         {
