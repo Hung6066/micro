@@ -1,5 +1,4 @@
-import { ApplicationConfig, ErrorHandler, PLATFORM_ID } from "@angular/core";
-import { DOCUMENT } from "@angular/common";
+import { ApplicationConfig, ErrorHandler, inject, provideAppInitializer } from "@angular/core";
 import { provideRouter, withInMemoryScrolling } from "@angular/router";
 import { provideAnimations } from "@angular/platform-browser/animations";
 import {
@@ -20,14 +19,13 @@ import {
   HisHopeI18nService,
   HisHopeLocalizationApiService,
   HIS_HOPE_LOCALIZATION_API_URL,
+  provideHisHopeI18n,
 } from "@his-hope/frontend-foundation/i18n";
 import { routes } from "./app.routes";
 import { authInterceptor } from "./core/services/auth-interceptor.service";
 import { tenantContextInterceptor } from "./core/interceptors/tenant-context.interceptor";
 import { buyerOrganizationInterceptor } from "./core/interceptors/buyer-organization.interceptor";
 import { environment } from "../environments/environment";
-import { buyerTranslations } from "./core/i18n/buyer-translations";
-import { buyerLegalTranslations } from "./core/i18n/buyer-legal-translations";
 
 function defaultRuntimeSource() {
   const browserDefault =
@@ -63,23 +61,18 @@ const runtime = createBuyerRuntimeConfig();
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    {
-      provide: HisHopeI18nService,
-      useFactory: (document: Document, platformId: object) => {
-        const storedLocale = document.defaultView?.localStorage?.getItem("hh-locale");
-        const i18n = new HisHopeI18nService(document, platformId);
-        for (const [locale, translations] of Object.entries(buyerTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        for (const [locale, translations] of Object.entries(buyerLegalTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        i18n.registerLocale("en-US", i18n.dictionaries["en"]);
-        if (storedLocale) i18n.setLocale(storedLocale === "en" ? "en-US" : storedLocale, false);
-        return i18n;
-      },
-      deps: [DOCUMENT, PLATFORM_ID],
-    },
+    // Only the active locale's core dictionary group and the buyer translations are
+    // downloaded; the initializer waits for them before first render.
+    provideHisHopeI18n({
+      namespaces: ["core"],
+      localeAliases: { "en-US": "en" },
+      translations: [() => import("./core/i18n/buyer-app-translations").then((m) => m.buyerAppTranslations)],
+    }),
+    // The buyer's English locale is en-US; a stored "en" (shared with other apps) maps to it.
+    provideAppInitializer(() => {
+      const i18n = inject(HisHopeI18nService);
+      return i18n.locale() === "en" ? i18n.setLocale("en-US", false) : undefined;
+    }),
     {
       provide: HisHopeLocalizationApiService,
       useFactory: (

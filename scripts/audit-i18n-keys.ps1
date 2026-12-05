@@ -6,9 +6,10 @@ param(
 $ErrorActionPreference = "Stop"
 $workspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $featureRoot = Join-Path $workspaceRoot "admin-app\src\app"
+# One directory per locale, one file per namespace group (core, admin, ...).
 $dictionaryPaths = @(
-    (Join-Path $workspaceRoot "shared\frontend-foundation\i18n\src\dictionaries\en.ts"),
-    (Join-Path $workspaceRoot "shared\frontend-foundation\i18n\src\dictionaries\vi-vn.ts")
+    (Join-Path $workspaceRoot "shared\frontend-foundation\i18n\src\dictionaries\en"),
+    (Join-Path $workspaceRoot "shared\frontend-foundation\i18n\src\dictionaries\vi-vn")
 )
 
 $usedKeys = [ordered]@{}
@@ -28,7 +29,7 @@ Get-ChildItem $featureRoot -Recurse -Filter *.ts | ForEach-Object {
 
 $dictionaryText = @{}
 foreach ($path in $dictionaryPaths) {
-    $dictionaryText[$path] = Get-Content $path -Raw
+    $dictionaryText[$path] = (Get-ChildItem -LiteralPath $path -Filter *.ts | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
 }
 
 $missing = @()
@@ -37,7 +38,7 @@ foreach ($key in $usedKeys.Keys) {
     foreach ($path in $dictionaryPaths) {
         if ($dictionaryText[$path] -notmatch "(?m)^\s*$([regex]::Escape($property))\s*:") {
             $missing += [pscustomobject]@{
-                Locale = [IO.Path]::GetFileNameWithoutExtension($path)
+                Locale = Split-Path $path -Leaf
                 Key    = $key
                 Files  = ($usedKeys[$key] | Select-Object -Unique) -join ", "
             }

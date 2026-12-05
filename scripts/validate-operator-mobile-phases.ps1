@@ -89,10 +89,9 @@ Add-Result "P3" "SOP acknowledgment" (($manufacturingComplianceText -match "ackn
 Add-Result "P3" "Business e-signature endpoint" (($manufacturingComplianceText -match "business-signatures") -and ($manufacturingComplianceStoreText -match "SignatureHash") -and ($manufacturingComplianceStoreText -match "BusinessSignature")) "Manufacturing Service exposes an authenticated, immutable business-signature record with integrity hash."
 
 # Phase 2-4: presentation and shared-foundation constraints.
-$enPath = Join-Path $repoRoot "shared/frontend-foundation/i18n/src/dictionaries/en.ts"
-$viPath = Join-Path $repoRoot "shared/frontend-foundation/i18n/src/dictionaries/vi-vn.ts"
-$enText = Read-Text $enPath
-$viText = Read-Text $viPath
+# Foundation dictionaries have one file per namespace group; read every group of a locale.
+$enText = (Get-ChildItem -LiteralPath (Join-Path $repoRoot "shared/frontend-foundation/i18n/src/dictionaries/en") -Filter *.ts | ForEach-Object { Read-Text $_.FullName }) -join "`n"
+$viText = (Get-ChildItem -LiteralPath (Join-Path $repoRoot "shared/frontend-foundation/i18n/src/dictionaries/vi-vn") -Filter *.ts | ForEach-Object { Read-Text $_.FullName }) -join "`n"
 $mobileKeys = [regex]::Matches($htmlText, 'mobile\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 $missing = @($mobileKeys | Where-Object { ($enText -notmatch "(?m)^\s*$_\s*:") -or ($viText -notmatch "(?m)^\s*$_\s*:") })
 $i18nDetail = if ($missing.Count) { "Missing: $($missing -join ', ')" } else { "$($mobileKeys.Count) referenced mobile keys exist in EN and VI." }

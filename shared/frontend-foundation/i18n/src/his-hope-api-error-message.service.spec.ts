@@ -6,7 +6,17 @@ import { HisHopeApiErrorMessageService } from "./his-hope-api-error-message.serv
 describe("HisHopeApiErrorMessageService", () => {
   let service: HisHopeApiErrorMessageService;
 
+  let documentLang = "";
+
+  // These expectations are for the default vi-VN locale; another spec (or the
+  // test page) may have left <html lang="en"> or hh-locale behind. Put the
+  // page language back afterwards for specs that rely on it.
+  afterEach(() => (document.documentElement.lang = documentLang));
+
   beforeEach(() => {
+    documentLang = document.documentElement.lang;
+    localStorage.removeItem("hh-locale");
+    document.documentElement.lang = "";
     TestBed.configureTestingModule({
       providers: [HisHopeI18nService, HisHopeApiErrorMessageService],
     });

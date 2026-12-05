@@ -1,7 +1,12 @@
 import '@angular/compiler';
 import { setupZoneTestEnv } from 'jest-preset-angular/setup-env/zone';
+import { preloadHisHopeDictionaries } from '@his-hope/frontend-foundation/i18n';
 
 setupZoneTestEnv();
+
+// Foundation dictionaries are lazy chunks loaded by the app initializer; load
+// them before the specs so the i18n service resolves texts synchronously.
+beforeAll(() => preloadHisHopeDictionaries());
 
 if (!(window as any).matchMedia) {
   (window as any).matchMedia = (query: string) => ({

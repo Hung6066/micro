@@ -25,6 +25,7 @@ import {
   HisHopeI18nService,
   HisHopeLocalizationApiService,
   HIS_HOPE_LOCALIZATION_API_URL,
+  provideHisHopeI18n,
 } from '@his-hope/frontend-foundation/i18n';
 import { RuntimeConfigService } from '@his-hope/frontend-foundation';
 import { routes } from './app.routes';
@@ -70,6 +71,8 @@ export const appConfig: ApplicationConfig = {
         new HisHopeI18nService(document, platformId),
       deps: [DOCUMENT, PLATFORM_ID],
     },
+    // Dictionaries are lazy chunks; wait for the active locale before first render.
+    provideHisHopeI18n(),
     {
       provide: HisHopeLocalizationApiService,
       useFactory: (

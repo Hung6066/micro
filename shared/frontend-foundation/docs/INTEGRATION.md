@@ -332,14 +332,24 @@ in `localStorage` under `hh-locale`; the built-in dictionaries are `vi-VN` and `
 The `icon` value is intentionally configurable, so a project can use a locale code,
 flag glyph, or another short accessible label while keeping the same interaction.
 
-To extend a built-in dictionary with application-specific keys, pass a custom dictionary to `configure`:
+The built-in dictionaries are split into namespace groups (`core`, `admin`, `customerPortal`,
+`mobile`, `clinical`) and downloaded lazily, only for the active locale. Register the groups
+the app renders and its own translations with `provideHisHopeI18n`; its app initializer waits
+for the active locale before first render:
 
 ```ts
-i18n.configure('vi-VN', {
-  ...hisHopeViVN,
-  patients: { title: 'Bệnh nhân' },
-});
+providers: [
+  provideHisHopeI18n({
+    namespaces: ['core', 'admin'],
+    // App-owned keys, a lazy chunk: { "vi-VN": { "app.key": "..." }, "en-US": { ... } }
+    translations: [() => import('./i18n/app-translations').then((m) => m.appTranslations)],
+  }),
+],
 ```
+
+Lookup order is server translations, app translations, the foundation dictionary, then the
+fallback text. Switching locale downloads the other dictionary first, then re-renders. In unit
+tests, call `preloadHisHopeDictionaries()` once in a global `beforeAll` so texts resolve synchronously.
 
 Use the pipe for visible UI text:
 

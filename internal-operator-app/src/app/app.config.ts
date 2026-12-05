@@ -1,5 +1,4 @@
-import { ApplicationConfig, ErrorHandler, PLATFORM_ID, inject, provideAppInitializer } from "@angular/core";
-import { DOCUMENT } from "@angular/common";
+import { ApplicationConfig, ErrorHandler, inject, provideAppInitializer } from "@angular/core";
 import { provideRouter } from "@angular/router";
 import { provideAnimations } from "@angular/platform-browser/animations";
 import {
@@ -20,6 +19,7 @@ import {
   HisHopeI18nService,
   HisHopeLocalizationApiService,
   HIS_HOPE_LOCALIZATION_API_URL,
+  provideHisHopeI18n,
 } from "@his-hope/frontend-foundation/i18n";
 import { routes } from "./app.routes";
 import { authInterceptor } from "./core/services/auth-interceptor.service";
@@ -30,11 +30,6 @@ import { commerceTenantInterceptor } from "./core/interceptors/commerce-tenant.i
 import { contentTenantInterceptor } from "./core/interceptors/content-tenant.interceptor";
 import { manufacturingTenantInterceptor } from "./core/interceptors/manufacturing-tenant.interceptor";
 import { environment } from "../environments/environment";
-import { operatorContentTranslations } from "./core/i18n/operator-content-translations";
-import { operatorCommerceTranslations } from "./core/i18n/operator-commerce-translations";
-import { operatorGovernanceTranslations } from "./core/i18n/operator-governance-translations";
-import { operatorCommonTranslations } from "./core/i18n/operator-common-translations";
-import { operatorPrintTranslations } from "./core/i18n/operator-print-translations";
 import { CLIENT_TELEMETRY_OPTIONS, ClientTelemetryService } from "./core/services/client-telemetry.service";
 
 function defaultRuntimeSource() {
@@ -73,29 +68,13 @@ const runtime = createInternalOperatorRuntimeConfig();
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    {
-      provide: HisHopeI18nService,
-      useFactory: (document: Document, platformId: object) => {
-        const i18n = new HisHopeI18nService(document, platformId);
-        for (const [locale, translations] of Object.entries(operatorContentTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        for (const [locale, translations] of Object.entries(operatorCommerceTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        for (const [locale, translations] of Object.entries(operatorGovernanceTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        for (const [locale, translations] of Object.entries(operatorCommonTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        for (const [locale, translations] of Object.entries(operatorPrintTranslations)) {
-          i18n.registerTranslations(locale, translations);
-        }
-        return i18n;
-      },
-      deps: [DOCUMENT, PLATFORM_ID],
-    },
+    // Foundation dictionaries and operator translations are lazy chunks of the
+    // active locale only; the initializer waits for them before first render.
+    // scripts/i18n-coverage.mjs reads this namespaces list.
+    provideHisHopeI18n({
+      namespaces: ["core", "customerPortal"],
+      translations: [() => import("./core/i18n/operator-translations").then((m) => m.operatorTranslations)],
+    }),
     {
       provide: HisHopeLocalizationApiService,
       useFactory: (

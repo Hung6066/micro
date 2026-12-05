@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Breaking (i18n):** the foundation dictionaries are no longer in the initial bundle. They are split per locale into namespace groups (`core`, `admin`, `customerPortal`, `mobile`, `clinical`), each a lazy chunk, and only the active locale's groups are downloaded. `hisHopeEn` and `hisHopeViVN` are removed from `@his-hope/frontend-foundation/i18n`. New: `provideHisHopeI18n({ namespaces, translations, localeAliases })` (app initializer waits for the active locale), `HisHopeI18nService.ready()` / `loadLocale()` / `isLocaleAvailable()`, `preloadHisHopeDictionaries()` for unit tests. `setLocale` now returns a promise and switches once the dictionary has loaded. App translations passed to `provideHisHopeI18n` rank between server translations and the foundation dictionary.
 - Added lazy tabs: `hh-tabs` gains `[(activeTab)]` and `[controller]`, the `hhTab` button directive (ids, `aria-controls`, roving `tabindex`), `hh-tab-panel` with `<ng-template hhTabPanelContent>` (rendered only while active, optional `keepAlive`), and the `HisHopeLazyTabs` controller / `hisHopeLazyTabs()` (per-tab loaders run on first view, `reload(tab)`, `resetOn`, `?tab=` sync with `replaceUrl`). Additive; existing `hh-tabs` usage is unchanged.
 - Added ten Ionic-inspired mobile primitives for list loading, refresh, search, sheets, segments, accordion, avatar, date/time and OTP flows.
 - Added centralized `HisHopePermissionService` for permission-aware controls.

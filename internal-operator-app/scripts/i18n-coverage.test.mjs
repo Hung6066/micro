@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkCoverage, extractKeys, findMissing, flattenDictionary } from "./i18n-coverage.mjs";
+import { checkCoverage, extractKeys, findMissing, flattenDictionary, registeredNamespaces } from "./i18n-coverage.mjs";
 
 test("extracts keys from pipes, i18n.t calls and label tables", () => {
   const keys = extractKeys(`
@@ -34,4 +34,10 @@ test("every key the operator app uses has vi-VN and en-US text", async () => {
   assert.ok(used.size > 100, `only ${used.size} keys found: the extraction patterns no longer match the templates`);
   assert.deepEqual(missing["vi-VN"], []);
   assert.deepEqual(missing["en-US"], []);
+});
+
+test("reads the registered foundation groups from provideHisHopeI18n in app.config.ts", () => {
+  const source = `provideHisHopeI18n({\n  namespaces: ["core", 'customerPortal'],\n  translations: [],\n})`;
+  assert.deepEqual(registeredNamespaces(source), ["core", "customerPortal"]);
+  assert.throws(() => registeredNamespaces("export const appConfig = {};"));
 });

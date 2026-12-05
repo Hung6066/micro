@@ -1,9 +1,7 @@
 import {
   ApplicationConfig,
   ErrorHandler,
-  PLATFORM_ID,
 } from "@angular/core";
-import { DOCUMENT } from "@angular/common";
 import { provideRouter } from "@angular/router";
 import { provideAnimations } from "@angular/platform-browser/animations";
 import {
@@ -23,6 +21,7 @@ import {
   HisHopeI18nService,
   HisHopeLocalizationApiService,
   HIS_HOPE_LOCALIZATION_API_URL,
+  provideHisHopeI18n,
 } from "@his-hope/frontend-foundation/i18n";
 import { RuntimeConfigService } from "@his-hope/frontend-foundation";
 import { routes } from "./app.routes";
@@ -57,12 +56,9 @@ const runtime = createAdminRuntimeConfig();
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    {
-      provide: HisHopeI18nService,
-      useFactory: (document: Document, platformId: object) =>
-        new HisHopeI18nService(document, platformId),
-      deps: [DOCUMENT, PLATFORM_ID],
-    },
+    // Only the active locale's core and admin dictionary groups are downloaded;
+    // the initializer waits for them before first render.
+    provideHisHopeI18n({ namespaces: ["core", "admin"] }),
     {
       provide: HisHopeLocalizationApiService,
       useFactory: (

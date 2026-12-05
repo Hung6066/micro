@@ -1,7 +1,8 @@
 // Fails when a translation key used by the operator app has no vi-VN (or en-US) text.
 //
 // A key "has text" for a locale when the operator dictionaries (src/app/core/i18n/*.ts,
-// registered at bootstrap) or the shared foundation dictionaries define it. Without either,
+// loaded at bootstrap) or the foundation dictionary groups the app registers (the
+// provideHisHopeI18n namespaces in src/app/app.config.ts) define it. Without either,
 // the UI shows the English fallback written next to the key, which is what this check prevents
 // on the Vietnamese UI.
 //
@@ -64,6 +65,18 @@ function sourceFiles(directory) {
   return files;
 }
 
+/** Foundation dictionary groups the app registers, read from provideHisHopeI18n({ namespaces }) in app.config.ts. */
+export function registeredNamespaces(appConfigSource) {
+  const match = appConfigSource.match(/provideHisHopeI18n\(\{[\s\S]*?namespaces:\s*\[([^\]]*)\]/);
+  if (!match) throw new Error("app.config.ts: provideHisHopeI18n({ namespaces: [...] }) not found");
+  return [...match[1].matchAll(/["']([A-Za-z]+)["']/g)].map(([, name]) => name);
+}
+
+/** Group file name: customerPortal -> customer-portal. */
+function groupFile(namespace) {
+  return namespace.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
 /** Loads TypeScript dictionary modules by bundling them with esbuild (an Angular build dependency). */
 async function loadTs(entries) {
   const { build } = await import("esbuild");
@@ -94,16 +107,19 @@ export async function checkCoverage() {
   const i18nDirectory = join(appRoot, "src/app/core/i18n");
   const appDictionaryFiles = readdirSync(i18nDirectory).filter((name) => name.endsWith(".ts") && !name.endsWith(".spec.ts")).map((name) => join(i18nDirectory, name));
   const foundationDirectory = join(repoRoot, "shared/frontend-foundation/i18n/src/dictionaries");
-  const [foundationEn, foundationVi, ...appModules] = await loadTs([
-    join(foundationDirectory, "en.ts"),
-    join(foundationDirectory, "vi-vn.ts"),
-    ...appDictionaryFiles,
-  ]);
+  const namespaces = registeredNamespaces(readFileSync(join(appRoot, "src/app/app.config.ts"), "utf8"));
+  const groupPaths = (locale) => namespaces.map((namespace) => join(foundationDirectory, locale, `${groupFile(namespace)}.ts`));
+  const modules = await loadTs([...groupPaths("en"), ...groupPaths("vi-vn"), ...appDictionaryFiles]);
+  const foundationEn = new Set();
+  const foundationVi = new Set();
+  modules.slice(0, namespaces.length).forEach((module) => flattenDictionary(module.dictionary, "", foundationEn));
+  modules.slice(namespaces.length, namespaces.length * 2).forEach((module) => flattenDictionary(module.dictionary, "", foundationVi));
+  const appModules = modules.slice(namespaces.length * 2);
 
   const appKeys = { "vi-VN": new Set(), "en-US": new Set() };
   for (const module of appModules) {
     for (const bundle of Object.values(module)) {
-      if (!bundle || typeof bundle !== "object") continue;
+      if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) continue;
       for (const [locale, translations] of Object.entries(bundle)) {
         const target = appKeys[locale === "en" ? "en-US" : locale];
         if (target) for (const [key, value] of Object.entries(translations)) if (typeof value === "string" && value.trim()) target.add(key);
@@ -115,8 +131,8 @@ export async function checkCoverage() {
     used,
     usedIn,
     missing: {
-      "vi-VN": findMissing(used, appKeys["vi-VN"], flattenDictionary(foundationVi.hisHopeViVN)),
-      "en-US": findMissing(used, appKeys["en-US"], flattenDictionary(foundationEn.hisHopeEn)),
+      "vi-VN": findMissing(used, appKeys["vi-VN"], foundationVi),
+      "en-US": findMissing(used, appKeys["en-US"], foundationEn),
     },
   };
 }
