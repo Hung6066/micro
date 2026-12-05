@@ -224,7 +224,7 @@ function buildNavItems(workspace: OperatorWorkspace): readonly PortalNavItem[] {
   const byId = (ids: readonly string[]) =>
     [...BASE_NAV, ...MANUFACTURING_NAV].filter((item) => ids.includes(item.id));
   if (workspace === "buyer") {
-    return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "users"]);
+    return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "organizations", "customers", "complaints", "users"]);
   }
   return hasManufacturing
     ? byId(["dashboard", "inventory", "production", "procurement", "traceability", "recall", "recipes", "product-specifications", "quality-inspections", "deviations", "capas", "audit", "forecast", "sales-allocation", "maintenance"])
@@ -239,6 +239,7 @@ function buildNavSections(items: readonly PortalNavItem[], workspace: OperatorWo
       { id: "catalog", labelKey: "buyer.nav.catalog", fallback: "Catalog & pricing", items: byId(["products", "master-data"]) },
       { id: "content", labelKey: "operator.content.nav", fallback: "Content", items: byId(["content"]) },
       { id: "sales", labelKey: "customerPortal.salesSection", fallback: "Sales", items: byId(["rfqs", "orders"]) },
+      { id: "customers", labelKey: "operator.nav.customersSection", fallback: "B2B customers", items: byId(["organizations", "customers", "complaints"]) },
       { id: "workspace", labelKey: "customerPortal.identityAdministration", fallback: "Workspace", items: byId(["users"]) },
     ].filter((section) => section.items.length > 0);
   }
