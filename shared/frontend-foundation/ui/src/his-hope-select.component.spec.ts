@@ -60,7 +60,9 @@ describe('HisHopeSelectComponent', () => {
     const pane = document.querySelector('.cdk-overlay-pane') as HTMLElement;
     const panel = document.querySelector('.hh-select__panel') as HTMLElement;
     expect(pane.style.width).toBe('320px');
-    expect(panel.style.width).toBe('100%');
+    // The panel fills the pane through its stylesheet (width: 100%,
+    // border-box), not an inline style, so check the rendered width.
+    expect(getComputedStyle(panel).width).toBe('320px');
   });
 
   it('uses the trigger typography in the detached dropdown overlay', () => {
@@ -75,7 +77,8 @@ describe('HisHopeSelectComponent', () => {
 
     const pane = document.querySelector('.cdk-overlay-pane') as HTMLElement;
     expect(pane.style.fontSize).toBe('12px');
-    expect(pane.style.fontFamily).toBe('Test Sans');
+    // The browser serializes family names that contain spaces with quotes.
+    expect(pane.style.fontFamily).toBe('"Test Sans"');
     expect(pane.style.fontWeight).toBe('600');
     expect(pane.style.lineHeight).toBe('18px');
   });

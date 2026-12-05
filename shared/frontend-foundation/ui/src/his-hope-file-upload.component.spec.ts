@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HisHopeI18nService } from '@his-hope/frontend-foundation/i18n';
 import { HisHopeFileUploadComponent } from './his-hope-file-upload.component';
 
 @Component({
@@ -22,10 +23,21 @@ function fileList(files: File[]): FileList {
 describe('HisHopeFileUploadComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
 
+  let documentLang: string;
+
   beforeEach(() => {
+    documentLang = document.documentElement.lang;
     TestBed.configureTestingModule({ imports: [HostComponent] });
+    // The rejection messages are localized; pin the locale the assertions use
+    // instead of inheriting whatever an earlier spec left behind.
+    TestBed.inject(HisHopeI18nService).setLocale('en', false);
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.removeItem('hh-locale');
+    document.documentElement.lang = documentLang;
   });
 
   it('accepts a file matching the accept pattern and within the size limit', () => {

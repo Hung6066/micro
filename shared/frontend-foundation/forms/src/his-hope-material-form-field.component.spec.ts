@@ -25,10 +25,12 @@ class HostComponent {
 }
 
 describe("HisHopeMaterialFormFieldComponent", () => {
+  afterEach(() => localStorage.removeItem("hh-locale"));
+
   it("renders the shared label and localized required error", () => {
-    const fixture = TestBed.configureTestingModule({
-      imports: [HostComponent],
-    }).createComponent(HostComponent);
+    TestBed.configureTestingModule({ imports: [HostComponent] });
+    TestBed.inject(HisHopeI18nService).setLocale("en", false);
+    const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
 
     const control = fixture.componentInstance.control;
@@ -38,8 +40,11 @@ describe("HisHopeMaterialFormFieldComponent", () => {
     expect(
       fixture.nativeElement.querySelector("mat-label").textContent,
     ).toContain("Name");
+    // The message renders below the Material outline (hh-mat-validation-error),
+    // not inside a mat-error.
     expect(
-      fixture.nativeElement.querySelector("mat-error").textContent,
+      fixture.nativeElement.querySelector("hh-mat-validation-error .hh-field-error")
+        ?.textContent,
     ).toContain("This field is required.");
   });
 

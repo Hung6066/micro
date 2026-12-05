@@ -52,11 +52,24 @@ describe('HisHopeMultiSelectComponent', () => {
     expect(document.querySelector('[role="listbox"]')).toBeTruthy();
   });
 
-  it('shows a count summary once more than two options are selected', () => {
-    fixture.componentInstance.roles = ['admin', 'nurse'];
+  // NgModel writes a new model value to the accessor asynchronously.
+  async function setRoles(roles: string[]): Promise<void> {
+    fixture.componentInstance.roles = roles;
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('lists the selected labels while at most two options are selected', async () => {
+    await setRoles(['admin', 'nurse']);
     const host: HTMLElement = fixture.nativeElement.querySelector('hh-multi-select');
     expect(host.textContent).toContain('Administrator, Nurse');
+  });
+
+  it('shows a count summary once more than two options are selected', async () => {
+    await setRoles(['admin', 'nurse', 'locked']);
+    const host: HTMLElement = fixture.nativeElement.querySelector('hh-multi-select');
+    expect(host.textContent).toContain('3 selected');
   });
 
   it('does not toggle a disabled option', () => {

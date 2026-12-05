@@ -24,10 +24,15 @@ describe('HisHopeDialogService', () => {
     const ref = service.open(TestDialogContentComponent, { data: 'hello', ariaLabel: 'Test dialog' });
     const overlay = TestBed.inject(Overlay);
     expect(overlay).toBeTruthy();
+    // The attached view renders its bindings on the next application tick.
+    TestBed.tick();
+    // panelClass lands on the overlay pane, which also carries the dialog role.
     const panel = document.querySelector('.hh-dialog-cdk-panel');
     expect(panel).toBeTruthy();
-    expect(panel?.parentElement?.getAttribute('aria-label')).toBe('Test dialog');
-    expect(document.body.textContent).toContain('hello');
+    expect(panel?.getAttribute('role')).toBe('dialog');
+    expect(panel?.getAttribute('aria-modal')).toBe('true');
+    expect(panel?.getAttribute('aria-label')).toBe('Test dialog');
+    expect(panel?.textContent).toContain('hello');
     ref.close();
   });
 

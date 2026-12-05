@@ -43,7 +43,9 @@ describe("manufacturing-workflow.registry", () => {
 
     for (const entityType of types) {
       const definition = getManufacturingWorkflowDefinition(entityType);
-      expect(definition.steps.length).toBeGreaterThan(2);
+      // Quality inspection is a two-step flow (Pending -> Pass, Fail is
+      // terminal), matching ManufacturingWorkflowRegistry on the backend.
+      expect(definition.steps.length).toBeGreaterThanOrEqual(2);
       expect(buildManufacturingWorkflowSteps(entityType, labelFor).length).toBe(
         definition.steps.length,
       );

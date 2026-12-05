@@ -21,6 +21,15 @@ describe('HisHopeChipsComponent', () => {
     fixture.detectChanges();
   });
 
+  // NgModel writes a new model value to the accessor asynchronously, so the
+  // chips only render after the pending microtask has run.
+  async function setTags(tags: string[]): Promise<void> {
+    fixture.componentInstance.tags = tags;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   it('adds a chip on Enter and updates the ngModel-bound value', () => {
     const input: HTMLInputElement = fixture.nativeElement.querySelector('.hh-chips__input');
     input.value = 'urgent';
@@ -30,9 +39,8 @@ describe('HisHopeChipsComponent', () => {
     expect(input.value).toBe('');
   });
 
-  it('does not add duplicate chips', () => {
-    fixture.componentInstance.tags = ['urgent'];
-    fixture.detectChanges();
+  it('does not add duplicate chips', async () => {
+    await setTags(['urgent']);
     const input: HTMLInputElement = fixture.nativeElement.querySelector('.hh-chips__input');
     input.value = 'urgent';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -40,9 +48,8 @@ describe('HisHopeChipsComponent', () => {
     expect(fixture.componentInstance.tags).toEqual(['urgent']);
   });
 
-  it('removes a chip when its remove button is clicked', () => {
-    fixture.componentInstance.tags = ['urgent', 'follow-up'];
-    fixture.detectChanges();
+  it('removes a chip when its remove button is clicked', async () => {
+    await setTags(['urgent', 'follow-up']);
     const removeButton: HTMLButtonElement = fixture.nativeElement.querySelector(
       '.hh-chips__remove',
     );
@@ -51,9 +58,8 @@ describe('HisHopeChipsComponent', () => {
     expect(fixture.componentInstance.tags).toEqual(['follow-up']);
   });
 
-  it('removes the last chip on Backspace when the input is empty', () => {
-    fixture.componentInstance.tags = ['urgent', 'follow-up'];
-    fixture.detectChanges();
+  it('removes the last chip on Backspace when the input is empty', async () => {
+    await setTags(['urgent', 'follow-up']);
     const input: HTMLInputElement = fixture.nativeElement.querySelector('.hh-chips__input');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace' }));
     fixture.detectChanges();
