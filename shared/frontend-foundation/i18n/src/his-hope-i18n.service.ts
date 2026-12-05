@@ -1,28 +1,34 @@
 import { DOCUMENT, isPlatformBrowser } from "@angular/common";
-import {
-  ApplicationRef,
-  Inject,
-  Injectable,
-  PLATFORM_ID,
-  inject,
-  signal,
-} from "@angular/core";
+import { Inject, Injectable, PLATFORM_ID, signal } from "@angular/core";
 import { HisHopeTranslationDictionary } from "@his-hope/frontend-foundation/contracts";
 import { hisHopeEn, hisHopeViVN } from "./dictionaries";
 
 export type HisHopeLocale = string;
+
+/** Upper bound on cached Intl formatters; the cache is cleared when exceeded. */
+const HIS_HOPE_FORMATTER_CACHE_LIMIT = 256;
 
 @Injectable({ providedIn: "root" })
 export class HisHopeI18nService {
   readonly locale = signal<HisHopeLocale>("vi-VN");
   readonly timeZone = signal<string>("Asia/Ho_Chi_Minh");
   readonly currency = signal<string>("VND");
+  private readonly translationVersion = signal(0);
+  /**
+   * Bumped whenever the active locale or any dictionary changes. Reading it
+   * inside a template, `computed` or `effect` makes that consumer re-run on
+   * locale switches and remote dictionary loads.
+   */
+  readonly version = this.translationVersion.asReadonly();
   private dictionary: HisHopeTranslationDictionary = hisHopeViVN;
   private readonly remoteDictionaries: Record<string, Record<string, string>> =
     {};
   private readonly document: Document;
   private readonly platformId: object;
-  private readonly appRef = inject(ApplicationRef, { optional: true });
+  private readonly formatters = new Map<
+    string,
+    Intl.NumberFormat | Intl.DateTimeFormat
+  >();
   private syncChannel?: BroadcastChannel;
 
   readonly dictionaries: Record<string, HisHopeTranslationDictionary> = {
@@ -52,18 +58,13 @@ export class HisHopeI18nService {
     if (!dictionary) return;
     this.locale.set(locale);
     this.dictionary = dictionary;
+    this.formatters.clear();
+    this.bumpVersion();
     this.applyDocumentLocale(locale);
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem("hh-locale", locale);
       if (broadcast) this.syncChannel?.postMessage({ type: "locale", locale });
-      queueMicrotask(() => this.refreshViews());
     }
-  }
-
-  /** Re-run change detection after locale or remote dictionary updates. */
-  refreshViews(): void {
-    if (!this.appRef || this.appRef.destroyed) return;
-    this.appRef.tick();
   }
 
   registerTranslations(
@@ -75,6 +76,7 @@ export class HisHopeI18nService {
       ...this.remoteDictionaries[apiLocale],
       ...translations,
     };
+    this.bumpVersion();
   }
 
   apiLocale(): string {
@@ -101,6 +103,7 @@ export class HisHopeI18nService {
     dictionary: HisHopeTranslationDictionary,
   ): void {
     this.dictionaries[locale] = dictionary;
+    this.bumpVersion();
   }
 
   restore(): void {
@@ -120,6 +123,8 @@ export class HisHopeI18nService {
     if (dictionary) {
       this.locale.set(locale as HisHopeLocale);
       this.dictionary = dictionary;
+      this.formatters.clear();
+      this.bumpVersion();
       this.applyDocumentLocale(locale);
       return;
     }
@@ -131,6 +136,7 @@ export class HisHopeI18nService {
     fallback = key,
     params: Record<string, string | number> = {},
   ): string {
+    this.translationVersion();
     const bundled = this.lookupDictionary(this.dictionary, key);
     const remoteValue = this.remoteDictionaries[this.apiLocale()]?.[key];
     let resolved = fallback;
@@ -171,7 +177,7 @@ export class HisHopeI18nService {
 
   /** Locale-aware number formatting (currency, percent, plain) via `Intl`. */
   formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
-    return new Intl.NumberFormat(this.locale(), options).format(value);
+    return this.numberFormatter(this.locale(), options).format(value);
   }
 
   /** Locale-aware date/time formatting via `Intl`. */
@@ -180,14 +186,14 @@ export class HisHopeI18nService {
     options?: Intl.DateTimeFormatOptions,
   ): string {
     const date = value instanceof Date ? value : new Date(value);
-    return new Intl.DateTimeFormat(this.apiLocale(), {
+    return this.dateTimeFormatter(this.apiLocale(), {
       timeZone: this.timeZone(),
       ...options,
     }).format(date);
   }
 
   formatCurrency(value: number, currency = this.currency()): string {
-    return new Intl.NumberFormat(this.apiLocale(), {
+    return this.numberFormatter(this.apiLocale(), {
       style: "currency",
       currency,
     }).format(value);
@@ -217,6 +223,50 @@ export class HisHopeI18nService {
     const specific = this.t(`${key}.${form}`, "");
     if (specific) return this.interpolate(specific, withCount);
     return this.interpolate(this.t(`${key}.other`, key), withCount);
+  }
+
+  /**
+   * Intl formatters are expensive to construct (tens of microseconds each), so
+   * they are cached per locale + options. Time zone is part of the options for
+   * date formatters. The cache is cleared on locale changes.
+   */
+  private numberFormatter(
+    locale: string,
+    options?: Intl.NumberFormatOptions,
+  ): Intl.NumberFormat {
+    const key = `n|${locale}|${options ? JSON.stringify(options) : ""}`;
+    let formatter = this.formatters.get(key) as Intl.NumberFormat | undefined;
+    if (!formatter) {
+      formatter = new Intl.NumberFormat(locale, options);
+      this.cacheFormatter(key, formatter);
+    }
+    return formatter;
+  }
+
+  private dateTimeFormatter(
+    locale: string,
+    options: Intl.DateTimeFormatOptions,
+  ): Intl.DateTimeFormat {
+    const key = `d|${locale}|${JSON.stringify(options)}`;
+    let formatter = this.formatters.get(key) as Intl.DateTimeFormat | undefined;
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, options);
+      this.cacheFormatter(key, formatter);
+    }
+    return formatter;
+  }
+
+  private cacheFormatter(
+    key: string,
+    formatter: Intl.NumberFormat | Intl.DateTimeFormat,
+  ): void {
+    if (this.formatters.size >= HIS_HOPE_FORMATTER_CACHE_LIMIT)
+      this.formatters.clear();
+    this.formatters.set(key, formatter);
+  }
+
+  private bumpVersion(): void {
+    this.translationVersion.update((version) => version + 1);
   }
 
   private interpolate(

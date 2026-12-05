@@ -137,6 +137,8 @@ const EXPECTED = {
     "HisHopeWorkflowStepperComponent",
     "HIS_HOPE_DIALOG_DATA",
     "HIS_HOPE_TAB_PANEL_IMPORTS",
+    "HIS_HOPE_VIEWPORT_BREAKPOINTS",
+    "HisHopeViewportService",
     "createHisHopeCursorQuery",
     "findFirstInvalidControl",
     "focusFirstInvalidControl",
@@ -184,6 +186,7 @@ const EXPECTED = {
     "HisHopeResourceState",
     "HisHopeResourceStateController",
     "HisHopeResourceStore",
+    "hisHopeSameResourceQuery",
     "HisHopeResourceTableController",
   ],
   i18n: [

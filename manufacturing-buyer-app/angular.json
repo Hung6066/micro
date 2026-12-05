@@ -14,7 +14,6 @@
             "outputPath": "dist/manufacturing-buyer-app",
             "index": "src/index.html",
             "browser": "src/main.ts",
-            "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "public" }],
             "styles": ["src/styles.scss"]
@@ -23,7 +22,8 @@
             "production": {
               "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": true },
               "sourceMap": false,
-              "extractLicenses": true
+              "extractLicenses": true,
+              "outputHashing": "all"
             },
             "development": {
               "optimization": false,

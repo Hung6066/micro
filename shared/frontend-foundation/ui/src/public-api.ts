@@ -15,6 +15,7 @@ export * from "./his-hope-table-state.component";
 export * from "./his-hope-table-shell.component";
 export * from "./his-hope-workspace-header.component";
 export * from "./his-hope-data-table.component";
+export * from "./his-hope-viewport.service";
 export * from "./his-hope-table-editor.component";
 export * from "./his-hope-form-field.component";
 export * from "./his-hope-button.component";

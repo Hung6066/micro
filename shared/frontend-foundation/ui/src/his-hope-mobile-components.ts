@@ -1,20 +1,40 @@
-import { isPlatformBrowser } from "@angular/common";
+import { DOCUMENT, isPlatformBrowser } from "@angular/common";
 import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
   EventEmitter,
-  HostListener,
   OnChanges,
   PLATFORM_ID,
   QueryList,
+  Renderer2,
+  Signal,
   SimpleChanges,
   ViewChildren,
+  effect,
   inject,
   input,
   output,
 } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
+
+/**
+ * Listens to document keydown only while `open()` is true, so closed sheets
+ * add no global listener and trigger no change detection on key presses.
+ * Must be called in an injection context.
+ */
+function listenToDocumentKeydownWhileOpen(
+  open: Signal<boolean>,
+  handler: (event: KeyboardEvent) => void,
+): void {
+  if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
+  const renderer = inject(Renderer2);
+  const document = inject(DOCUMENT);
+  effect((onCleanup) => {
+    if (!open()) return;
+    onCleanup(renderer.listen(document, "keydown", handler));
+  });
+}
 
 function focusableElements(host: HTMLElement): HTMLElement[] {
   return Array.from(
@@ -374,7 +394,11 @@ export class HisHopeMobileActionSheetComponent implements OnChanges {
   readonly close = output<void>();
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private previousActiveElement: HTMLElement | null = null;
-  constructor(private readonly host: ElementRef<HTMLElement>) {}
+  constructor(private readonly host: ElementRef<HTMLElement>) {
+    listenToDocumentKeydownWhileOpen(this.open, (event) =>
+      this.onKeydown(event),
+    );
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (!this.isBrowser) return;
     if (changes["open"]?.currentValue) {
@@ -387,9 +411,7 @@ export class HisHopeMobileActionSheetComponent implements OnChanges {
       this.previousActiveElement = null;
     }
   }
-  @HostListener("document:keydown", ["$event"]) onKeydown(
-    event: KeyboardEvent,
-  ): void {
+  onKeydown(event: KeyboardEvent): void {
     if (!this.isBrowser || !this.open()) return;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -496,7 +518,11 @@ export class HisHopeMobileBottomSheetComponent implements OnChanges {
   readonly close = output<void>();
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private previousActiveElement: HTMLElement | null = null;
-  constructor(private readonly host: ElementRef<HTMLElement>) {}
+  constructor(private readonly host: ElementRef<HTMLElement>) {
+    listenToDocumentKeydownWhileOpen(this.open, (event) =>
+      this.onKeydown(event),
+    );
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (!this.isBrowser) return;
     if (changes["open"]?.currentValue) {
@@ -509,9 +535,7 @@ export class HisHopeMobileBottomSheetComponent implements OnChanges {
       this.previousActiveElement = null;
     }
   }
-  @HostListener("document:keydown", ["$event"]) onKeydown(
-    event: KeyboardEvent,
-  ): void {
+  onKeydown(event: KeyboardEvent): void {
     if (!this.isBrowser || !this.open()) return;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -653,7 +677,12 @@ export class HisHopeMobileAccordionComponent {
     [attr.aria-label]="label() | hhTranslate"
   >
     @if (src()) {
-      <img [src]="src()" [alt]="label() | hhTranslate" />
+      <img
+        [src]="src()"
+        [alt]="label() | hhTranslate"
+        loading="lazy"
+        decoding="async"
+      />
     } @else {
       {{ initials() }}
     }

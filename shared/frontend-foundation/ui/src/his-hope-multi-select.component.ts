@@ -221,14 +221,17 @@ export class HisHopeMultiSelectComponent<T = string>
 
   private readonly valueSignal = signal<T[]>([]);
   readonly value = this.valueSignal.asReadonly();
+  /** O(1) membership checks for `isSelected` in the option loop. */
+  private readonly selectedValues = computed(() => new Set<T>(this.valueSignal()));
   readonly activeValue = signal<T | null>(null);
   private readonly isOpenSignal = signal(false);
   readonly isOpen = this.isOpenSignal.asReadonly();
   readonly disabled = signal(false);
 
   readonly summaryLabel = computed(() => {
+    const selectedValues = this.selectedValues();
     const selected = this.options().filter((option) =>
-      this.valueSignal().includes(option.value),
+      selectedValues.has(option.value),
     );
     if (!selected.length) return "";
     if (selected.length <= 2)
@@ -256,7 +259,7 @@ export class HisHopeMultiSelectComponent<T = string>
   }
 
   isSelected(value: T): boolean {
-    return this.valueSignal().includes(value);
+    return this.selectedValues().has(value);
   }
 
   toggle(): void {
@@ -297,7 +300,7 @@ export class HisHopeMultiSelectComponent<T = string>
   toggleOption(option: HisHopeMultiSelectOption<T>): void {
     if (option.disabled) return;
     const current = this.valueSignal();
-    const next = current.includes(option.value)
+    const next = this.selectedValues().has(option.value)
       ? current.filter((value) => value !== option.value)
       : [...current, option.value];
     this.valueSignal.set(next);
