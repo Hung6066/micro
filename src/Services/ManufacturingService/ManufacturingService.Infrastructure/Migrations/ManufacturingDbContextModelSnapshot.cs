@@ -657,6 +657,89 @@ namespace ManufacturingService.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingDocumentSequenceEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool?>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<long>("LastValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantKey", "DocumentType", "Period")
+                        .IsUnique();
+
+                    b.ToTable("manufacturing_document_sequences", null, t =>
+                        {
+                            t.Property("Id")
+                                .HasColumnName("id");
+
+                            t.Property("DocumentType")
+                                .HasColumnName("document_type");
+
+                            t.Property("LastValue")
+                                .HasColumnName("last_value");
+
+                            t.Property("Period")
+                                .HasColumnName("period");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingEntityStatusHistoryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -888,6 +971,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("Gln")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -931,6 +1018,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("CreatedAt")
                                 .HasColumnName("created_at");
+
+                            t.Property("Gln")
+                                .HasColumnName("gln");
 
                             t.Property("Name")
                                 .HasColumnName("name");
@@ -2936,6 +3026,14 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("Gtin")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
+                    b.Property<string>("HsCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -2991,6 +3089,12 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("CreatedAt")
                                 .HasColumnName("created_at");
+
+                            t.Property("Gtin")
+                                .HasColumnName("gtin");
+
+                            t.Property("HsCode")
+                                .HasColumnName("hs_code");
 
                             t.Property("MaterialType")
                                 .HasColumnName("material_type");
@@ -3680,6 +3784,14 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("Gtin")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
+                    b.Property<string>("HsCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -3714,6 +3826,10 @@ namespace ManufacturingService.Api.Migrations
 
                     b.HasIndex("BaseUomCode");
 
+                    b.HasIndex("TenantKey", "Gtin")
+                        .IsUnique()
+                        .HasFilter("gtin IS NOT NULL AND is_deleted IS NOT TRUE");
+
                     b.HasIndex("TenantKey", "Sku")
                         .IsUnique();
 
@@ -3730,6 +3846,12 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("CreatedAt")
                                 .HasColumnName("created_at");
+
+                            t.Property("Gtin")
+                                .HasColumnName("gtin");
+
+                            t.Property("HsCode")
+                                .HasColumnName("hs_code");
 
                             t.Property("Name")
                                 .HasColumnName("name");
@@ -5974,6 +6096,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("Gln")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -6022,6 +6148,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("CreatedAt")
                                 .HasColumnName("created_at");
+
+                            t.Property("Gln")
+                                .HasColumnName("gln");
 
                             t.Property("Name")
                                 .HasColumnName("name");
@@ -6230,6 +6359,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("deleted_by");
 
+                    b.Property<string>("Gln")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -6327,6 +6460,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("CreatedBy")
                                 .HasColumnName("created_by");
+
+                            t.Property("Gln")
+                                .HasColumnName("gln");
 
                             t.Property("LastReviewedAt")
                                 .HasColumnName("last_reviewed_at");
@@ -6816,6 +6952,87 @@ namespace ManufacturingService.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingTenantSettingsEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<string>("Gs1CompanyGln")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
+
+                    b.Property<string>("Gs1CompanyPrefix")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<bool?>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("TenantKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantKey")
+                        .IsUnique();
+
+                    b.ToTable("manufacturing_tenant_settings", null, t =>
+                        {
+                            t.Property("Id")
+                                .HasColumnName("id");
+
+                            t.Property("Gs1CompanyGln")
+                                .HasColumnName("gs1_company_gln");
+
+                            t.Property("Gs1CompanyPrefix")
+                                .HasColumnName("gs1_company_prefix");
+
+                            t.Property("TenantKey")
+                                .HasColumnName("tenant_key");
+
+                            t.Property("UpdatedAt")
+                                .HasColumnName("updated_at");
+
+                            t.Property("UpdatedBy")
+                                .HasColumnName("updated_by");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingTransformationEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7154,6 +7371,10 @@ namespace ManufacturingService.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("UneceCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -7187,6 +7408,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("Name")
                                 .HasColumnName("name");
+
+                            t.Property("UneceCode")
+                                .HasColumnName("unece_code");
                         });
 
                     b.HasAnnotation("HisHope:TenantGlobal", "Platform-wide unit of measure catalogue shared by every tenant (ADR 019 global list).");
@@ -7228,6 +7452,10 @@ namespace ManufacturingService.Api.Migrations
 
                     b.Property<Guid>("FacilityId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Gln")
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
 
                     b.Property<bool?>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -7277,6 +7505,9 @@ namespace ManufacturingService.Api.Migrations
 
                             t.Property("FacilityId")
                                 .HasColumnName("facility_id");
+
+                            t.Property("Gln")
+                                .HasColumnName("gln");
 
                             t.Property("Name")
                                 .HasColumnName("name");

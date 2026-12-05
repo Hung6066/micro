@@ -68,6 +68,8 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
     public DbSet<ManufacturingBusinessSignatureEntity> BusinessSignatures => Set<ManufacturingBusinessSignatureEntity>();
     public DbSet<ManufacturingRecallDrillEntity> RecallDrills => Set<ManufacturingRecallDrillEntity>();
     public DbSet<ManufacturingLotShipmentEntity> LotShipments => Set<ManufacturingLotShipmentEntity>();
+    public DbSet<ManufacturingTenantSettingsEntity> TenantSettings => Set<ManufacturingTenantSettingsEntity>();
+    public DbSet<ManufacturingDocumentSequenceEntity> DocumentSequences => Set<ManufacturingDocumentSequenceEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -413,6 +415,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.ContactEmail).HasMaxLength(320);
             entity.Property(x => x.ContactPhone).HasMaxLength(50);
             entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.Gln).HasMaxLength(13);
             entity.Property(x => x.Address).HasMaxLength(1000);
             entity.Property(x => x.RiskLevel).HasMaxLength(20).IsRequired();
             entity.Property(x => x.ApprovalStatus).HasMaxLength(30).IsRequired();
@@ -523,6 +526,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Code).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Gln).HasMaxLength(13);
             entity.HasIndex(x => new { x.TenantKey, x.Code }).IsUnique();
         });
 
@@ -533,6 +537,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Code).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Gln).HasMaxLength(13);
             entity.HasIndex(x => new { x.TenantKey, x.Code }).IsUnique();
             entity.HasOne<ManufacturingFacilityEntity>().WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -544,6 +549,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Code).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Gln).HasMaxLength(13);
             entity.HasIndex(x => new { x.TenantKey, x.WarehouseId, x.Code }).IsUnique();
             entity.HasOne<ManufacturingWarehouseEntity>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -553,6 +559,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             entity.ToTable("manufacturing_uoms"); entity.HasKey(x => x.Id);
             entity.IsTenantGlobal("Platform-wide unit of measure catalogue shared by every tenant (ADR 019 global list).");
             entity.Property(x => x.Code).HasMaxLength(30).IsRequired(); entity.Property(x => x.Name).HasMaxLength(100).IsRequired(); entity.Property(x => x.Dimension).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.UneceCode).HasMaxLength(3);
             entity.HasIndex(x => x.Code).IsUnique();
         });
         modelBuilder.Entity<ManufacturingUomConversionEntity>(entity =>
@@ -567,12 +574,16 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
         {
             entity.ToTable("manufacturing_materials"); entity.HasKey(x => x.Id);
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired(); entity.Property(x => x.Sku).HasMaxLength(100).IsRequired(); entity.Property(x => x.Name).HasMaxLength(200).IsRequired(); entity.Property(x => x.BaseUomCode).HasMaxLength(30).IsRequired(); entity.Property(x => x.MaterialType).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Gtin).HasMaxLength(14); entity.Property(x => x.HsCode).HasMaxLength(10);
             entity.HasIndex(x => new { x.TenantKey, x.Sku }).IsUnique(); entity.HasOne<ManufacturingUomEntity>().WithMany().HasForeignKey(x => x.BaseUomCode).HasPrincipalKey(x => x.Code).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<ManufacturingProductEntity>(entity =>
         {
             entity.ToTable("manufacturing_products"); entity.HasKey(x => x.Id);
             entity.Property(x => x.TenantKey).HasMaxLength(100).IsRequired(); entity.Property(x => x.Sku).HasMaxLength(100).IsRequired(); entity.Property(x => x.Name).HasMaxLength(200).IsRequired(); entity.Property(x => x.BaseUomCode).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Gtin).HasMaxLength(14); entity.Property(x => x.HsCode).HasMaxLength(10);
+            // One live product per GTIN in a tenant; soft-deleted rows release their GTIN.
+            entity.HasIndex(x => new { x.TenantKey, x.Gtin }).IsUnique().HasFilter("gtin IS NOT NULL AND is_deleted IS NOT TRUE");
             entity.HasIndex(x => new { x.TenantKey, x.Sku }).IsUnique(); entity.HasOne<ManufacturingUomEntity>().WithMany().HasForeignKey(x => x.BaseUomCode).HasPrincipalKey(x => x.Code).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<ManufacturingSupplierCertificateEntity>(entity =>
@@ -818,6 +829,8 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
 
         modelBuilder.Entity<ManufacturingRecallDrillEntity>(ManufacturingRecallDrillEntity.Configure);
         modelBuilder.Entity<ManufacturingLotShipmentEntity>(ManufacturingLotShipmentEntity.Configure);
+        modelBuilder.Entity<ManufacturingTenantSettingsEntity>(ManufacturingTenantSettingsEntity.Configure);
+        modelBuilder.Entity<ManufacturingDocumentSequenceEntity>(ManufacturingDocumentSequenceEntity.Configure);
 
         HisHopeDataConventions.Apply(
             modelBuilder,

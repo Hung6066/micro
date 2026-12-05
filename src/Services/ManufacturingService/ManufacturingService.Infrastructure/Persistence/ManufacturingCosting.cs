@@ -5,7 +5,7 @@ public sealed partial class PostgresManufacturingStore
 {
     public async Task<(ProductionBatchCostDto? Cost, string? Error)> CalculateBatchCostAsync(Guid batchId, string tenantKey, CalculateBatchCostRequest request, CancellationToken cancellationToken = default)
     {
-    if (request.LaborCost < 0 || request.OverheadCost < 0 || string.IsNullOrWhiteSpace(request.Currency) || request.Currency.Trim().Length != 3) return (null, "invalid_batch_cost");
+    if (request.LaborCost < 0 || request.OverheadCost < 0 || !His.Hope.ManufacturingService.Domain.ReferenceCodes.IsCurrency(request.Currency?.Trim().ToUpperInvariant())) return (null, "invalid_batch_cost");
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var batch = await db.ProductionBatches.SingleOrDefaultAsync(x => x.Id == batchId && x.TenantKey == tenantKey, cancellationToken);
         if (batch is null) return (null, ManufacturingErrorCodes.ProductionBatchNotFound);

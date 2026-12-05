@@ -26,6 +26,9 @@ internal static class ManufacturingEndpointHelpers
     internal static bool TryResolveTenant(HttpContext context, string? requestedTenant, out string tenantKey) =>
         ManufacturingHttpExtensions.TryResolveTenant(context, requestedTenant, out tenantKey);
 
+    /// <summary>True for a rejected international code (GTIN, GLN, HS code, tax code, country, currency, UN/ECE unit): HTTP 400.</summary>
+    internal static bool IsCodeValidationError(string? errorCode) => MasterDataCodePolicy.IsValidationError(errorCode);
+
     internal static IResult ManufacturingProblem(int statusCode, string errorCode)
     {
         if (statusCode == StatusCodes.Status409Conflict && errorCode == ManufacturingErrorCodes.ConcurrencyConflict)

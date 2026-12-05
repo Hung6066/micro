@@ -71,6 +71,7 @@ public static class ManufacturingInfrastructureServiceCollectionExtensions
         services.AddSingleton<IManufacturingProcurementStore>(sp => sp.GetRequiredService<ManufacturingProcurementStore>());
         services.AddSingleton<ManufacturingMasterDataStore>();
         services.AddSingleton<IManufacturingMasterDataStore>(sp => sp.GetRequiredService<ManufacturingMasterDataStore>());
+        services.AddSingleton<IManufacturingCodeStore, ManufacturingCodeStore>();
         services.AddSingleton<ManufacturingReservationStore>();
         services.AddSingleton<IManufacturingReservationStore>(sp => sp.GetRequiredService<ManufacturingReservationStore>());
         services.AddSagaOptions(configuration);

@@ -60,7 +60,7 @@ public sealed class TenantRlsTests(TenantRlsFixture fixture, ITestOutputHelper o
     [Fact]
     public async Task Every_tenant_scoped_table_has_forced_rls_and_both_policies()
     {
-        fixture.ScopedTables.Should().HaveCount(53); // 51 + manufacturing_recall_drills and manufacturing_lot_shipments (plan 2.3)
+        fixture.ScopedTables.Should().HaveCount(55); // 51 + manufacturing_recall_drills and manufacturing_lot_shipments (plan 2.3) + manufacturing_tenant_settings and manufacturing_document_sequences
         fixture.ScopedTables.Should().OnlyContain(table => table.TenantColumn == "tenant_key");
         await using var connection = new NpgsqlConnection(Db.OwnerConnectionString);
         await connection.OpenAsync();

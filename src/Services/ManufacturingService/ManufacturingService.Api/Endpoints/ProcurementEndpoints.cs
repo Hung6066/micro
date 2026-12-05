@@ -70,7 +70,7 @@ internal static class ProcurementEndpoints
 
                 api.MapPost("/supplier-rfqs/{rfqId:guid}/quotations", (Guid rfqId, CreateSupplierQuotationRequest request, HttpContext context, IManufacturingMasterDataStore store) =>
                 {
-                    var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey) || request.SupplierRfqId != rfqId) return Results.Forbid(); var result = store.CreateSupplierQuotation(tenantKey, request); return result.Error switch { "supplier_rfq_not_found" or ManufacturingErrorCodes.SupplierNotFound => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), "invalid_supplier_quotation" => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!), "supplier_quotation_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!), _ => Results.Created($"/api/v1/manufacturing/supplier-rfqs/{rfqId}/quotations", result.Quotation) };
+                    var tenantKey = TenantClaim(context); if (string.IsNullOrWhiteSpace(tenantKey) || request.SupplierRfqId != rfqId) return Results.Forbid(); var result = store.CreateSupplierQuotation(tenantKey, request); return result.Error switch { "supplier_rfq_not_found" or ManufacturingErrorCodes.SupplierNotFound => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!), "invalid_supplier_quotation" => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!), _ when IsCodeValidationError(result.Error) => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!), "supplier_quotation_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!), _ => Results.Created($"/api/v1/manufacturing/supplier-rfqs/{rfqId}/quotations", result.Quotation) };
                 });
 
                 api.MapGet("/supplier-rfqs/{rfqId:guid}/quotations", (Guid rfqId, HttpContext context, IManufacturingMasterDataStore store) =>
@@ -89,6 +89,8 @@ internal static class ProcurementEndpoints
                         ManufacturingErrorCodes.SupplierNotFound => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!),
                         ManufacturingErrorCodes.TenantMismatch => Results.Forbid(),
                         ManufacturingErrorCodes.SupplierCodeExists => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!),
+                        // Profile and code checks (country, risk level, e-mail, tax code, GLN) reject the input.
+                        not null when result.Supplier is null => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!),
                         _ => Results.Ok(result.Supplier)
                     };
                 });
@@ -116,6 +118,7 @@ internal static class ProcurementEndpoints
                         ManufacturingErrorCodes.TenantMismatch => Results.Forbid(),
                         "purchase_order_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!),
                         "invalid_purchase_order_status" => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!),
+                        _ when IsCodeValidationError(result.Error) => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!),
                         _ => Results.Created("/api/v1/manufacturing/purchase-orders", result.Order)
                     };
                 });
@@ -132,6 +135,7 @@ internal static class ProcurementEndpoints
                         ManufacturingErrorCodes.SupplierNotFound => ManufacturingProblem(StatusCodes.Status404NotFound, result.Error!),
                         "purchase_order_not_editable" or "invalid_purchase_order" => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!),
                         "purchase_order_exists" => ManufacturingProblem(StatusCodes.Status409Conflict, result.Error!),
+                        _ when IsCodeValidationError(result.Error) => ManufacturingProblem(StatusCodes.Status400BadRequest, result.Error!),
                         _ => Results.Ok(result.Order)
                     };
                 });

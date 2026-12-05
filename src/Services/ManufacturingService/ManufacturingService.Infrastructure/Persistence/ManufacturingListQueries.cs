@@ -138,9 +138,9 @@ public sealed partial class PostgresManufacturingStore : IManufacturingListStore
             if (!string.IsNullOrWhiteSpace(filter.MaterialType)) rows = rows.Where(x => x.MaterialType == filter.MaterialType);
             if (filter.Active.HasValue) rows = rows.Where(x => x.Active == filter.Active.Value);
             if (ManufacturingListReader.Pattern(query.Search) is { } p)
-                rows = rows.Where(x => EF.Functions.ILike(x.Sku, p) || EF.Functions.ILike(x.Name, p));
+                rows = rows.Where(x => EF.Functions.ILike(x.Sku, p) || EF.Functions.ILike(x.Name, p) || (x.Gtin != null && EF.Functions.ILike(x.Gtin, p)));
             return rows.OrderBy(x => x.Sku).ThenBy(x => x.Id);
-        }, MapEach<ManufacturingMaterialEntity, MaterialDto>(x => new MaterialDto(x.Id, x.TenantKey, x.Sku, x.Name, x.BaseUomCode, x.MaterialType, x.Active, x.CreatedAt)), query, cancellationToken);
+        }, MapEach<ManufacturingMaterialEntity, MaterialDto>(ManufacturingMasterDataStore.ToDto), query, cancellationToken);
 
     public Task<PagedResult<ProductDto>> ListProductsAsync(string tenantKey, ActiveListFilter filter, ManufacturingListQuery query, CancellationToken cancellationToken) =>
         ManufacturingListReader.PageAsync(dbFactory, db =>
@@ -148,9 +148,9 @@ public sealed partial class PostgresManufacturingStore : IManufacturingListStore
             var rows = db.Products.AsNoTracking().Where(x => x.TenantKey == tenantKey);
             if (filter.Active.HasValue) rows = rows.Where(x => x.Active == filter.Active.Value);
             if (ManufacturingListReader.Pattern(query.Search) is { } p)
-                rows = rows.Where(x => EF.Functions.ILike(x.Sku, p) || EF.Functions.ILike(x.Name, p));
+                rows = rows.Where(x => EF.Functions.ILike(x.Sku, p) || EF.Functions.ILike(x.Name, p) || (x.Gtin != null && EF.Functions.ILike(x.Gtin, p)));
             return rows.OrderBy(x => x.Sku).ThenBy(x => x.Id);
-        }, MapEach<ManufacturingProductEntity, ProductDto>(x => new ProductDto(x.Id, x.TenantKey, x.Sku, x.Name, x.BaseUomCode, x.Active, x.CreatedAt)), query, cancellationToken);
+        }, MapEach<ManufacturingProductEntity, ProductDto>(ManufacturingMasterDataStore.ToDto), query, cancellationToken);
 
     public Task<PagedResult<InventoryTransactionDto>> ListInventoryTransactionsAsync(string tenantKey, InventoryTransactionListFilter filter, ManufacturingListQuery query, CancellationToken cancellationToken) =>
         ManufacturingListReader.PageAsync(dbFactory, db =>

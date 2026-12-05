@@ -223,7 +223,8 @@ public sealed record CreateSupplierRequest(
     string? CountryCode = null,
     string? Address = null,
     string RiskLevel = "Standard",
-    string? CreatedBy = null);
+    string? CreatedBy = null,
+    string? Gln = null);
 public sealed record UpdateSupplierRequest(
     string Code,
     string Name,
@@ -235,7 +236,8 @@ public sealed record UpdateSupplierRequest(
     string? ContactPhone = null,
     string? CountryCode = null,
     string? Address = null,
-    string RiskLevel = "Standard");
+    string RiskLevel = "Standard",
+    string? Gln = null);
 public sealed record SupplierApprovalRequest(string Status, string? Actor = null, string? Notes = null);
 public sealed record SupplierDto(
     Guid Id,
@@ -257,7 +259,8 @@ public sealed record SupplierDto(
     DateTimeOffset? ApprovedAt = null,
     DateTimeOffset? LastReviewedAt = null,
     string CreatedBy = "system",
-    DateTimeOffset? UpdatedAt = null) : IManufacturingRowVersioned
+    DateTimeOffset? UpdatedAt = null,
+    string? Gln = null) : IManufacturingRowVersioned
 {
     public string? RowVersion { get; init; }
 }
@@ -265,27 +268,34 @@ public sealed record CreateSupplierCertificateRequest(string CertificateType, st
 public sealed record SupplierCertificateDto(Guid Id, string TenantKey, Guid SupplierId, string CertificateType, string CertificateNumber, string Issuer, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, string Status, string? EvidenceReference, DateTimeOffset CreatedAt, string CreatedBy);
 public sealed record CreateSupplierMaterialApprovalRequest(string MaterialSku, string ApprovedUom, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo = null, string? Notes = null);
 public sealed record SupplierMaterialApprovalDto(Guid Id, string TenantKey, Guid SupplierId, string MaterialSku, string ApprovedUom, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo, string Status, string? Notes, DateTimeOffset CreatedAt, string CreatedBy);
-public sealed record CreateFacilityRequest(string TenantKey, string Code, string Name, bool Active = true);
-public sealed record UpdateFacilityRequest(string Code, string Name, bool Active);
-public sealed record FacilityDto(Guid Id, string TenantKey, string Code, string Name, bool Active, DateTimeOffset CreatedAt);
-public sealed record CreateWarehouseRequest(string TenantKey, Guid FacilityId, string Code, string Name, bool Active = true);
-public sealed record UpdateWarehouseRequest(Guid FacilityId, string Code, string Name, bool Active);
-public sealed record WarehouseDto(Guid Id, string TenantKey, Guid FacilityId, string Code, string Name, bool Active, DateTimeOffset CreatedAt);
-public sealed record CreateStorageLocationRequest(string TenantKey, Guid WarehouseId, string Code, string Name, bool Active = true);
-public sealed record UpdateStorageLocationRequest(Guid WarehouseId, string Code, string Name, bool Active);
-public sealed record StorageLocationDto(Guid Id, string TenantKey, Guid WarehouseId, string Code, string Name, bool Active, DateTimeOffset CreatedAt);
-public sealed record CreateUomRequest(string Code, string Name, string Dimension, bool Active = true);
-public sealed record UpdateUomRequest(string Code, string Name, string Dimension, bool Active);
-public sealed record UomDto(Guid Id, string Code, string Name, string Dimension, bool Active, DateTimeOffset CreatedAt);
+public sealed record CreateFacilityRequest(string TenantKey, string Code, string Name, bool Active = true, string? Gln = null);
+public sealed record UpdateFacilityRequest(string Code, string Name, bool Active, string? Gln = null);
+public sealed record FacilityDto(Guid Id, string TenantKey, string Code, string Name, bool Active, DateTimeOffset CreatedAt, string? Gln = null);
+public sealed record CreateWarehouseRequest(string TenantKey, Guid FacilityId, string Code, string Name, bool Active = true, string? Gln = null);
+public sealed record UpdateWarehouseRequest(Guid FacilityId, string Code, string Name, bool Active, string? Gln = null);
+public sealed record WarehouseDto(Guid Id, string TenantKey, Guid FacilityId, string Code, string Name, bool Active, DateTimeOffset CreatedAt, string? Gln = null);
+public sealed record CreateStorageLocationRequest(string TenantKey, Guid WarehouseId, string Code, string Name, bool Active = true, string? Gln = null);
+public sealed record UpdateStorageLocationRequest(Guid WarehouseId, string Code, string Name, bool Active, string? Gln = null);
+public sealed record StorageLocationDto(Guid Id, string TenantKey, Guid WarehouseId, string Code, string Name, bool Active, DateTimeOffset CreatedAt, string? Gln = null);
+public sealed record CreateUomRequest(string Code, string Name, string Dimension, bool Active = true, string? UneceCode = null);
+public sealed record UpdateUomRequest(string Code, string Name, string Dimension, bool Active, string? UneceCode = null);
+public sealed record UomDto(Guid Id, string Code, string Name, string Dimension, bool Active, DateTimeOffset CreatedAt, string? UneceCode = null);
 public sealed record CreateUomConversionRequest(string FromCode, string ToCode, decimal Factor, bool Active = true);
 public sealed record UpdateUomConversionRequest(string FromCode, string ToCode, decimal Factor, bool Active);
 public sealed record UomConversionDto(Guid Id, string FromCode, string ToCode, decimal Factor, bool Active, DateTimeOffset CreatedAt);
-public sealed record CreateMaterialRequest(string TenantKey, string Sku, string Name, string BaseUomCode, string MaterialType = "RawMaterial", bool Active = true);
-public sealed record UpdateMaterialRequest(string Name, string BaseUomCode, string MaterialType, bool Active);
-public sealed record MaterialDto(Guid Id, string TenantKey, string Sku, string Name, string BaseUomCode, string MaterialType, bool Active, DateTimeOffset CreatedAt);
-public sealed record CreateProductRequest(string TenantKey, string Sku, string Name, string BaseUomCode, bool Active = true);
-public sealed record UpdateProductRequest(string Name, string BaseUomCode, bool Active);
-public sealed record ProductDto(Guid Id, string TenantKey, string Sku, string Name, string BaseUomCode, bool Active, DateTimeOffset CreatedAt);
+public sealed record CreateMaterialRequest(string TenantKey, string Sku, string Name, string BaseUomCode, string MaterialType = "RawMaterial", bool Active = true, string? Gtin = null, string? HsCode = null);
+public sealed record UpdateMaterialRequest(string Name, string BaseUomCode, string MaterialType, bool Active, string? Gtin = null, string? HsCode = null);
+public sealed record MaterialDto(Guid Id, string TenantKey, string Sku, string Name, string BaseUomCode, string MaterialType, bool Active, DateTimeOffset CreatedAt, string? Gtin = null, string? HsCode = null);
+public sealed record CreateProductRequest(string TenantKey, string Sku, string Name, string BaseUomCode, bool Active = true, string? Gtin = null, string? HsCode = null);
+public sealed record UpdateProductRequest(string Name, string BaseUomCode, bool Active, string? Gtin = null, string? HsCode = null);
+public sealed record ProductDto(Guid Id, string TenantKey, string Sku, string Name, string BaseUomCode, bool Active, DateTimeOffset CreatedAt, string? Gtin = null, string? HsCode = null);
+// International codes on master data. On the update requests above, a null Gtin/HsCode/Gln/UneceCode
+// leaves the stored value unchanged and an empty string clears it, so older clients keep working.
+public sealed record Gs1SettingsDto(string TenantKey, string? CompanyPrefix, string? CompanyGln, DateTimeOffset? UpdatedAt, string? UpdatedBy);
+public sealed record UpdateGs1SettingsRequest(string? CompanyPrefix, string? CompanyGln);
+public sealed record Gs1GtinSuggestionDto(string Gtin, string CompanyPrefix, string ItemReference, int UsedCount, long Capacity);
+public sealed record ReferenceCodeDto(string Code, string Name);
+public sealed record DocumentNumberDto(string DocumentType, string Prefix, string Number);
 public sealed record CreateSupplierRfqRequest(string TenantKey, string RfqNumber, string MaterialSku, decimal Quantity, string Uom, DateTimeOffset? NeededBy = null);
 public sealed record SupplierRfqDto(Guid Id, string TenantKey, string RfqNumber, string MaterialSku, decimal Quantity, string Uom, string Status, DateTimeOffset? NeededBy, DateTimeOffset CreatedAt);
 public sealed record CreateSupplierQuotationRequest(Guid SupplierRfqId, Guid SupplierId, decimal UnitPrice, string Currency, int LeadTimeDays, string? Notes = null);

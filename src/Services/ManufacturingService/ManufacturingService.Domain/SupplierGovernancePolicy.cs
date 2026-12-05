@@ -9,7 +9,8 @@ public static class SupplierGovernancePolicy
     {
         if (!ApprovalStatuses.Contains(approvalStatus, StringComparer.OrdinalIgnoreCase)) return "invalid_supplier_approval_status";
         if (!RiskLevels.Contains(riskLevel, StringComparer.OrdinalIgnoreCase)) return "invalid_supplier_risk_level";
-        if (!string.IsNullOrWhiteSpace(countryCode) && (countryCode.Length != 2 || countryCode.Any(character => !char.IsLetter(character)))) return "invalid_supplier_country_code";
+        // ISO 3166-1 alpha-2, checked on write only: stored suppliers are not re-validated.
+        if (!string.IsNullOrWhiteSpace(countryCode) && !ReferenceCodes.IsCountry(countryCode)) return "invalid_supplier_country_code";
         if (!string.IsNullOrWhiteSpace(contactEmail) && !contactEmail.Contains('@', StringComparison.Ordinal)) return "invalid_supplier_contact_email";
         return null;
     }

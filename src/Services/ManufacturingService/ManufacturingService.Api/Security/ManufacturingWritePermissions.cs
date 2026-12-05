@@ -43,6 +43,16 @@ internal static class ManufacturingWritePermissions
         ["POST /products"] = P.MasterDataManage,
         ["PATCH /products/{productId:guid}"] = P.MasterDataManage,
         ["POST /products/republish"] = P.MasterDataManage,
+        // GS1 company prefix and company GLN of the tenant.
+        ["PUT /gs1/settings"] = P.MasterDataManage,
+
+        // Document number generator: each type needs the permission that creates that document.
+        ["POST /document-numbers/purchase-order"] = P.ProcurementManage,
+        ["POST /document-numbers/supplier-rfq"] = P.ProcurementManage,
+        ["POST /document-numbers/production-order"] = P.ProductionPlan,
+        ["POST /document-numbers/production-batch"] = P.ProductionExecute,
+        ["POST /document-numbers/capa"] = P.QualityInspect,
+        ["POST /document-numbers/deviation"] = P.QualityInspect,
         ["POST /outbox/failed/requeue"] = P.MasterDataManage,
 
         // Units of measure are shared by every tenant: platform administrators only.

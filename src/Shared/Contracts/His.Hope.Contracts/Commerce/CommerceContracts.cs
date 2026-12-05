@@ -110,6 +110,8 @@ public sealed record CommerceOrderLineV1(
 /// <summary>
 /// Product master fact owned by Manufacturing. Commerce keeps a read-only mirror so it only sells
 /// SKUs the factory knows, in units the factory can convert, and hides products the factory retires.
+/// <see cref="Gtin"/> (GS1 GTIN) and <see cref="HsCode"/> (Vietnam 8-digit HS code, <c>NNNN.NN.NN</c>) were
+/// added later as optional fields: older producers omit them and older consumers ignore them.
 /// </summary>
 public sealed record ManufacturingProductChangedV1(
     Guid EventId,
@@ -120,7 +122,9 @@ public sealed record ManufacturingProductChangedV1(
     string Sku,
     string Name,
     string BaseUomCode,
-    bool Active);
+    bool Active,
+    string? Gtin = null,
+    string? HsCode = null);
 
 public static class CommerceOrderAllocationStatuses
 {

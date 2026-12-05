@@ -11,6 +11,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     {
         var profileError = SupplierGovernancePolicy.ValidateProfile(ManufacturingStatusCodes.Draft, request.RiskLevel, request.CountryCode?.Trim().ToUpperInvariant(), request.ContactEmail?.Trim());
         if (profileError is not null) throw new InvalidOperationException(profileError);
+        var codes = ValidateSupplierCodes(request.TaxIdentificationNumber, request.CountryCode, request.Gln);
+        if (codes.Error is not null) throw new InvalidOperationException(codes.Error);
         using var db = dbFactory.CreateDbContext();
         if (db.Suppliers.Any(x => x.TenantKey == request.TenantKey && x.Code == request.Code))
             Guard.Against.Conflict(true, ManufacturingErrorCodes.SupplierCodeExists);
@@ -18,7 +20,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         {
             Id = Guid.NewGuid(), TenantKey = request.TenantKey.Trim(), Code = request.Code.Trim(),
             Name = request.Name.Trim(), Active = request.Active, CreatedAt = DateTimeOffset.UtcNow,
-            LegalName = request.LegalName?.Trim() ?? request.Name.Trim(), TaxIdentificationNumber = request.TaxIdentificationNumber?.Trim(),
+            LegalName = request.LegalName?.Trim() ?? request.Name.Trim(), TaxIdentificationNumber = codes.TaxCode, Gln = codes.Gln,
             ContactName = request.ContactName?.Trim(), ContactEmail = request.ContactEmail?.Trim(), ContactPhone = request.ContactPhone?.Trim(),
             CountryCode = request.CountryCode?.Trim().ToUpperInvariant(), Address = request.Address?.Trim(), RiskLevel = request.RiskLevel.Trim(),
             ApprovalStatus = ManufacturingStatusCodes.Draft, CreatedBy = request.CreatedBy?.Trim() ?? "system", UpdatedAt = DateTimeOffset.UtcNow
@@ -40,6 +42,8 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     {
         var profileError = SupplierGovernancePolicy.ValidateProfile(ManufacturingStatusCodes.Draft, request.RiskLevel, request.CountryCode?.Trim().ToUpperInvariant(), request.ContactEmail?.Trim());
         if (profileError is not null) return (null, profileError);
+        var codes = ValidateSupplierCodes(request.TaxIdentificationNumber, request.CountryCode, request.Gln);
+        if (codes.Error is not null) return (null, codes.Error);
         using var db = dbFactory.CreateDbContext();
         var supplier = db.Suppliers.SingleOrDefault(x => x.Id == supplierId && x.TenantKey == tenantKey);
         if (supplier is null) return (null, ManufacturingErrorCodes.SupplierNotFound);
@@ -48,7 +52,9 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         supplier.Name = request.Name.Trim();
         supplier.Active = request.Active;
         supplier.LegalName = request.LegalName?.Trim() ?? request.Name.Trim();
-        supplier.TaxIdentificationNumber = request.TaxIdentificationNumber?.Trim();
+        supplier.TaxIdentificationNumber = codes.TaxCode;
+        // Null keeps the stored GLN (older clients do not send it); an empty string clears it.
+        if (request.Gln is not null) supplier.Gln = codes.Gln;
         supplier.ContactName = request.ContactName?.Trim();
         supplier.ContactEmail = request.ContactEmail?.Trim();
         supplier.ContactPhone = request.ContactPhone?.Trim();
@@ -58,6 +64,18 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         supplier.UpdatedAt = DateTimeOffset.UtcNow;
         db.SaveChanges();
         return (ToDto(supplier), null);
+    }
+
+    /// <summary>
+    /// The supplier's tax code (a Vietnam MST, 10 or 10-3 digits, when the supplier is in VN) and GLN
+    /// (GS1, any company prefix).
+    /// </summary>
+    private static (string? TaxCode, string? Gln, string? Error) ValidateSupplierCodes(string? taxCode, string? countryCode, string? gln)
+    {
+        var tax = MasterDataCodePolicy.SupplierTaxCode(taxCode, countryCode);
+        if (tax.Error is not null) return (null, null, tax.Error);
+        var partnerGln = MasterDataCodePolicy.PartnerGln(gln);
+        return partnerGln.Error is not null ? (null, null, partnerGln.Error) : (tax.Value, partnerGln.Value, null);
     }
 
     public (SupplierDto? Supplier, string? Error) UpdateSupplierApproval(string tenantKey, Guid supplierId, SupplierApprovalRequest request, string actor)
@@ -175,12 +193,14 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         if (string.IsNullOrWhiteSpace(request.OrderNumber) || string.IsNullOrWhiteSpace(request.Currency) || request.Lines is null || request.Lines.Count == 0 || request.Lines.Any(x => string.IsNullOrWhiteSpace(x.MaterialSku) || string.IsNullOrWhiteSpace(x.Uom) || x.OrderedQuantity <= 0 || x.UnitPrice < 0)) return (null, "invalid_purchase_order");
         var lineError = ValidatePurchaseOrderLines(db, request.TenantKey, supplier.Id, request.Lines);
         if (lineError is not null) return (null, lineError);
+        var currency = MasterDataCodePolicy.Currency(request.Currency);
+        if (currency.Error is not null) return (null, currency.Error);
         if (db.PurchaseOrders.Any(x => x.TenantKey == request.TenantKey && x.OrderNumber == request.OrderNumber.Trim())) return (null, "purchase_order_exists");
 
         var entity = new ManufacturingPurchaseOrderEntity
         {
             Id = Guid.NewGuid(), TenantKey = request.TenantKey.Trim(), SupplierId = supplier.Id,
-            OrderNumber = request.OrderNumber.Trim(), Status = request.Status.Trim(), Currency = request.Currency.Trim(),
+            OrderNumber = request.OrderNumber.Trim(), Status = request.Status.Trim(), Currency = currency.Value!,
             OrderedAt = request.OrderedAt ?? DateTimeOffset.UtcNow, ExpectedAt = request.ExpectedAt,
             Lines = request.Lines.Select(x => new ManufacturingPurchaseOrderLineEntity
             {
@@ -236,8 +256,10 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
         if (string.IsNullOrWhiteSpace(request.OrderNumber) || string.IsNullOrWhiteSpace(request.Currency) || request.Lines is null || request.Lines.Count == 0 || request.Lines.Any(x => string.IsNullOrWhiteSpace(x.MaterialSku) || string.IsNullOrWhiteSpace(x.Uom) || x.OrderedQuantity <= 0 || x.UnitPrice < 0)) return (null, "invalid_purchase_order");
         var lineError = ValidatePurchaseOrderLines(db, tenantKey, supplier.Id, request.Lines);
         if (lineError is not null) return (null, lineError);
+        var currency = MasterDataCodePolicy.Currency(request.Currency);
+        if (currency.Error is not null) return (null, currency.Error);
         if (db.PurchaseOrders.Any(x => x.Id != purchaseOrderId && x.TenantKey == tenantKey && x.OrderNumber == request.OrderNumber.Trim())) return (null, "purchase_order_exists");
-        order.SupplierId = supplier.Id; order.OrderNumber = request.OrderNumber.Trim(); order.Currency = request.Currency.Trim().ToUpperInvariant(); order.ExpectedAt = request.ExpectedAt;
+        order.SupplierId = supplier.Id; order.OrderNumber = request.OrderNumber.Trim(); order.Currency = currency.Value!; order.ExpectedAt = request.ExpectedAt;
         // Plan 2.8: replaced lines are soft-deleted (kept with is_deleted/deleted_at/deleted_by and
         // audited as Deleted), then detached so the second save does not touch them again.
         var replacedLines = order.Lines.ToList();
@@ -422,7 +444,7 @@ public sealed class ManufacturingProcurementStore(IDbContextFactory<Manufacturin
     internal static SupplierDto ToDto(ManufacturingSupplierEntity x) => new(
         x.Id, x.TenantKey, x.Code, x.Name, x.Active, x.CreatedAt, x.LegalName, x.TaxIdentificationNumber,
         x.ContactName, x.ContactEmail, x.ContactPhone, x.CountryCode, x.Address, x.RiskLevel, x.ApprovalStatus,
-        x.ApprovedBy, x.ApprovedAt, x.LastReviewedAt, x.CreatedBy, x.UpdatedAt) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
+        x.ApprovedBy, x.ApprovedAt, x.LastReviewedAt, x.CreatedBy, x.UpdatedAt, x.Gln) { RowVersion = ManufacturingConcurrency.Format(x.RowVersion) };
     private static InboundReceiptDto ToDto(ManufacturingInboundReceiptEntity x, ManufacturingLotEntity? lot) =>
         new(x.Id, x.TenantKey, x.ReceiptNumber, x.PurchaseOrderId, x.PurchaseOrderLineId, x.LotId, x.SupplierId,
             x.SupplierLotCode, x.FacilityId, x.Quantity, x.Uom, x.ReceivedAt, lot?.Disposition ?? "Quarantined", lot?.BestBefore,
@@ -457,6 +479,8 @@ public sealed class ManufacturingSupplierEntity
     public DateTimeOffset? LastReviewedAt { get; set; }
     public string CreatedBy { get; set; } = "system";
     public DateTimeOffset? UpdatedAt { get; set; }
+    /// <summary>The supplier's GS1 GLN (any company prefix).</summary>
+    public string? Gln { get; set; }
 }
 
 public sealed class ManufacturingSupplierCertificateEntity
@@ -498,6 +522,8 @@ public sealed class ManufacturingFacilityEntity
     public string Name { get; set; } = "";
     public bool Active { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>GS1 GLN of the site, under the tenant's company prefix.</summary>
+    public string? Gln { get; set; }
 }
 
 public sealed class ManufacturingWarehouseEntity
@@ -509,6 +535,7 @@ public sealed class ManufacturingWarehouseEntity
     public string Name { get; set; } = "";
     public bool Active { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public string? Gln { get; set; }
 }
 
 public sealed class ManufacturingStorageLocationEntity
@@ -520,12 +547,16 @@ public sealed class ManufacturingStorageLocationEntity
     public string Name { get; set; } = "";
     public bool Active { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public string? Gln { get; set; }
 }
 
-public sealed class ManufacturingUomEntity { public Guid Id { get; set; } public string Code { get; set; } = ""; public string Name { get; set; } = ""; public string Dimension { get; set; } = ""; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } }
+/// <summary>A unit of measure. <see cref="Code"/> (kg, g, pcs, …) stays the internal key used across tables and events; <see cref="UneceCode"/> is its UN/ECE Rec 20 code.</summary>
+public sealed class ManufacturingUomEntity { public Guid Id { get; set; } public string Code { get; set; } = ""; public string Name { get; set; } = ""; public string Dimension { get; set; } = ""; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } public string? UneceCode { get; set; } }
 public sealed class ManufacturingUomConversionEntity { public Guid Id { get; set; } public string FromCode { get; set; } = ""; public string ToCode { get; set; } = ""; public decimal Factor { get; set; } public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } }
-public sealed class ManufacturingMaterialEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public string Sku { get; set; } = ""; public string Name { get; set; } = ""; public string BaseUomCode { get; set; } = ""; public string MaterialType { get; set; } = "RawMaterial"; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } }
-public sealed class ManufacturingProductEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public string Sku { get; set; } = ""; public string Name { get; set; } = ""; public string BaseUomCode { get; set; } = ""; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } }
+/// <summary>A bought-in material. <see cref="Gtin"/> is the supplier's GTIN (any prefix); <see cref="HsCode"/> is the 8-digit Vietnam HS code, <c>NNNN.NN.NN</c>.</summary>
+public sealed class ManufacturingMaterialEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public string Sku { get; set; } = ""; public string Name { get; set; } = ""; public string BaseUomCode { get; set; } = ""; public string MaterialType { get; set; } = "RawMaterial"; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } public string? Gtin { get; set; } public string? HsCode { get; set; } }
+/// <summary>A finished product. <see cref="Gtin"/> is allocated from the tenant's GS1 company prefix and unique per tenant; <see cref="HsCode"/> is <c>NNNN.NN.NN</c>.</summary>
+public sealed class ManufacturingProductEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public string Sku { get; set; } = ""; public string Name { get; set; } = ""; public string BaseUomCode { get; set; } = ""; public bool Active { get; set; } public DateTimeOffset CreatedAt { get; set; } public string? Gtin { get; set; } public string? HsCode { get; set; } }
 public sealed class ManufacturingSupplierRfqEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public string RfqNumber { get; set; } = ""; public string MaterialSku { get; set; } = ""; public decimal Quantity { get; set; } public string Uom { get; set; } = ""; public string Status { get; set; } = "Open"; public DateTimeOffset? NeededBy { get; set; } public DateTimeOffset CreatedAt { get; set; } }
 public sealed class ManufacturingSupplierQuotationEntity { public Guid Id { get; set; } public string TenantKey { get; set; } = ""; public Guid SupplierRfqId { get; set; } public Guid SupplierId { get; set; } public decimal UnitPrice { get; set; } public string Currency { get; set; } = "VND"; public int LeadTimeDays { get; set; } public string Status { get; set; } = ManufacturingStatusCodes.Submitted; public string? Notes { get; set; } public DateTimeOffset CreatedAt { get; set; } }
 

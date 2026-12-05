@@ -32,6 +32,7 @@ public static class ManufacturingApiExtensions
             .MapMaintenanceEndpoints()
             .MapPlanningEndpoints()
             .MapMasterDataEndpoints()
+            .MapCodeEndpoints()
             .MapDashboardEndpoints()
             .MapWorkflowEndpoints()
             .MapIntegrationEndpoints()
