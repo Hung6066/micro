@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
 import { HisHopeAuditFeedback } from "../contracts/his-hope-ui-contracts";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 
 @Injectable({ providedIn: "root" })
 export class HisHopeAuditFeedbackService {

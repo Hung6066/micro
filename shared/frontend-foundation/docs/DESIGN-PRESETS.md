@@ -13,18 +13,20 @@ Each folder under `docs/design-presets/` contains the complete catalog `DESIGN.m
 ```ts
 import {
   HisHopeThemeService,
-  HIS_HOPE_DESIGN_PRESETS,
   type HisHopeDesignPresetId,
 } from '@his-hope/frontend-foundation';
 
 private readonly theme = inject(HisHopeThemeService);
 
-selectPreset(id: HisHopeDesignPresetId): void {
-  this.theme.setPreset(id);
+selectPreset(id: HisHopeDesignPresetId): Promise<void> {
+  return this.theme.setPreset(id); // settles once the preset is applied
 }
 
-readonly presets = Object.values(HIS_HOPE_DESIGN_PRESETS);
+// The registry is loaded on demand; only the default preset is in the initial bundle.
+readonly presets = this.theme.loadPresets();
 ```
+
+The full registry lives in its own entry point, `@his-hope/frontend-foundation/presets`, which `HisHopeThemeService` imports dynamically. The default preset is applied synchronously at startup; a non-default stored preset is applied from a cached definition (`hh-ui-preset-definition`) when one exists, otherwise once the registry has loaded. `HIS_HOPE_DESIGN_PRESETS` and `getHisHopeDesignPreset` are still exported from the root entry point for compatibility, but importing them statically puts every preset in the importing chunk.
 
 `HisHopeThemeService` persists the selected preset as `hh-ui-preset`, applies `data-ui-preset` to the document root and keeps the selected light/dark/high-contrast state in the same foundation contract.
 

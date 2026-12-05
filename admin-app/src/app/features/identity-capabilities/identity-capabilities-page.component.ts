@@ -17,12 +17,12 @@ import { MatTabsModule } from "@angular/material/tabs";
 import { catchError, firstValueFrom, of, tap } from "rxjs";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import { HisHopeResourceState } from "@his-hope/frontend-foundation/query";
+import { HisHopeConfirmDialogComponent } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
-  HisHopeConfirmDialogComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -50,7 +50,7 @@ import {
 import { ApiErrorMessageService } from "../../core/services/api-error-message.service";
 import { UsersApiService } from "../../core/services/users-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { AdminConfirmState } from "../../core/services/admin-confirm-state";
 @Component({
   selector: "app-identity-capabilities-page",

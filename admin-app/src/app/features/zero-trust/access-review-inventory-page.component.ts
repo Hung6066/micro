@@ -4,13 +4,15 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import {
   HisHopeActionButtonComponent,
-  HisHopeDataTableCellDirective,
-  HisHopeDataTableColumn,
-  HisHopeDataTableComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import {
+  HisHopeDataTableCellDirective,
+  HisHopeDataTableColumn,
+  HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import {
   AccessReviewInventory,

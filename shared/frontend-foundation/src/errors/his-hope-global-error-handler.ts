@@ -1,7 +1,7 @@
 import { ErrorHandler, Injectable } from "@angular/core";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeErrorReportingService } from "../http/his-hope-error-reporting.service";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { reloadOnceForStaleChunk } from "./his-hope-stale-chunk";
 
 /** Catches otherwise-uncaught errors (template/render errors, rejected

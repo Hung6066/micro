@@ -20,7 +20,7 @@ import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import {
   DbAccessApiService,

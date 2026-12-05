@@ -14,11 +14,13 @@ import { MatInputModule } from "@angular/material/input";
 import { MatSelectModule } from "@angular/material/select";
 import {
   HisHopeActionButtonComponent,
-  HisHopeDataTableColumn,
-  HisHopeDataTableComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import {
+  HisHopeDataTableColumn,
+  HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

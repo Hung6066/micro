@@ -8,14 +8,14 @@ import {
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import { forkJoin, map } from "rxjs";
 import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
   HisHopeResourceRowActionsDirective,
-} from "@his-hope/frontend-foundation/ui";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

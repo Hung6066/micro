@@ -14,9 +14,9 @@ import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeSelectComponent,
   HisHopeStateComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
 import {
   HisHopeApiErrorMessageService as ApiErrorMessageService,
   HisHopeI18nService,

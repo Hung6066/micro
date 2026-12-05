@@ -22,7 +22,7 @@ const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const fullScan = process.argv.includes("--full");
 
 const scanRoots = [
-  "shared/frontend-foundation/ui/src",
+  "shared/frontend-foundation/ui",
   "shared/frontend-foundation/forms/src",
   "shared/frontend-foundation/domain/src",
   "shared/frontend-foundation/i18n/src",

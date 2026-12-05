@@ -14,9 +14,9 @@ import {
   HisHopeAlertComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeTableStateComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeTableStateComponent } from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -34,7 +34,7 @@ import {
   describePermissionSources,
 } from "./effective-permission-format";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-iam-policy-simulator-page",
   standalone: true,

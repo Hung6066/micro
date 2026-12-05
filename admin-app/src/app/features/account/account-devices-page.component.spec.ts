@@ -4,7 +4,7 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { Router } from "@angular/router";
 import { of, throwError } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { AccountDevice, AccountDevicesApiService } from "../../core/services/account-devices-api.service";
 import { AccountDevicesPageComponent } from "./account-devices-page.component";
 

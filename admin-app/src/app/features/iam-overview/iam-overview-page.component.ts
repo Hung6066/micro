@@ -12,7 +12,7 @@ import {
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -22,7 +22,7 @@ import { IamApiService } from "../../core/services/iam-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-iam-overview-page",
   standalone: true,

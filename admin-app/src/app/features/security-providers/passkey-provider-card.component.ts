@@ -14,7 +14,7 @@ import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { firstValueFrom } from "rxjs";
 import { ApiErrorMessageService } from "../../core/services/api-error-message.service";
 import { PasskeyApiService } from "../../core/services/passkey-api.service";

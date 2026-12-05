@@ -10,8 +10,18 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Observable, tap } from "rxjs";
-import { HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeActionButtonComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent, HisHopeSelectComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
-import type { HisHopeSelectOption } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeStateComponent,
+  HisHopeActionButtonComponent,
+  HisHopeTabsComponent,
+  HisHopeWorkflowStepperComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
+import type { HisHopeSelectOption } from "@his-hope/frontend-foundation/ui/select";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

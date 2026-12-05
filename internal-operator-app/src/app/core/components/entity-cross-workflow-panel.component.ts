@@ -3,8 +3,8 @@ import { RouterLink } from "@angular/router";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { catchError, finalize, of, type Observable } from "rxjs";
 import type { HisHopeCrossEntityWorkflowTraceDto } from "@his-hope/frontend-foundation/contracts";
-import { HisHopeWorkflowStepperComponent } from "@his-hope/frontend-foundation/ui";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeWorkflowStepperComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe, HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { mapCrossEntityWorkflowToStepper } from "../utils/cross-entity-workflow.util";
 

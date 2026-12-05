@@ -13,12 +13,12 @@ import { catchError, of, tap } from "rxjs";
 
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import { HisHopeResourceState } from "@his-hope/frontend-foundation/query";
+import { HisHopeConfirmDialogComponent } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
-  HisHopeConfirmDialogComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -32,7 +32,7 @@ import {
 } from "../../core/services/database-platform-api.service";
 import { DatabasePlatformOverviewComponent } from "./database-platform-overview.component";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { AdminConfirmState } from "../../core/services/admin-confirm-state";
 @Component({
   selector: "app-database-platform-page",

@@ -2,7 +2,7 @@ import { Component } from "@angular/core";
 import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 
 @Component({

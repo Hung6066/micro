@@ -4,7 +4,7 @@ import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
   HisHopeEntityDialogComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/dialogs";
 import { IamApiService } from "../../core/services/iam-api.service";
 import {
   IamPermissionSet,

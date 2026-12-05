@@ -14,6 +14,13 @@ import * as domainEntry from "../domain/src/index";
 import * as queryEntry from "../query/src/public-api";
 import * as i18nEntry from "../i18n/src/public-api";
 import * as contractsEntry from "./contracts/public-api";
+import * as presetsEntry from "./presets/public-api";
+import * as uiShellEntry from "../ui/shell/src/public-api";
+import * as uiFormsEntry from "../ui/forms/src/public-api";
+import * as uiSelectEntry from "../ui/select/src/public-api";
+import * as uiDialogsEntry from "../ui/dialogs/src/public-api";
+import * as uiDataTableEntry from "../ui/data-table/src/public-api";
+import * as uiMobileEntry from "../ui/mobile/src/public-api";
 
 const EXPECTED = {
   main: [
@@ -150,6 +157,120 @@ const EXPECTED = {
     "toHisHopeTableEditorValue",
     "toggleHisHopeDataTableSort",
   ],
+  "ui/shell": [
+    "HIS_HOPE_TAB_PANEL_IMPORTS",
+    "HIS_HOPE_VIEWPORT_BREAKPOINTS",
+    "HisHopeActionButtonComponent",
+    "HisHopeAlertComponent",
+    "HisHopeAppShellComponent",
+    "HisHopeBrandComponent",
+    "HisHopeBreadcrumbComponent",
+    "HisHopeButtonComponent",
+    "HisHopeCommandPaletteComponent",
+    "HisHopeDescriptionListComponent",
+    "HisHopeDrawerComponent",
+    "HisHopeFilterToolbarComponent",
+    "HisHopeIconButtonComponent",
+    "HisHopeLazyTabs",
+    "HisHopeMenuComponent",
+    "HisHopeMenuItemDirective",
+    "HisHopeMenuTriggerDirective",
+    "HisHopeMetaItemComponent",
+    "HisHopeMetricCardComponent",
+    "HisHopeMobileIconComponent",
+    "HisHopeOfflineBannerComponent",
+    "HisHopePageHeaderComponent",
+    "HisHopePageLayoutComponent",
+    "HisHopePageSectionComponent",
+    "HisHopePermissionButtonComponent",
+    "HisHopePhiMaskDirective",
+    "HisHopePopoverComponent",
+    "HisHopeSkeletonComponent",
+    "HisHopeStateComponent",
+    "HisHopeStatusBadgeComponent",
+    "HisHopeTabDirective",
+    "HisHopeTabPanelComponent",
+    "HisHopeTabPanelContentDirective",
+    "HisHopeTabsComponent",
+    "HisHopeToastComponent",
+    "HisHopeToastService",
+    "HisHopeToolbarComponent",
+    "HisHopeTooltipDirective",
+    "HisHopeTooltipPanelComponent",
+    "HisHopeViewportService",
+    "HisHopeWorkflowStepperComponent",
+    "HisHopeWorkspaceHeaderComponent",
+    "hisHopeLazyTabs",
+  ],
+  "ui/forms": [
+    "HisHopeFileUploadComponent",
+    "HisHopeFormFieldComponent",
+    "HisHopeFormLayoutComponent",
+    "HisHopeFormSectionComponent",
+    "HisHopeFormValidationSummaryComponent",
+    "findFirstInvalidControl",
+    "focusFirstInvalidControl",
+    "formHasValidationFeedback",
+  ],
+  "ui/select": [
+    "HisHopeChipsComponent",
+    "HisHopeDateRangeComponent",
+    "HisHopeMultiSelectComponent",
+    "HisHopeSelectComponent",
+  ],
+  "ui/dialogs": [
+    "HIS_HOPE_DIALOG_DATA",
+    "HisHopeConfirmDialogComponent",
+    "HisHopeCreateDialogShellComponent",
+    "HisHopeDialogRef",
+    "HisHopeDialogService",
+    "HisHopeEntityDialogComponent",
+    "HisHopeSessionTimeoutDialogComponent",
+  ],
+  "ui/data-table": [
+    "HisHopeDataTableCellDirective",
+    "HisHopeDataTableComponent",
+    "HisHopeDataTableDetailDirective",
+    "HisHopeResourceListPageComponent",
+    "HisHopeResourceRowActionsDirective",
+    "HisHopeTableEditorComponent",
+    "HisHopeTableShellComponent",
+    "HisHopeTableStateComponent",
+    "createHisHopeCursorQuery",
+    "parseHisHopeDataTableQuery",
+    "sameHisHopeDataTableQuery",
+    "serializeHisHopeDataTableQuery",
+    "toHisHopeTableEditorValue",
+    "toggleHisHopeDataTableSort",
+  ],
+  "ui/mobile": [
+    "HisHopeMobileAccordionComponent",
+    "HisHopeMobileActionSheetComponent",
+    "HisHopeMobileAvatarComponent",
+    "HisHopeMobileBottomSheetComponent",
+    "HisHopeMobileConfigNavComponent",
+    "HisHopeMobileDateTimeComponent",
+    "HisHopeMobileDeviceBlockedScreenComponent",
+    "HisHopeMobileEntityEditPageComponent",
+    "HisHopeMobileExportSheetComponent",
+    "HisHopeMobileForbiddenPageComponent",
+    "HisHopeMobileInfiniteListComponent",
+    "HisHopeMobileListComponent",
+    "HisHopeMobileListItemComponent",
+    "HisHopeMobileMaintenanceScreenComponent",
+    "HisHopeMobileOtpComponent",
+    "HisHopeMobileRefresherComponent",
+    "HisHopeMobileResourceListPageComponent",
+    "HisHopeMobileSchemaFormComponent",
+    "HisHopeMobileSearchbarComponent",
+    "HisHopeMobileSegmentComponent",
+    "HisHopeMobileSessionExpiredDialogComponent",
+  ],
+  presets: [
+    "DEFAULT_HIS_HOPE_DESIGN_PRESET",
+    "HIS_HOPE_DESIGN_PRESETS",
+    "getHisHopeDesignPreset",
+  ],
   auth: [
     "HisHopeAuthCoordinator",
     "HisHopeHasPermissionDirective",
@@ -227,6 +348,13 @@ describe("public API surface (golden file)", () => {
     query: Object.keys(queryEntry).sort(),
     i18n: Object.keys(i18nEntry).sort(),
     contracts: Object.keys(contractsEntry).sort(),
+    presets: Object.keys(presetsEntry).sort(),
+    "ui/shell": Object.keys(uiShellEntry).sort(),
+    "ui/forms": Object.keys(uiFormsEntry).sort(),
+    "ui/select": Object.keys(uiSelectEntry).sort(),
+    "ui/dialogs": Object.keys(uiDialogsEntry).sort(),
+    "ui/data-table": Object.keys(uiDataTableEntry).sort(),
+    "ui/mobile": Object.keys(uiMobileEntry).sort(),
   };
 
   for (const entryPoint of Object.keys(EXPECTED) as (keyof typeof EXPECTED)[]) {
@@ -234,4 +362,20 @@ describe("public API surface (golden file)", () => {
       expect(actual[entryPoint]).toEqual([...EXPECTED[entryPoint]].sort());
     });
   }
+
+  it("\"ui\" is exactly the disjoint union of the ui/* entry points", () => {
+    const parts = [
+      "ui/shell",
+      "ui/forms",
+      "ui/select",
+      "ui/dialogs",
+      "ui/data-table",
+      "ui/mobile",
+    ] as const;
+    const combined = parts.flatMap((part) => actual[part]);
+    // No symbol is exported by two entry points...
+    expect(new Set(combined).size).toBe(combined.length);
+    // ...and the compatibility barrel re-exports every one of them.
+    expect([...combined].sort()).toEqual(actual["ui"]);
+  });
 });

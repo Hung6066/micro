@@ -5,7 +5,7 @@ import {
   output,
 } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeMobileIconComponent } from "./his-hope-mobile-icon.component";
+import { HisHopeMobileIconComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 /**
  * Full-screen mobile "access denied" page. The hosting app owns navigation, so

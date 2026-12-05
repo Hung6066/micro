@@ -3,7 +3,16 @@ import { DatePipe, DecimalPipe } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { tap } from "rxjs";
-import { HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeActionButtonComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeSelectComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeActionButtonComponent,
+  HisHopeStateComponent,
+  HisHopeTabsComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
 import { HisHopeApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeEventReceiptDto, HisHopeFefoLotDto, HisHopeGenealogyDto, HisHopeInventoryTransactionDto, HisHopeLotReservationDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";

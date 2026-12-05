@@ -11,7 +11,7 @@ import { catchError, of } from "rxjs";
 import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { IamApiService } from "../../core/services/iam-api.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";

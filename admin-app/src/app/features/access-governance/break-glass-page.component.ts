@@ -31,10 +31,12 @@ import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import {
   InfraAuditApiService,
@@ -42,7 +44,7 @@ import {
 } from "../../core/services/infra-audit-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-break-glass-page",
   standalone: true,

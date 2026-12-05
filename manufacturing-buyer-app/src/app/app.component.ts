@@ -11,7 +11,7 @@ import { BuyerOrganizationService, PERSONAL } from "./core/services/buyer-organi
 import {
   HisHopeOfflineBannerComponent,
   HisHopeToastComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeThemeService } from "@his-hope/frontend-foundation";
 import {
   HisHopeLanguageSwitcherComponent,

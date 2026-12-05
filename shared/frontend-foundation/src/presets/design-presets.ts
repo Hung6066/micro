@@ -1,197 +1,28 @@
+import { buildHisHopeDesignPreset } from "./design-preset-builder";
+import { HisHopeDesignPreset, HisHopeDesignPresetId } from "./design-preset.model";
 import {
-  DEFAULT_HIS_HOPE_TYPOGRAPHY_SCALE,
-  HisHopeTypographyScale,
-} from "../contracts/his-hope-typography.contract";
+  DEFAULT_HIS_HOPE_DESIGN_PRESET,
+  HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION,
+} from "./default-design-preset";
 
-export type HisHopeDesignPresetId =
-  | "linear"
-  | "intercom"
-  | "supabase"
-  | "hashicorp"
-  | "stripe"
-  | "notion"
-  | "airtable"
-  | "apple"
-  | "cal"
-  | "claude"
-  | "coinbase"
-  | "cursor"
-  | "figma"
-  | "ibm"
-  | "mintlify"
-  | "raycast"
-  | "sentry"
-  | "spotify"
-  | "vercel"
-  | "wise";
+export type {
+  HisHopeDesignPreset,
+  HisHopeDesignPresetId,
+  HisHopePresetTokens,
+} from "./design-preset.model";
+export { DEFAULT_HIS_HOPE_DESIGN_PRESET } from "./default-design-preset";
 
-export interface HisHopePresetTokens {
-  readonly canvas: string;
-  readonly surface: string;
-  readonly surfaceMuted: string;
-  readonly ink: string;
-  readonly inkMuted: string;
-  readonly border: string;
-  readonly primary: string;
-  readonly primaryHover: string;
-  readonly primarySoft: string;
-  readonly focus: string;
-  readonly header: string;
-  readonly darkCanvas: string;
-  readonly darkSurface: string;
-  readonly darkSurfaceMuted: string;
-  readonly darkInk: string;
-  readonly darkInkMuted: string;
-  readonly darkBorder: string;
-  readonly darkPrimary: string;
-  readonly darkPrimaryHover: string;
-  readonly darkPrimarySoft: string;
-  readonly darkFocus: string;
-  readonly darkHeader: string;
-  readonly darkOnPrimary: string;
-}
-
-export interface HisHopeDesignPreset {
-  readonly id: HisHopeDesignPresetId;
-  readonly name: string;
-  readonly source: string;
-  readonly description: string;
-  readonly tokens: HisHopePresetTokens;
-  readonly typography: Readonly<{
-    body: string;
-    display: string;
-    mono: string;
-    scale: HisHopeTypographyScale;
-    weight: string;
-    lineHeight: string;
-    lineHeightTight: string;
-  }>;
-  readonly layout: Readonly<{
-    density: "compact" | "comfortable" | "spacious";
-    sidebarWidth: string;
-    contentMaxWidth: string;
-    controlHeight: string;
-    cardRadius: string;
-    buttonRadius: string;
-    inputRadius: string;
-  }>;
-  readonly components: Readonly<{
-    button: "solid" | "soft" | "outline" | "pill";
-    table: "dense" | "quiet" | "colorful" | "editorial";
-    navigation: "rail" | "sidebar" | "workspace" | "command";
-  }>;
-}
-
-type PresetTypographyOverrides = {
-  body?: string;
-  display?: string;
-  mono?: string;
-  scale?: Partial<HisHopeTypographyScale>;
-  weight?: string;
-  lineHeight?: string;
-  lineHeightTight?: string;
-  /** Legacy preset field mapped to `scale.body`. */
-  bodySize?: string;
-  /** Legacy preset field mapped to `scale.title`. */
-  titleSize?: string;
-};
-
-type PresetOverrides = {
-  tokens?: Partial<HisHopePresetTokens>;
-  typography?: PresetTypographyOverrides;
-  layout?: Partial<HisHopeDesignPreset["layout"]>;
-  components?: Partial<HisHopeDesignPreset["components"]>;
-};
-
-const source = (slug: string): string =>
-  `https://getdesign.md/${slug === "linear" ? "linear.app" : slug}/design-md`;
-
-const base = (
-  id: HisHopeDesignPresetId,
-  name: string,
-  description: string,
-  overrides: PresetOverrides,
-): HisHopeDesignPreset => ({
-  id,
-  name,
-  source: source(id),
-  description,
-  tokens: {
-    canvas: "#F6F8F6",
-    surface: "#FFFFFF",
-    surfaceMuted: "#F0F4F1",
-    ink: "#17211C",
-    inkMuted: "#5F6D65",
-    border: "#DDE6DF",
-    primary: "#1F6B4A",
-    primaryHover: "#18563B",
-    primarySoft: "#E4F1E9",
-    focus: "#4C9B70",
-    header: "#123B29",
-    darkCanvas: "#111815",
-    darkSurface: "#18211C",
-    darkSurfaceMuted: "#223029",
-    darkInk: "#F1F7F2",
-    darkInkMuted: "#B8C8BE",
-    darkBorder: "#405249",
-    darkPrimary: "#66B58A",
-    darkPrimaryHover: "#8BC9A5",
-    darkPrimarySoft: "#1E4D37",
-    darkFocus: "#8BC9A5",
-    darkHeader: "#0D2C1F",
-    darkOnPrimary: "#FFFFFF",
-    ...overrides.tokens,
-  },
-  typography: (() => {
-    const typography = overrides.typography ?? {};
-    const {
-      bodySize,
-      titleSize,
-      scale: scaleOverrides,
-      body = "HisHope Inter, Inter, ui-sans-serif, system-ui, sans-serif",
-      display = "HisHope Inter, Inter, ui-sans-serif, system-ui, sans-serif",
-      mono = 'HisHope JetBrains Mono, "Cascadia Mono", Consolas, monospace',
-      weight = "400",
-      lineHeight = "1.5",
-      lineHeightTight = "1.25",
-    } = typography;
-    return {
-      body,
-      display,
-      mono,
-      scale: {
-        ...DEFAULT_HIS_HOPE_TYPOGRAPHY_SCALE,
-        ...(bodySize ? { body: bodySize } : {}),
-        ...(titleSize ? { title: titleSize } : {}),
-        ...scaleOverrides,
-      },
-      weight,
-      lineHeight,
-      lineHeightTight,
-    };
-  })(),
-  layout: {
-    density: "comfortable",
-    sidebarWidth: "264px",
-    contentMaxWidth: "1200px",
-    controlHeight: "40px",
-    cardRadius: "8px",
-    buttonRadius: "6px",
-    inputRadius: "4px",
-    ...overrides.layout,
-  },
-  components: {
-    button: "solid",
-    table: "quiet",
-    navigation: "sidebar",
-    ...overrides.components,
-  },
-});
-
+/**
+ * Full preset registry. Large (every preset), so `HisHopeThemeService` loads
+ * it lazily through `@his-hope/frontend-foundation/presets`; only the default
+ * preset is part of the initial bundle. The root entry point still re-exports
+ * the registry for compatibility; the pure annotations let bundlers drop that
+ * copy when an app does not reference it.
+ */
 export const HIS_HOPE_DESIGN_PRESETS: Readonly<
   Record<HisHopeDesignPresetId, HisHopeDesignPreset>
 > = {
-  linear: base(
+  linear: /* @__PURE__ */ buildHisHopeDesignPreset(
     "linear",
     "Linear",
     "Precise, compact workspace with quiet dark chrome and a violet focus color.",
@@ -227,7 +58,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "workspace" },
     },
   ),
-  intercom: base(
+  intercom: /* @__PURE__ */ buildHisHopeDesignPreset(
     "intercom",
     "Intercom",
     "Friendly customer-service workspace with soft surfaces and conversational actions.",
@@ -261,44 +92,8 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "soft", table: "quiet", navigation: "sidebar" },
     },
   ),
-  supabase: base(
-    "supabase",
-    "Supabase",
-    "Developer-first console with dark emerald surfaces and crisp data controls.",
-    {
-      // Keep the emerald identity while meeting WCAG AA against the light
-      // surfaces used by the default workspace preset.
-      tokens: {
-        canvas: "#F7FAF8",
-        surface: "#FFFFFF",
-        surfaceMuted: "#EEF5F0",
-        ink: "#1C2B24",
-        inkMuted: "#52665B",
-        border: "#D5E4DA",
-        primary: "#16825A",
-        primaryHover: "#106A49",
-        primarySoft: "#DDF7E9",
-        focus: "#16825A",
-        header: "#173B2C",
-      },
-      typography: {
-        body: "HisHope Inter, Inter, ui-sans-serif, system-ui, sans-serif",
-        display: "HisHope Inter, Inter, ui-sans-serif, system-ui, sans-serif",
-        mono: 'HisHope Plex Mono, "Cascadia Mono", Consolas, monospace',
-      },
-      layout: {
-        density: "compact",
-        sidebarWidth: "240px",
-        contentMaxWidth: "1440px",
-        controlHeight: "36px",
-        cardRadius: "6px",
-        buttonRadius: "6px",
-        inputRadius: "6px",
-      },
-      components: { button: "solid", table: "dense", navigation: "workspace" },
-    },
-  ),
-  hashicorp: base(
+  supabase: HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION,
+  hashicorp: /* @__PURE__ */ buildHisHopeDesignPreset(
     "hashicorp",
     "HashiCorp",
     "Enterprise-clean infrastructure console with restrained black, white and red accents.",
@@ -337,7 +132,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       },
     },
   ),
-  stripe: base(
+  stripe: /* @__PURE__ */ buildHisHopeDesignPreset(
     "stripe",
     "Stripe",
     "Financial operations surface with elegant typography, high clarity and focused purple actions.",
@@ -374,7 +169,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "quiet", navigation: "workspace" },
     },
   ),
-  notion: base(
+  notion: /* @__PURE__ */ buildHisHopeDesignPreset(
     "notion",
     "Notion",
     "Warm editorial workspace with soft neutral surfaces and document-first hierarchy.",
@@ -411,7 +206,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "soft", table: "editorial", navigation: "sidebar" },
     },
   ),
-  airtable: base(
+  airtable: /* @__PURE__ */ buildHisHopeDesignPreset(
     "airtable",
     "Airtable",
     "Structured data workspace with friendly color coding and scannable dense records.",
@@ -448,7 +243,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       },
     },
   ),
-  apple: base(
+  apple: /* @__PURE__ */ buildHisHopeDesignPreset(
     "apple",
     "Apple",
     "Premium white-space system with quiet chrome, precise typography and restrained blue actions.",
@@ -485,7 +280,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "pill", table: "quiet", navigation: "sidebar" },
     },
   ),
-  cal: base(
+  cal: /* @__PURE__ */ buildHisHopeDesignPreset(
     "cal",
     "Cal.com",
     "Open-source scheduling console with neutral surfaces and developer-oriented clarity.",
@@ -519,7 +314,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "quiet", navigation: "sidebar" },
     },
   ),
-  claude: base(
+  claude: /* @__PURE__ */ buildHisHopeDesignPreset(
     "claude",
     "Claude",
     "Calm editorial assistant surface with warm terracotta action color and readable type.",
@@ -556,7 +351,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "soft", table: "editorial", navigation: "sidebar" },
     },
   ),
-  coinbase: base(
+  coinbase: /* @__PURE__ */ buildHisHopeDesignPreset(
     "coinbase",
     "Coinbase",
     "Trust-focused financial console with clean blue identity and high-signal data hierarchy.",
@@ -589,7 +384,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "workspace" },
     },
   ),
-  cursor: base(
+  cursor: /* @__PURE__ */ buildHisHopeDesignPreset(
     "cursor",
     "Cursor",
     "Dark developer workspace with focused surfaces and a single energetic violet accent.",
@@ -628,7 +423,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "command" },
     },
   ),
-  figma: base(
+  figma: /* @__PURE__ */ buildHisHopeDesignPreset(
     "figma",
     "Figma",
     "Collaborative tool surface with playful but disciplined color-coded controls.",
@@ -665,7 +460,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       },
     },
   ),
-  ibm: base(
+  ibm: /* @__PURE__ */ buildHisHopeDesignPreset(
     "ibm",
     "IBM",
     "Structured enterprise system with blue actions, dense information and explicit hierarchy.",
@@ -698,7 +493,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "sidebar" },
     },
   ),
-  mintlify: base(
+  mintlify: /* @__PURE__ */ buildHisHopeDesignPreset(
     "mintlify",
     "Mintlify",
     "Reading-optimized documentation system with calm green accents and clear content rhythm.",
@@ -736,7 +531,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "soft", table: "editorial", navigation: "sidebar" },
     },
   ),
-  raycast: base(
+  raycast: /* @__PURE__ */ buildHisHopeDesignPreset(
     "raycast",
     "Raycast",
     "Keyboard-first command surface with dark chrome, compact controls and vivid focus states.",
@@ -774,7 +569,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "command" },
     },
   ),
-  sentry: base(
+  sentry: /* @__PURE__ */ buildHisHopeDesignPreset(
     "sentry",
     "Sentry",
     "Observability dashboard with dark data surfaces, high contrast and incident-oriented status color.",
@@ -809,7 +604,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "workspace" },
     },
   ),
-  spotify: base(
+  spotify: /* @__PURE__ */ buildHisHopeDesignPreset(
     "spotify",
     "Spotify",
     "Dark media workspace with energetic green actions and bold, scannable surfaces.",
@@ -851,7 +646,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       },
     },
   ),
-  vercel: base(
+  vercel: /* @__PURE__ */ buildHisHopeDesignPreset(
     "vercel",
     "Vercel",
     "Black and white deployment console with sharp hierarchy and precise technical controls.",
@@ -889,7 +684,7 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
       components: { button: "solid", table: "dense", navigation: "workspace" },
     },
   ),
-  wise: base(
+  wise: /* @__PURE__ */ buildHisHopeDesignPreset(
     "wise",
     "Wise",
     "Clear financial workflow with bright green accent, friendly hierarchy and decisive actions.",
@@ -927,8 +722,6 @@ export const HIS_HOPE_DESIGN_PRESETS: Readonly<
     },
   ),
 };
-
-export const DEFAULT_HIS_HOPE_DESIGN_PRESET: HisHopeDesignPresetId = "supabase";
 
 export function getHisHopeDesignPreset(
   id: string | null | undefined,

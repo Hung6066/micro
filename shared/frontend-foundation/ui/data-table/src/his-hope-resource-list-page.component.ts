@@ -9,18 +9,18 @@ import {
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent } from "./his-hope-action-button.component";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
 } from "./his-hope-data-table.component";
-import { HisHopePageHeaderComponent } from "./his-hope-page-header.component";
+import { HisHopePageHeaderComponent } from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopePageDensity,
   HisHopePageLayoutComponent,
-} from "./his-hope-page-layout.component";
-import { HisHopeToolbarComponent } from "./his-hope-toolbar.component";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeToolbarComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 @Directive({
   selector: "[hhResourceRowActions]",

@@ -11,7 +11,7 @@ import {
   HisHopeTabsComponent,
   HIS_HOPE_TAB_PANEL_IMPORTS,
   hisHopeLazyTabs,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeMaintenanceWorkOrderDto, HisHopeMachineTelemetryDto, HisHopeManufacturingMachineDto, HisHopeManufacturingDowntimeDto, HisHopeMaintenancePlanDto, HisHopeMachineCalibrationDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";

@@ -1,0 +1,5 @@
+{
+  "lib": {
+    "entryFile": "../src/presets/public-api.ts"
+  }
+}

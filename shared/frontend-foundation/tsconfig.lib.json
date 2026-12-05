@@ -8,8 +8,15 @@
       "@his-hope/frontend-foundation/domain": ["domain/src/index.ts"],
       "@his-hope/frontend-foundation/forms": ["forms/src/index.ts"],
       "@his-hope/frontend-foundation/i18n": ["i18n/src/public-api.ts"],
+      "@his-hope/frontend-foundation/presets": ["src/presets/public-api.ts"],
       "@his-hope/frontend-foundation/query": ["query/src/public-api.ts"],
-      "@his-hope/frontend-foundation/ui": ["ui/src/public-api.ts"]
+      "@his-hope/frontend-foundation/ui": ["ui/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/data-table": ["ui/data-table/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/dialogs": ["ui/dialogs/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/forms": ["ui/forms/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/mobile": ["ui/mobile/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/select": ["ui/select/src/public-api.ts"],
+      "@his-hope/frontend-foundation/ui/shell": ["ui/shell/src/public-api.ts"]
     },
     "outDir": "./dist",
     "rootDir": ".",

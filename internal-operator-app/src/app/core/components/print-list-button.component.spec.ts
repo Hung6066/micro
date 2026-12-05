@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from "@angular/common
 import { provideNoopAnimations } from "@angular/platform-browser/animations";
 import { BehaviorSubject, Observable, of } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import type { HisHopeCapaDto } from "@his-hope/frontend-foundation/contracts";
 import { operatorPrintTranslations } from "../i18n/operator-print-translations";
 import { MANUFACTURING_PRINT_API_URL, OPERATOR_PRINT_DIALOG, OperatorPrintService, PrintLogResult } from "../print/operator-print.service";

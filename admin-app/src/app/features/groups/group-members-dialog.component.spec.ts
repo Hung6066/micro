@@ -2,8 +2,8 @@ import { TestBed } from "@angular/core/testing";
 import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/dialogs";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { of } from "rxjs";
 import { IamGroup, User } from "../../core/contracts/admin.contracts";
 import { IamGroupMember } from "../../core/contracts/iam.contracts";

@@ -12,7 +12,7 @@ import {
   HisHopeDataTableComponent,
   HisHopeDataTableMobilePresentation,
 } from "./his-hope-data-table.component";
-import { HisHopeViewportService } from "./his-hope-viewport.service";
+import { HisHopeViewportService } from "@his-hope/frontend-foundation/ui/shell";
 
 describe("HisHopeDataTableComponent row keys and column resize", () => {
   const column: HisHopeDataTableColumn = { key: "name", label: "Name" };

@@ -19,11 +19,13 @@ import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
-  HisHopeFileUploadComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import { HisHopeFileUploadComponent } from "@his-hope/frontend-foundation/ui/forms";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -39,7 +41,7 @@ import { catchError, of, tap } from "rxjs";
 import { UsersApiService } from "../../core/services/users-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-identity-operations-page",
   standalone: true,

@@ -15,14 +15,14 @@ import {
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
   HisHopeDataTableDetailDirective,
-} from "./his-hope-data-table.component";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeMobileActionSheetComponent } from "./his-hope-mobile-components";
 import { HisHopeMobileBottomSheetComponent } from "./his-hope-mobile-components";
-import { HisHopeMobileIconComponent } from "./his-hope-mobile-icon.component";
+import { HisHopeMobileIconComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeMobileInfiniteListComponent } from "./his-hope-mobile-components";
 import { HisHopeMobileRefresherComponent } from "./his-hope-mobile-components";
 import { HisHopeMobileSearchbarComponent } from "./his-hope-mobile-components";
-import { HisHopeToolbarComponent } from "./his-hope-toolbar.component";
+import { HisHopeToolbarComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 /**
  * Mobile composition shell for server-backed admin resource lists: sticky toolbar,

@@ -5,14 +5,23 @@ import {
 } from "../contracts/his-hope-typography.contract";
 import {
   DEFAULT_HIS_HOPE_DESIGN_PRESET,
-  getHisHopeDesignPreset,
+  HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION,
+} from "../presets/default-design-preset";
+import {
   HisHopeDesignPreset,
   HisHopeDesignPresetId,
-} from "../presets/design-presets";
+} from "../presets/design-preset.model";
 
 export type HisHopeTheme = "light" | "dark" | "system";
 export type HisHopeResolvedTheme = "light" | "dark";
 export type HisHopePlatform = "mobile" | "desktop";
+
+type HisHopePresetRegistry = Readonly<
+  Record<HisHopeDesignPresetId, HisHopeDesignPreset>
+>;
+
+/** Last applied non-default preset, so a reload can apply it before the registry loads. */
+const PRESET_DEFINITION_STORAGE_KEY = "hh-ui-preset-definition";
 
 @Injectable({ providedIn: "root" })
 export class HisHopeThemeService {
@@ -26,6 +35,13 @@ export class HisHopeThemeService {
   );
   private systemMediaQuery?: MediaQueryList;
   private syncChannel?: BroadcastChannel;
+  /** Preset whose variables are on the document; the default until another one is applied. */
+  private activePreset: HisHopeDesignPreset =
+    HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION;
+  private presetRegistry?: HisHopePresetRegistry;
+  private presetRegistryLoad?: Promise<HisHopePresetRegistry>;
+  /** Bumped on every preset request so a slow registry load cannot override a newer choice. */
+  private presetRequest = 0;
 
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
@@ -46,7 +62,7 @@ export class HisHopeThemeService {
           if (data?.type === "contrast" && typeof data.enabled === "boolean")
             this.setHighContrast(data.enabled, false);
           if (data?.type === "preset" && typeof data.preset === "string")
-            this.setPreset(data.preset as HisHopeDesignPresetId, false);
+            void this.setPreset(data.preset as HisHopeDesignPresetId, false);
         };
       }
     }
@@ -69,15 +85,31 @@ export class HisHopeThemeService {
     if (broadcast) this.syncChannel?.postMessage({ type: "contrast", enabled });
   }
 
-  setPreset(preset: HisHopeDesignPresetId, broadcast = true): void {
-    const selected = getHisHopeDesignPreset(preset);
-    this.preset.set(selected.id);
-    if (!isPlatformBrowser(this.platformId)) return;
-    this.applyPresetAttributes(selected);
-    this.applyThemeAttribute(this.theme());
-    localStorage.setItem("hh-ui-preset", selected.id);
-    if (broadcast)
-      this.syncChannel?.postMessage({ type: "preset", preset: selected.id });
+  /**
+   * Switches the active design preset. The default preset applies
+   * synchronously; any other preset is applied once the preset registry
+   * (`@his-hope/frontend-foundation/presets`) has loaded. The returned
+   * promise settles when the preset is on the document. Unknown ids fall
+   * back to the default preset.
+   */
+  setPreset(preset: HisHopeDesignPresetId, broadcast = true): Promise<void> {
+    const request = ++this.presetRequest;
+    const immediate = this.resolvePresetSync(preset, false);
+    if (immediate) {
+      this.selectPreset(immediate, broadcast);
+      return Promise.resolve();
+    }
+    return this.resolvePreset(preset).then((selected) => {
+      if (request === this.presetRequest) this.selectPreset(selected, broadcast);
+    });
+  }
+
+  /**
+   * Loads every registered preset (for pickers such as `hh-preset-switcher`).
+   * The registry is fetched once and cached.
+   */
+  async loadPresets(): Promise<readonly HisHopeDesignPreset[]> {
+    return Object.values(await this.loadPresetRegistry());
   }
 
   /** Applies `[data-platform]` for mobile density/type overrides. */
@@ -102,12 +134,132 @@ export class HisHopeThemeService {
         : "system",
     );
     this.highContrast.set(storedContrast === "true");
-    const selected = getHisHopeDesignPreset(storedPreset);
-    this.preset.set(selected.id);
+    // Apply a preset synchronously so the first paint is already styled: the
+    // default, a loaded registry entry, or the last applied preset cached in
+    // storage. Anything else is applied once the registry loads.
+    const request = ++this.presetRequest;
+    const exact = this.resolvePresetSync(storedPreset, true);
+    const immediate = exact ?? HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION;
+    this.preset.set(immediate.id);
     // Preset attributes first, then one pass of variables for the resolved theme.
-    this.applyPresetAttributes(selected);
+    this.activatePreset(immediate);
     this.applyContrastAttribute(this.highContrast());
     this.applyThemeAttribute(this.theme());
+    // Re-resolve through the registry unless the preset came from it, so a
+    // cached definition picks up changes and unknown ids settle on the default.
+    const fromRegistry =
+      immediate.id === DEFAULT_HIS_HOPE_DESIGN_PRESET ||
+      this.presetRegistry?.[immediate.id] === immediate;
+    if (fromRegistry && exact) return;
+    void this.resolvePreset(storedPreset).then((selected) => {
+      if (request !== this.presetRequest) return;
+      this.preset.set(selected.id);
+      this.activatePreset(selected);
+      this.applyThemeAttribute(this.theme());
+    });
+  }
+
+  private selectPreset(selected: HisHopeDesignPreset, broadcast: boolean): void {
+    this.preset.set(selected.id);
+    if (!isPlatformBrowser(this.platformId)) return;
+    this.activatePreset(selected);
+    this.applyThemeAttribute(this.theme());
+    localStorage.setItem("hh-ui-preset", selected.id);
+    if (broadcast)
+      this.syncChannel?.postMessage({ type: "preset", preset: selected.id });
+  }
+
+  /**
+   * Resolves a preset without loading anything: the default, a preset from
+   * the loaded registry or, when `allowCached`, the cached last preset.
+   * Returns `undefined` when the registry is needed.
+   */
+  private resolvePresetSync(
+    id: string | null | undefined,
+    allowCached: boolean,
+  ): HisHopeDesignPreset | undefined {
+    if (!id || id === DEFAULT_HIS_HOPE_DESIGN_PRESET)
+      return HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION;
+    if (this.presetRegistry)
+      return (
+        this.presetRegistry[id as HisHopeDesignPresetId] ??
+        HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION
+      );
+    return allowCached ? this.readCachedPreset(id) : undefined;
+  }
+
+  /** Resolves a preset id through the registry, falling back to the default. */
+  private async resolvePreset(
+    id: string | null | undefined,
+  ): Promise<HisHopeDesignPreset> {
+    if (!id || id === DEFAULT_HIS_HOPE_DESIGN_PRESET)
+      return HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION;
+    try {
+      const registry = await this.loadPresetRegistry();
+      return (
+        registry[id as HisHopeDesignPresetId] ??
+        HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION
+      );
+    } catch (error) {
+      // A failed chunk load must not leave the app unstyled: keep the default.
+      console.error("Failed to load the design preset registry", error);
+      return HIS_HOPE_DEFAULT_DESIGN_PRESET_DEFINITION;
+    }
+  }
+
+  private loadPresetRegistry(): Promise<HisHopePresetRegistry> {
+    if (this.presetRegistry) return Promise.resolve(this.presetRegistry);
+    this.presetRegistryLoad ??= import(
+      "@his-hope/frontend-foundation/presets"
+    ).then(
+      (module) => (this.presetRegistry = module.HIS_HOPE_DESIGN_PRESETS),
+      (error: unknown) => {
+        // Allow a later call to retry, for example after a deploy finished.
+        this.presetRegistryLoad = undefined;
+        throw error;
+      },
+    );
+    return this.presetRegistryLoad;
+  }
+
+  /** Records the preset whose variables the theme pass applies, and sets its attributes. */
+  private activatePreset(preset: HisHopeDesignPreset): void {
+    this.activePreset = preset;
+    if (!isPlatformBrowser(this.platformId)) return;
+    this.applyPresetAttributes(preset);
+    this.cachePreset(preset);
+  }
+
+  private cachePreset(preset: HisHopeDesignPreset): void {
+    try {
+      if (preset.id === DEFAULT_HIS_HOPE_DESIGN_PRESET)
+        localStorage.removeItem(PRESET_DEFINITION_STORAGE_KEY);
+      else
+        localStorage.setItem(
+          PRESET_DEFINITION_STORAGE_KEY,
+          JSON.stringify(preset),
+        );
+    } catch {
+      // Storage may be full or disabled; the registry load still applies the preset.
+    }
+  }
+
+  private readCachedPreset(id: string): HisHopeDesignPreset | undefined {
+    try {
+      const raw = localStorage.getItem(PRESET_DEFINITION_STORAGE_KEY);
+      if (!raw) return undefined;
+      const cached = JSON.parse(raw) as Partial<HisHopeDesignPreset> | null;
+      const isComplete =
+        cached?.id === id &&
+        typeof cached.tokens === "object" &&
+        typeof cached.typography === "object" &&
+        typeof cached.typography?.scale === "object" &&
+        typeof cached.layout === "object" &&
+        typeof cached.components === "object";
+      return isComplete ? (cached as HisHopeDesignPreset) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private applyThemeAttribute(theme: HisHopeTheme): void {
@@ -123,7 +275,7 @@ export class HisHopeThemeService {
     root.dataset["themeMode"] = theme;
     if (isPlatformBrowser(this.platformId)) {
       // Full preset variables (type, layout, light colors), then dark overrides.
-      const selected = getHisHopeDesignPreset(this.preset());
+      const selected = this.activePreset;
       this.applyPresetVariables(selected);
       if (resolvedTheme === "dark") this.applyDarkVariables(selected);
     }

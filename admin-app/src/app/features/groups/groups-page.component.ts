@@ -12,7 +12,7 @@ import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
   HisHopeResourceRowActionsDirective,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -24,9 +24,9 @@ import { TenantContextService } from "../../core/services/tenant-context.service
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { finalize, forkJoin, map, take } from "rxjs";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { GroupEditDialogComponent } from "./group-edit-dialog.component";
 import { GroupMembersDialogComponent } from "./group-members-dialog.component";
 @Component({

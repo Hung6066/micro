@@ -10,14 +10,16 @@ import { CommonModule } from "@angular/common";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import {
   HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeWorkflowStepperComponent,
+} from "@his-hope/frontend-foundation/ui/shell";
+import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
-  HisHopePageHeaderComponent,
-  HisHopePageLayoutComponent,
-  HisHopeDialogService,
-  HisHopeWorkflowStepperComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
   HisHopeApiErrorMessageService as ApiErrorMessageService,
   HisHopeI18nService,

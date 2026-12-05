@@ -14,7 +14,7 @@ import {
 } from "@his-hope/frontend-foundation";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-login",
   standalone: true,

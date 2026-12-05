@@ -13,8 +13,8 @@ import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
   HisHopeEntityDialogComponent,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/dialogs";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { catchError, map, of, switchMap } from "rxjs";
 

@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import {
-  HIS_HOPE_DESIGN_PRESETS,
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+} from "@angular/core";
+import {
+  HisHopeDesignPreset,
   HisHopeDesignPresetId,
-} from "../presets/design-presets";
+} from "../presets/design-preset.model";
 import { HisHopeThemeService } from "./his-hope-theme.service";
 
 /**
@@ -10,7 +15,8 @@ import { HisHopeThemeService } from "./his-hope-theme.service";
  * navigation shape) into the running app by switching `HisHopeThemeService`'s
  * active preset. Any of the 20 registry presets can be selected; no per-app
  * CSS is required because `_presets.scss` keys off the preset's declared
- * `components.*` variant rather than the preset id.
+ * `components.*` variant rather than the preset id. The preset list comes
+ * from the lazily loaded registry (`HisHopeThemeService.loadPresets()`).
  */
 @Component({
   selector: "hh-preset-switcher",
@@ -21,12 +27,16 @@ import { HisHopeThemeService } from "./his-hope-theme.service";
       <span class="hh-preset-switcher__label">{{ label }}</span>
       <select
         class="hh-preset-switcher__select"
-        [value]="theme.preset()"
         (change)="onChange($event)"
         [attr.aria-label]="label"
+        [attr.aria-busy]="presets().length === 0"
       >
-        @for (preset of presets; track preset.id) {
-          <option [value]="preset.id">{{ preset.name }}</option>
+        @for (preset of presets(); track preset.id) {
+          <option [value]="preset.id" [selected]="preset.id === theme.preset()">
+            {{ preset.name }}
+          </option>
+        } @empty {
+          <option [value]="theme.preset()" selected>{{ theme.preset() }}</option>
         }
       </select>
     </label>
@@ -65,11 +75,19 @@ import { HisHopeThemeService } from "./his-hope-theme.service";
 export class HisHopePresetSwitcherComponent {
   readonly theme = inject(HisHopeThemeService);
   readonly label = "Design preset";
-  readonly presets = Object.values(HIS_HOPE_DESIGN_PRESETS);
+  readonly presets = signal<readonly HisHopeDesignPreset[]>([]);
+
+  constructor() {
+    this.theme.loadPresets().then(
+      (presets) => this.presets.set(presets),
+      (error: unknown) =>
+        console.error("Failed to load the design preset registry", error),
+    );
+  }
 
   onChange(event: Event): void {
     const value = (event.target as HTMLSelectElement)
       .value as HisHopeDesignPresetId;
-    this.theme.setPreset(value);
+    void this.theme.setPreset(value);
   }
 }

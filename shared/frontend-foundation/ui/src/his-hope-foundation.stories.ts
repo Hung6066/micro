@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/angular";
-import { HisHopeStatusBadgeComponent } from "./his-hope-status-badge.component";
-import { HisHopeFormFieldComponent } from "./his-hope-form-field.component";
+import { HisHopeStatusBadgeComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeFormFieldComponent } from "@his-hope/frontend-foundation/ui/forms";
 import {
   HisHopeDataTableComponent,
   HisHopeDataTableColumn,
-} from "./his-hope-data-table.component";
-import { HisHopeCommandPaletteComponent } from "./his-hope-command-palette.component";
-import { HisHopeOfflineBannerComponent } from "./his-hope-offline-banner.component";
-import { HisHopeButtonComponent } from "./his-hope-button.component";
-import { HisHopeAlertComponent } from "./his-hope-alert.component";
-import { HisHopeDescriptionListComponent } from "./his-hope-description-list.component";
+} from "@his-hope/frontend-foundation/ui/data-table";
+import { HisHopeCommandPaletteComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeOfflineBannerComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeAlertComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeDescriptionListComponent } from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeDiffViewerComponent,
   HisHopeTimelineComponent,

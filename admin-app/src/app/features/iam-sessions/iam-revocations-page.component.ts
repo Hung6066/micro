@@ -7,12 +7,12 @@ import {
   effect,
   inject,
 } from "@angular/core";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import { catchError, forkJoin, of } from "rxjs";
 import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import {

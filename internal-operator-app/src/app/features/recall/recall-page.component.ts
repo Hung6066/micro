@@ -2,7 +2,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { DatePipe, DecimalPipe } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeLotDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";

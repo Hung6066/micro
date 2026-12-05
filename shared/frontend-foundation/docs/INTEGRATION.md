@@ -10,15 +10,27 @@ The foundation owns reusable UI, accessibility semantics, visual tokens, and int
 
 ## 1. Install And Bootstrap
 
-For local workspace development, import from the workspace alias:
+For local workspace development, import from the workspace alias. UI components come from the `ui/*` entry point that owns them:
 
 ```ts
+import { HisHopeDataTableComponent } from '@his-hope/frontend-foundation/ui/data-table';
 import {
-  HisHopeDataTableComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-} from '@his-hope/frontend-foundation';
+} from '@his-hope/frontend-foundation/ui/shell';
 ```
+
+| Entry point | Use it for |
+| --- | --- |
+| `ui/shell` | Everything the app shell renders at startup, plus page layout, headers, toolbars, buttons, state, navigation and tabs |
+| `ui/data-table` | `hh-data-table`, table editor/shell/state, resource list page. Import it only from lazy routes |
+| `ui/select` | Select, multi-select, chips, date range |
+| `ui/forms` | Form field, layout, section, validation summary, file upload |
+| `ui/dialogs` | `HisHopeDialogService` and the shared dialogs |
+| `ui/mobile` | Mobile primitives and mobile pages |
+| `ui` | Compatibility barrel re-exporting all of the above |
+
+Each entry point is a separate module in the package, so the application bundler places it in the chunks that use it. The shell keeps only `ui/shell` in the initial bundle; a lazy route that renders a table downloads `ui/data-table` with the route.
 
 Add the shared styles once in the application build configuration or global stylesheet:
 
@@ -297,6 +309,8 @@ setHighContrast(enabled: boolean): void {
   this.theme.setHighContrast(enabled);
 }
 ```
+
+Presets: the default preset is part of the initial bundle and is applied synchronously in the service constructor, so the first paint is styled. The full registry (`@his-hope/frontend-foundation/presets`) is imported on demand: `setPreset(id)` returns a promise that settles once a non-default preset is applied, and `loadPresets()` returns the list for pickers. After a non-default preset has been applied once, its definition is cached in `localStorage` (`hh-ui-preset-definition`) so the next start applies it without waiting for the registry.
 
 Supported themes are `light`, `dark`, and `system`. High contrast is independent and uses `data-contrast="high"`. Feature CSS must use variables such as `--text-primary`, `--surface-white`, `--color-primary`, `--space-4`, and `--font-size-body`; no feature-level hex colors or arbitrary font stacks.
 

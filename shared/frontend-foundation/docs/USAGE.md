@@ -17,6 +17,14 @@ The foundation is the product UI contract for His.Hope applications. Feature cod
 - Treat a successful build as accessibility evidence. Run the Storybook a11y gate and keyboard checks.
 - Hide a permission-denied action without an explicit product decision. Prefer a disabled action with an explanation when discoverability matters.
 
+## Imports and bundle size
+
+Import UI from the specific entry point: `@his-hope/frontend-foundation/ui/shell`, `ui/data-table`, `ui/select`, `ui/forms`, `ui/dialogs` or `ui/mobile`. The app shell (`app.component.ts`, guards, interceptors and anything else in the initial bundle) should import only `ui/shell`. A feature that needs `hh-data-table` must be a lazy route (`loadComponent` / `loadChildren`) importing `ui/data-table`, so the table code downloads with that route and not at startup.
+
+`@his-hope/frontend-foundation/ui` still re-exports everything for compatibility. It splits correctly too, because the package is `"sideEffects": false`, but the specific entry point documents intent and keeps a stray shell import from pulling a whole group in.
+
+Design presets follow the same rule: `HisHopeThemeService` applies the default preset synchronously at startup and loads the full registry (`@his-hope/frontend-foundation/presets`) only when another preset is selected.
+
 ## DataTable contract
 
 Use `mode="server"` with `totalItems`, `pageChange`, `pageSizeChange`, and `sortChange`. The application owns the HTTP request and replaces `rows`; the component never silently performs a second request. Inline editors support text, number, date, select, and autocomplete. Use `editValidator` for synchronous field validation and `savingRowKey` while the save request is pending.

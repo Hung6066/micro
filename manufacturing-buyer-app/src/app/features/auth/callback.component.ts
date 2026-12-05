@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { AuthService } from "../../core/services/auth.service";
-import { HisHopeStateComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeStateComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 
 @Component({

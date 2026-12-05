@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeFormFieldComponent } from "./his-hope-form-field.component";
+import { HisHopeFormFieldComponent } from "@his-hope/frontend-foundation/ui/forms";
 
 /**
  * Field descriptor accepted by the mobile schema form. It is a structural

@@ -30,7 +30,7 @@
           "options": {
             "polyfills": ["zone.js", "zone.js/testing"],
             "tsConfig": "tsconfig.spec.json",
-            "include": ["**/*.spec.ts", "../auth/src/**/*.spec.ts", "../domain/src/**/*.spec.ts", "../forms/src/**/*.spec.ts", "../i18n/src/**/*.spec.ts", "../query/src/**/*.spec.ts", "../ui/src/**/*.spec.ts"]
+            "include": ["**/*.spec.ts", "../auth/src/**/*.spec.ts", "../domain/src/**/*.spec.ts", "../forms/src/**/*.spec.ts", "../i18n/src/**/*.spec.ts", "../query/src/**/*.spec.ts", "../ui/src/**/*.spec.ts", "../ui/*/src/**/*.spec.ts"]
           }
         },
         "lint": {

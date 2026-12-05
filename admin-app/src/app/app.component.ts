@@ -14,13 +14,13 @@ import {
   HisHopeAppShellComponent,
   HisHopeCommandPaletteComponent,
   HisHopeToastComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeLanguageSwitcherComponent,
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeOfflineBannerComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeOfflineBannerComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import { HisHopeThemeService } from "@his-hope/frontend-foundation";
 

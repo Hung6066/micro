@@ -3,7 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { HttpErrorResponse } from "@angular/common/http";
 import { of, throwError } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { AccessReviewMinutes, ZeroTrustApiService } from "../../core/services/zero-trust-api.service";
 import { AccessReviewMinutesSectionComponent } from "./access-review-minutes-section.component";
 

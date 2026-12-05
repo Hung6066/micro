@@ -8,12 +8,12 @@ import {
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
   HisHopeResourceRowActionsDirective,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -30,7 +30,7 @@ import { AdminResourceStateController } from "../../core/services/admin-resource
 import { WorkloadRoleEditDialogComponent } from "../workload-roles/workload-role-edit-dialog.component";
 import { forkJoin, map } from "rxjs";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-service-principals-page",
   standalone: true,

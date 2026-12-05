@@ -8,12 +8,12 @@ import {
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
   HisHopeDataTableColumn,
   HisHopeResourceListPageComponent,
   HisHopeResourceRowActionsDirective,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -25,7 +25,7 @@ import { TenantContextService } from "../../core/services/tenant-context.service
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { map } from "rxjs";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { IamScopeEditDialogComponent } from "./iam-scope-edit-dialog.component";
 @Component({
   selector: "app-iam-scopes-page",

@@ -3,7 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { of } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import {
   AccessGovernanceApiService,
   AccessRequest,

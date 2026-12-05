@@ -14,7 +14,7 @@ import {
   HisHopeCommandPaletteComponent,
   HisHopeOfflineBannerComponent,
   HisHopeToastComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeLanguageSwitcherComponent,

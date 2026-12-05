@@ -5,7 +5,7 @@ import {
   output,
 } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeMobileIconComponent } from "./his-hope-mobile-icon.component";
+import { HisHopeMobileIconComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 /** A single device-integrity signal that caused the block. */
 export interface HisHopeMobileDeviceBlockReason {

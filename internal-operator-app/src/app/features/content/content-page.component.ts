@@ -15,12 +15,12 @@ import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeSelectComponent,
   HisHopeStateComponent,
   HisHopeTabsComponent,
   HIS_HOPE_TAB_PANEL_IMPORTS,
   hisHopeLazyTabs,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

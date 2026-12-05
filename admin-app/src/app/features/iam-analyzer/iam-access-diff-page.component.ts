@@ -13,9 +13,9 @@ import { catchError, of } from "rxjs";
 import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeTableStateComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeTableStateComponent } from "@his-hope/frontend-foundation/ui/data-table";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -25,7 +25,7 @@ import { IamApiService } from "../../core/services/iam-api.service";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-iam-access-diff-page",
   standalone: true,

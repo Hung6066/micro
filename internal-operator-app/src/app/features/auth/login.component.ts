@@ -6,7 +6,7 @@ import { exhaustMap, switchMap, take, takeUntil } from "rxjs/operators";
 import { MatCardModule } from "@angular/material/card";
 import { AuthService } from "../../core/services/auth.service";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { environment } from "../../../environments/environment";
 
 @Component({

@@ -3,7 +3,16 @@ import { FormsModule } from "@angular/forms";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { tap } from "rxjs";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeStateComponent,
+  HisHopeTabsComponent,
+  HisHopeWorkflowStepperComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeManufacturingDeviationDto, HisHopeProductionBatchDto } from "@his-hope/frontend-foundation/contracts";
 import { EntityStatusHistoryPanelComponent } from "../../core/components/entity-status-history-panel.component";

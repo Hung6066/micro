@@ -26,20 +26,22 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
+import { HisHopeConfirmDialogComponent } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
-  HisHopeConfirmDialogComponent,
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { AdminConfirmState } from "../../core/services/admin-confirm-state";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-access-requests-page",
   standalone: true,

@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Input, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Observable, map, switchMap } from "rxjs";
-import { HisHopeActionButtonComponent, HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopeToastService,
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { RequiresPermissionDirective } from "../directives/requires-permission.directive";
 import { TenantContextService } from "../services/tenant-context.service";

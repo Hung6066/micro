@@ -3,7 +3,17 @@ import { FormsModule } from "@angular/forms";
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { forkJoin, tap } from "rxjs";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent, HisHopeSelectComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeStateComponent,
+  HisHopeTabsComponent,
+  HisHopeWorkflowStepperComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeCapaDto, HisHopeSupplierDto, HisHopeSupplierEvaluationDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";

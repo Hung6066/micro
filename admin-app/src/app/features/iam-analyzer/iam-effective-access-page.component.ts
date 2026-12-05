@@ -13,11 +13,13 @@ import { catchError, of } from "rxjs";
 import {
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
+  HisHopeTableStateComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeTableStateComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -32,7 +34,7 @@ import {
   describePermissionSources,
 } from "./effective-permission-format";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-iam-effective-access-page",
   standalone: true,

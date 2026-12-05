@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { catchError, finalize, of, type Observable } from "rxjs";
 import type { HisHopeEntityStatusHistoryDto } from "@his-hope/frontend-foundation/contracts";
 import { HisHopeTimelineComponent } from "@his-hope/frontend-foundation/domain";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe, HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { mapEntityStatusHistoryToTimeline } from "../utils/entity-status-history.util";
 

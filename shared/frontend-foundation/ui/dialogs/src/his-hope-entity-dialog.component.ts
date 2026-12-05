@@ -8,13 +8,13 @@ import {
 } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import { FormGroup, ReactiveFormsModule } from "@angular/forms";
-import { HisHopeFormValidationSummaryComponent } from "./his-hope-form-validation-summary.component";
-import { focusFirstInvalidControl } from "./his-hope-form-focus.util";
+import { HisHopeFormValidationSummaryComponent } from "@his-hope/frontend-foundation/ui/forms";
+import { focusFirstInvalidControl } from "@his-hope/frontend-foundation/ui/forms";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent } from "./his-hope-action-button.component";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeCreateDialogShellComponent } from "./his-hope-create-dialog-shell.component";
-import { HisHopeFormLayoutComponent } from "./his-hope-form-layout.component";
-import { HisHopeFormSectionComponent } from "./his-hope-form-section.component";
+import { HisHopeFormLayoutComponent } from "@his-hope/frontend-foundation/ui/forms";
+import { HisHopeFormSectionComponent } from "@his-hope/frontend-foundation/ui/forms";
 
 /**
  * Entity create/edit dialog chrome: titled shell, optional form section,

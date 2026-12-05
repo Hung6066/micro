@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Input, inject } from "@angular/core";
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { ServerPagedList } from "../utils/server-paged-list";
 

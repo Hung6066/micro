@@ -12,12 +12,14 @@ import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
   HisHopeActionButtonComponent,
   HisHopeAlertComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import {
   HisHopeI18nService,

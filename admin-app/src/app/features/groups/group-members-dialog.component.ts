@@ -10,15 +10,19 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormControl } from "@angular/forms";
 import {
   HIS_HOPE_DIALOG_DATA,
-  HisHopeActionButtonComponent,
   HisHopeConfirmDialogComponent,
   HisHopeCreateDialogShellComponent,
+  HisHopeDialogRef,
+} from "@his-hope/frontend-foundation/ui/dialogs";
+import {
+  HisHopeActionButtonComponent,
+  HisHopeToastService,
+} from "@his-hope/frontend-foundation/ui/shell";
+import {
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
-  HisHopeDialogRef,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeMaterialFormFieldComponent } from "@his-hope/frontend-foundation/forms";
 import {
   HisHopeI18nService,

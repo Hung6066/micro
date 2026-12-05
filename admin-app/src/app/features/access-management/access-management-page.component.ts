@@ -30,12 +30,12 @@ import {
   HisHopeTranslatePipe,
 } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
+import { HisHopeChipsComponent } from "@his-hope/frontend-foundation/ui/select";
 import {
-  HisHopeChipsComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { AdminResourceStateController } from "../../core/services/admin-resource-state.controller";
 
 @Component({

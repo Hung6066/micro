@@ -10,10 +10,12 @@ import {
 import {
   HisHopeDataTableComponent,
   HisHopeDataTableColumn,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopePageQuery } from "@his-hope/frontend-foundation/contracts";
 import {
   HisHopeI18nService,
@@ -24,7 +26,7 @@ import { ConsentsApiService } from "../../core/services/consents-api.service";
 import { AdminResourceTableController } from "../../core/services/admin-resource-table.controller";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-consents-page",
   standalone: true,

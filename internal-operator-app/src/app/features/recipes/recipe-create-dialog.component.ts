@@ -1,6 +1,9 @@
 import { Component, inject } from "@angular/core";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
-import { HisHopeDialogRef, HisHopeEntityDialogComponent } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeDialogRef,
+  HisHopeEntityDialogComponent,
+} from "@his-hope/frontend-foundation/ui/dialogs";
 import { HisHopeApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import type { HisHopeCreateRecipeRequest } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";

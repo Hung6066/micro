@@ -13,10 +13,12 @@ import { HisHopeResourceState } from "@his-hope/frontend-foundation/query";
 import {
   HisHopeDataTableComponent,
   HisHopeDataTableColumn,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { IamApiService } from "../../core/services/iam-api.service";
 import {
@@ -24,7 +26,7 @@ import {
   IamTrustedIssuersResponse,
 } from "../../core/contracts/admin.contracts";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-iam-api-audiences-page",
   standalone: true,

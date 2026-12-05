@@ -7,7 +7,7 @@ import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const roots = [
-  "shared/frontend-foundation/ui/src",
+  "shared/frontend-foundation/ui",
   "shared/frontend-foundation/forms/src",
   "shared/frontend-foundation/domain/src",
   "shared/frontend-foundation/i18n/src",

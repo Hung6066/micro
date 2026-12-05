@@ -19,13 +19,15 @@ import {
   HisHopeDataTableComponent,
   HisHopeDataTableColumn,
   HisHopeDataTableDetailDirective,
-  HisHopeDialogService,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
   HisHopeToolbarComponent,
   HisHopeActionButtonComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

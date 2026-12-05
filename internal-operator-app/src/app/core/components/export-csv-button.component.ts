@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
-import { HisHopeActionButtonComponent, HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopeToastService,
+} from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeApiErrorMessageService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { RequiresPermissionDirective } from "../directives/requires-permission.directive";
 import { environment } from "../../../environments/environment";

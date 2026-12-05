@@ -7,7 +7,17 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Observable, forkJoin, map, shareReplay, tap } from "rxjs";
 import { HisHopeLotDto, HisHopeQualityInspectionDto, HisHopeQualitySampleDto, HisHopeInspectionPlanVersionDto } from "@his-hope/frontend-foundation/contracts";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent, HisHopeSelectComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeStateComponent,
+  HisHopeTabsComponent,
+  HisHopeWorkflowStepperComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeSelectComponent } from "@his-hope/frontend-foundation/ui/select";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";

@@ -9,10 +9,34 @@ The project-wide visual contract lives in [`DESIGN.md`](../../DESIGN.md). Read i
 - `src/styles/_tokens.scss`: colors, typography, spacing, radii and layout variables.
 - `src/styles/_material-theme.scss`: the single Angular Material theme.
 - `src/styles/_foundation.scss`: reset, component states, tables, forms and responsive utilities.
-- `src/ui/`: small standalone primitives used by feature pages.
+- `ui/<group>/src/`: standalone UI primitives, published as the `ui/*` entry points listed below.
 - `src/auth/` and `src/http/`: shared cross-app behavior and response normalization.
 - `src/security/`: browser passkey support detection/registration/assertion and
   provider-neutral security contracts used by Angular applications.
+
+## Entry points
+
+Import from the narrowest entry point that has what you need. Each one is its own
+module in the published package, so an application bundler puts its code only in
+the chunks that use it: a lazy route that renders a data table pulls in
+`ui/data-table`, and the app shell does not.
+
+| Entry point | Contents |
+| --- | --- |
+| `@his-hope/frontend-foundation` | HTTP interceptors, error handling, `HisHopeThemeService`, runtime config, security helpers, token contracts |
+| `@his-hope/frontend-foundation/ui/shell` | App shell, brand, command palette, offline banner, toasts, page layout and headers, toolbars, buttons, state, status badge, menu, tooltip, navigation, tabs and lazy tabs, workflow stepper |
+| `@his-hope/frontend-foundation/ui/data-table` | `hh-data-table` and its cell/detail directives, query helpers, table editor, table shell/state, resource list page |
+| `@his-hope/frontend-foundation/ui/select` | Select, multi-select, chips, date range |
+| `@his-hope/frontend-foundation/ui/forms` | Form field, form layout and section, validation summary, focus/validation helpers, file upload |
+| `@his-hope/frontend-foundation/ui/dialogs` | `HisHopeDialogService`, confirm dialog, create dialog shell, entity dialog, session timeout dialog |
+| `@his-hope/frontend-foundation/ui/mobile` | Mobile primitives, mobile resource list and entity edit pages, schema form, config navigation, device/session screens |
+| `@his-hope/frontend-foundation/ui` | Compatibility barrel that re-exports all `ui/*` entry points |
+| `@his-hope/frontend-foundation/presets` | The full design preset registry, loaded on demand by `HisHopeThemeService` |
+| `@his-hope/frontend-foundation/auth`, `/i18n`, `/forms`, `/query`, `/domain`, `/contracts` | Permissions, translation, form renderer, resource state, domain widgets, shared contracts |
+
+The `ui` barrel keeps older imports compiling and still splits correctly (the
+package is `"sideEffects": false`), but new code should name the specific entry
+point so it is clear which chunk a page pulls in.
 
 ## Create a new page
 
@@ -51,7 +75,7 @@ Use composition for UI. Use inheritance only for genuinely shared behavior, such
 1. New UI gets tokens and shared primitives first; feature CSS is for domain layout only.
 2. No app-specific Material palette, font stack or button reset.
 3. Every data page has loading, error, empty and mobile states.
-4. Use standalone imports from `@his-hope/frontend-foundation`.
+4. Use standalone imports from `@his-hope/frontend-foundation` and its entry points. Lazy routes import tables from `ui/data-table`; the app shell imports only `ui/shell`.
 5. Keep the foundation dependency-light: primitives use native HTML and CSS where Material is not needed.
 
 The shared UX primitives include `hh-filter-toolbar`, `hh-skeleton` and `hh-confirm-dialog`. Prefer these over browser alerts, ad-hoc loading text and page-specific filter wrappers.

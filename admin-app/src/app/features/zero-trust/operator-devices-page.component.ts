@@ -5,15 +5,17 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import {
   HisHopeActionButtonComponent,
   HisHopeAlertComponent,
-  HisHopeConfirmDialogComponent,
-  HisHopeDataTableCellDirective,
-  HisHopeDataTableColumn,
-  HisHopeDataTableComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeStateComponent,
   HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeConfirmDialogComponent } from "@his-hope/frontend-foundation/ui/dialogs";
+import {
+  HisHopeDataTableCellDirective,
+  HisHopeDataTableColumn,
+  HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { AdminConfirmState } from "../../core/services/admin-confirm-state";
 import {

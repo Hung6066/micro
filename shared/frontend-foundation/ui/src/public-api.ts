@@ -1,61 +1,16 @@
-export * from "./his-hope-page-header.component";
-export * from "./his-hope-app-shell.component";
-export * from "./his-hope-page-layout.component";
-export * from "./his-hope-command-palette.component";
-export * from "./his-hope-offline-banner.component";
-export * from "./his-hope-state.component";
-export * from "./his-hope-status-badge.component";
-export * from "./his-hope-filter-toolbar.component";
-export * from "./his-hope-skeleton.component";
-export * from "./his-hope-confirm-dialog.component";
-export * from "./his-hope-brand.component";
-export * from "./his-hope-metric-card.component";
-export * from "./his-hope-toolbar.component";
-export * from "./his-hope-table-state.component";
-export * from "./his-hope-table-shell.component";
-export * from "./his-hope-workspace-header.component";
-export * from "./his-hope-data-table.component";
-export * from "./his-hope-viewport.service";
-export * from "./his-hope-table-editor.component";
-export * from "./his-hope-form-field.component";
-export * from "./his-hope-button.component";
-export * from "./his-hope-action-button.component";
-export * from "./his-hope-icon-button.component";
-export * from "./his-hope-alert.component";
-export * from "./his-hope-description-list.component";
-export * from "./his-hope-form-layout.component";
-export * from "./his-hope-form-section.component";
-export * from "./his-hope-create-dialog-shell.component";
-export * from "./his-hope-toast.service";
-export * from "./his-hope-toast.component";
-export * from "./his-hope-navigation.component";
-export * from "./his-hope-lazy-tabs";
-export * from "./his-hope-tab-panel.component";
-export * from "./his-hope-mobile-list.component";
-export * from "./his-hope-mobile-components";
-export * from "./his-hope-mobile-icon.component";
-export * from "./his-hope-mobile-forbidden-page.component";
-export * from "./his-hope-mobile-maintenance-screen.component";
-export * from "./his-hope-mobile-device-blocked-screen.component";
-export * from "./his-hope-mobile-config-nav.component";
-export * from "./his-hope-mobile-export-sheet.component";
-export * from "./his-hope-mobile-session-expired-dialog.component";
-export * from "./his-hope-mobile-schema-form.component";
-export * from "./his-hope-dialog.service";
-export * from "./his-hope-menu.component";
-export * from "./his-hope-tooltip.directive";
-export * from "./his-hope-select.component";
-export * from "./his-hope-form-focus.util";
-export * from "./his-hope-form-validation.util";
-export * from "./his-hope-form-validation-summary.component";
-export * from "./his-hope-resource-list-page.component";
-export * from "./his-hope-mobile-resource-list-page.component";
-export * from "./his-hope-mobile-entity-edit-page.component";
-export * from "./his-hope-entity-dialog.component";
-export * from "./his-hope-session-timeout-dialog.component";
-export * from "./his-hope-chips.component";
-export * from "./his-hope-multi-select.component";
-export * from "./his-hope-date-range.component";
-export * from "./his-hope-file-upload.component";
-export * from "./his-hope-phi-mask.directive";
-export * from "./his-hope-workflow-stepper.component";
+/**
+ * Compatibility barrel for `@his-hope/frontend-foundation/ui`.
+ *
+ * The UI kit is published as finer secondary entry points so bundlers can
+ * place each one in the chunk that uses it (an app shell no longer pulls the
+ * data table into the initial bundle). Import from the specific entry point
+ * in new code; this barrel re-exports all of them so existing imports keep
+ * compiling. With `"sideEffects": false`, re-exports the importer does not
+ * use are dropped and the rest stay in their own modules.
+ */
+export * from "@his-hope/frontend-foundation/ui/shell";
+export * from "@his-hope/frontend-foundation/ui/forms";
+export * from "@his-hope/frontend-foundation/ui/select";
+export * from "@his-hope/frontend-foundation/ui/dialogs";
+export * from "@his-hope/frontend-foundation/ui/data-table";
+export * from "@his-hope/frontend-foundation/ui/mobile";

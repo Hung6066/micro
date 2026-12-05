@@ -7,7 +7,7 @@ import {
   input,
 } from "@angular/core";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
-import { HisHopeFormFieldComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeFormFieldComponent } from "@his-hope/frontend-foundation/ui/forms";
 import { HisHopeFormFieldSchema } from "./his-hope-form-schema";
 import { HisHopeValidationMessageRegistry } from "./his-hope-validation-message-registry";
 

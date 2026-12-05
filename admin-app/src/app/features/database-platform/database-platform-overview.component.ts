@@ -16,7 +16,7 @@ import {
   PlatformResource,
 } from "../../core/services/database-platform-api.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-database-platform-overview",
   standalone: true,

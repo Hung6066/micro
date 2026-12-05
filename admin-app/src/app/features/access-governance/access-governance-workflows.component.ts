@@ -27,7 +27,7 @@ import {
   User,
 } from "../../core/services/access-governance-api.service";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-access-governance-workflows",
   standalone: true,

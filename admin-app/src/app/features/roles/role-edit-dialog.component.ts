@@ -21,10 +21,12 @@ import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
   HisHopeEntityDialogComponent,
+} from "@his-hope/frontend-foundation/ui/dialogs";
+import {
   HisHopeFormLayoutComponent,
   HisHopeFormSectionComponent,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/forms";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeFormFieldSchema,
   HisHopeFormSchema,

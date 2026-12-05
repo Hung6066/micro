@@ -4,7 +4,7 @@ import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import {
   HisHopeMobileIconComponent,
   HisHopeMobileIconName,
-} from "./his-hope-mobile-icon.component";
+} from "@his-hope/frontend-foundation/ui/shell";
 
 export interface HisHopeMobileNavItem {
   route: string;

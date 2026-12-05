@@ -42,8 +42,8 @@ import {
   HisHopeTableSelectionState,
 } from "@his-hope/frontend-foundation/contracts";
 import { HisHopeTableEditorComponent } from "./his-hope-table-editor.component";
-import { HisHopeStatusBadgeComponent } from "./his-hope-status-badge.component";
-import { HisHopeActionButtonComponent } from "./his-hope-action-button.component";
+import { HisHopeStatusBadgeComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import {
   clampColumnWidth as clampColumnWidthPure,
@@ -57,7 +57,7 @@ import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import {
   HIS_HOPE_VIEWPORT_BREAKPOINTS,
   HisHopeViewportService,
-} from "./his-hope-viewport.service";
+} from "@his-hope/frontend-foundation/ui/shell";
 
 export type HisHopeDataTableDensity = "comfortable" | "compact";
 /** Row identity: a property name, or a function returning a stable key. */

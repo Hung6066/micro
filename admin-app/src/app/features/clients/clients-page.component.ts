@@ -8,7 +8,7 @@ import {
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
-import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
   AdminPageQuery,
   OidcClient,
@@ -25,17 +25,19 @@ import {
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
 import { AdminResourceTableController } from "../../core/services/admin-resource-table.controller";
 import { downloadAdminTableExport } from "../../core/services/admin-query.util";
+import { HisHopeConfirmDialogComponent } from "@his-hope/frontend-foundation/ui/dialogs";
 import {
-  HisHopeConfirmDialogComponent,
   HisHopeDataTableCellDirective,
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
   HisHopeDataTableDetailDirective,
+} from "@his-hope/frontend-foundation/ui/data-table";
+import {
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
   HisHopeToastService,
   HisHopeToolbarComponent,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/shell";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,
@@ -55,7 +57,7 @@ export function splitUris(value: unknown): string[] {
 import { catchError } from "rxjs/operators";
 import { of } from "rxjs";
 
-import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
 @Component({
   selector: "app-clients-page",
   standalone: true,

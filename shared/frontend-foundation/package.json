@@ -3,6 +3,7 @@
   "version": "1.1.0",
   "private": false,
   "type": "module",
+  "sideEffects": false,
   "description": "Shared UI, accessibility and interaction contracts for His.Hope Angular applications",
   "main": "./dist/fesm2022/his-hope-frontend-foundation.mjs",
   "module": "./dist/fesm2022/his-hope-frontend-foundation.mjs",
@@ -35,6 +36,10 @@
       "types": "./dist/types/his-hope-frontend-foundation-i18n.d.ts",
       "default": "./dist/fesm2022/his-hope-frontend-foundation-i18n.mjs"
     },
+    "./presets": {
+      "types": "./dist/types/his-hope-frontend-foundation-presets.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-presets.mjs"
+    },
     "./query": {
       "types": "./dist/types/his-hope-frontend-foundation-query.d.ts",
       "default": "./dist/fesm2022/his-hope-frontend-foundation-query.mjs"
@@ -42,6 +47,30 @@
     "./ui": {
       "types": "./dist/types/his-hope-frontend-foundation-ui.d.ts",
       "default": "./dist/fesm2022/his-hope-frontend-foundation-ui.mjs"
+    },
+    "./ui/data-table": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-data-table.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-data-table.mjs"
+    },
+    "./ui/dialogs": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-dialogs.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-dialogs.mjs"
+    },
+    "./ui/forms": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-forms.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-forms.mjs"
+    },
+    "./ui/mobile": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-mobile.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-mobile.mjs"
+    },
+    "./ui/select": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-select.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-select.mjs"
+    },
+    "./ui/shell": {
+      "types": "./dist/types/his-hope-frontend-foundation-ui-shell.d.ts",
+      "default": "./dist/fesm2022/his-hope-frontend-foundation-ui-shell.mjs"
     }
   },
   "peerDependencies": {

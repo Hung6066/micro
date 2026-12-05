@@ -4,7 +4,7 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { of, throwError } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { HisHopePermissionService } from "@his-hope/frontend-foundation/auth";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { AuthorizationChangeRequest } from "../../core/contracts/admin.contracts";
 import {
   AccessGovernanceApiService,

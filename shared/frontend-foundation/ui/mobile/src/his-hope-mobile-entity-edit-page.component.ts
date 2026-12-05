@@ -8,10 +8,10 @@ import {
 } from "@angular/core";
 import { FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent } from "./his-hope-action-button.component";
-import { HisHopeFormValidationSummaryComponent } from "./his-hope-form-validation-summary.component";
-import { focusFirstInvalidControl } from "./his-hope-form-focus.util";
-import { HisHopeMobileIconComponent } from "./his-hope-mobile-icon.component";
+import { HisHopeActionButtonComponent } from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeFormValidationSummaryComponent } from "@his-hope/frontend-foundation/ui/forms";
+import { focusFirstInvalidControl } from "@his-hope/frontend-foundation/ui/forms";
+import { HisHopeMobileIconComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 /**
  * Full-screen mobile create/edit page: sticky header with back, scrollable form

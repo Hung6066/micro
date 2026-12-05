@@ -11,7 +11,7 @@ import {
   HisHopeDataTableColumn,
   HisHopeDataTableComponent,
 } from "./his-hope-data-table.component";
-import { HisHopeViewportService } from "./his-hope-viewport.service";
+import { HisHopeViewportService } from "@his-hope/frontend-foundation/ui/shell";
 
 /**
  * Benchmark harness for the data table's render cost: 200 rows x 10 columns

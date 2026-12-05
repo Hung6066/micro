@@ -5,8 +5,8 @@ import { ClientSecretResponse } from "../../core/contracts/admin.contracts";
 import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/dialogs";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
 import { ClientsApiService } from "../../core/services/clients-api.service";
 import {

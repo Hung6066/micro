@@ -8,16 +8,18 @@ import {
 import {
   HIS_HOPE_DIALOG_DATA,
   HisHopeDialogRef,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/dialogs";
 import { IamApiService } from "../../core/services/iam-api.service";
 import { IamWorkloadRole, User } from "../../core/contracts/admin.contracts";
 import {
   HisHopeActionButtonComponent,
-  HisHopeCreateDialogShellComponent,
+  HisHopeToastService,
+} from "@his-hope/frontend-foundation/ui/shell";
+import { HisHopeCreateDialogShellComponent } from "@his-hope/frontend-foundation/ui/dialogs";
+import {
   HisHopeFormLayoutComponent,
   HisHopeFormSectionComponent,
-  HisHopeToastService,
-} from "@his-hope/frontend-foundation/ui";
+} from "@his-hope/frontend-foundation/ui/forms";
 import {
   HisHopeI18nService,
   HisHopeTranslatePipe,

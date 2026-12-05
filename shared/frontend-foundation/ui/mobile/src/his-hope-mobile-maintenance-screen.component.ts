@@ -5,7 +5,7 @@ import {
   output,
 } from "@angular/core";
 import { HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeMobileIconComponent } from "./his-hope-mobile-icon.component";
+import { HisHopeMobileIconComponent } from "@his-hope/frontend-foundation/ui/shell";
 
 /**
  * Blocking maintenance screen shown while the platform reports a maintenance

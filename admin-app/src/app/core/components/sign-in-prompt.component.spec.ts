@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick
 import { HttpErrorResponse } from "@angular/common/http";
 import { Observable, of, throwError } from "rxjs";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeToastService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeToastService } from "@his-hope/frontend-foundation/ui/shell";
 import { AccountDevicesApiService, SignInPrompt } from "../services/account-devices-api.service";
 import { SIGN_IN_PROMPT_POLL_MS, SignInPromptComponent, signInPromptPollDelay } from "./sign-in-prompt.component";
 

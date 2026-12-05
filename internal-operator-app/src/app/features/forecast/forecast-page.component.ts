@@ -5,7 +5,21 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Observable, of, switchMap, tap } from "rxjs";
 import { HisHopeSalesForecastDto, HisHopeSalesForecastMaterialRequirementDto } from "@his-hope/frontend-foundation/contracts";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
-import { HisHopeActionButtonComponent, HisHopeDataTableCellDirective, HisHopeDataTableColumn, HisHopeDataTableComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HIS_HOPE_TAB_PANEL_IMPORTS, HisHopeLazyTabs, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
+import {
+  HisHopeActionButtonComponent,
+  HisHopePageHeaderComponent,
+  HisHopePageLayoutComponent,
+  HisHopeStateComponent,
+  HisHopeTabsComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  HisHopeLazyTabs,
+  hisHopeLazyTabs,
+} from "@his-hope/frontend-foundation/ui/shell";
+import {
+  HisHopeDataTableCellDirective,
+  HisHopeDataTableColumn,
+  HisHopeDataTableComponent,
+} from "@his-hope/frontend-foundation/ui/data-table";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import { portalEnumLabel } from "../../core/utils/portal-label.util";

@@ -4,7 +4,7 @@ import { HttpErrorResponse, provideHttpClient } from "@angular/common/http";
 import { provideHttpClientTesting } from "@angular/common/http/testing";
 import { provideNoopAnimations } from "@angular/platform-browser/animations";
 import { BehaviorSubject, of, throwError } from "rxjs";
-import { HisHopeDialogRef, HisHopeDialogService } from "@his-hope/frontend-foundation/ui";
+import { HisHopeDialogRef, HisHopeDialogService } from "@his-hope/frontend-foundation/ui/dialogs";
 import type { HisHopeRecipeDto } from "@his-hope/frontend-foundation/contracts";
 import { RecipesPageComponent } from "./recipes-page.component";
 import { RecipeCreateDialogComponent } from "./recipe-create-dialog.component";
