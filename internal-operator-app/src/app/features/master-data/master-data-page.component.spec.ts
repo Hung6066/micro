@@ -31,7 +31,7 @@ describe("MasterDataPageComponent (lazy tabs)", () => {
     });
     http = TestBed.inject(HttpTestingController);
     // The test build has no manufacturing API URL; the real service builds its URLs from this base.
-    spyOn<any>(TestBed.inject(ManufacturingApiService), "base").and.returnValue("http://api.test/api/v1/manufacturing");
+    spyOn(TestBed.inject(ManufacturingApiService) as unknown as { base: () => string }, "base").and.returnValue("http://api.test/api/v1/manufacturing");
   });
 
   afterEach(() => http.verify());
