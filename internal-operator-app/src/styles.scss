@@ -4,5 +4,6 @@
 
 @include his.theme(-2);
 @include his.theme(-2, true, 'html[data-theme="dark"]');
+@include his.native-controls();
 
 .tab-panel--hidden { display: none !important; }

@@ -1576,6 +1576,7 @@ export interface HisHopeDataTableRowView {
         min-width: 0;
         flex: 1;
         height: 100%;
+        padding: 0;
         border: 0;
         outline: 0;
         background: transparent;

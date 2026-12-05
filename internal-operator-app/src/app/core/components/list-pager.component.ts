@@ -48,7 +48,7 @@ import { ServerPagedList } from "../utils/server-paged-list";
     .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
     .search { display: flex; align-items: center; gap: var(--space-2xs); flex: 1 1 240px; max-width: 420px; min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); color: var(--text-primary); }
     .search:focus-within { outline: 2px solid var(--focus-ring, var(--color-primary)); outline-offset: 1px; }
-    .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; outline: none; }
+    .search input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; outline: none; }
     .search .material-icons { color: var(--text-secondary); font-size: 20px; }
     .summary, .page { color: var(--text-secondary); font-size: var(--font-size-caption); white-space: nowrap; }
     .nav { display: flex; align-items: center; gap: var(--space-xs, 4px); margin-left: auto; }

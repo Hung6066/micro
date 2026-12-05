@@ -1,0 +1,48 @@
+// Baseline look for native form controls (<input>, <select>, <textarea>, <input type="file">,
+// <button>) that a page uses directly instead of an hh-* component, so they never render with
+// the browser's default 13.33px font and inset border.
+//
+// Opt-in: `@include his.native-controls();` in an app's styles.scss, after `@use` of the
+// foundation styles, so these rules follow the foundation reset (`* { padding: 0 }`).
+// Every selector is wrapped in :where() and has zero specificity: any component or Material
+// style wins. A component that draws its own box around a borderless input must set that
+// input's padding itself.
+@mixin native-controls() {
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="file"], [type="image"], [type="submit"], [type="button"], [type="reset"], .mat-mdc-input-element),
+    select:not(.mat-mdc-input-element),
+    textarea:not(.mat-mdc-input-element)
+  ) {
+    max-width: 100%;
+    padding: var(--space-xs) var(--space-sm);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--surface-base, var(--surface-raised));
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-body, 14px);
+  }
+
+  :where(button) {
+    font: inherit;
+  }
+
+  :where(input[type="file"]) {
+    max-width: 100%;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--font-size-body, 14px);
+  }
+
+  :where(input[type="file"])::file-selector-button {
+    min-height: var(--control-height-sm);
+    margin-right: var(--space-sm);
+    padding: 0 var(--space-md);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+}
