@@ -7,6 +7,7 @@ import {
   DestroyRef,
   EventEmitter,
   QueryList,
+  Renderer2,
   TemplateRef,
   Output,
   effect,
@@ -16,8 +17,7 @@ import {
   signal,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { CommonModule } from "@angular/common";
-import { HostListener } from "@angular/core";
+import { CommonModule, DOCUMENT } from "@angular/common";
 import {
   HisHopeBulkAction,
   HisHopeBulkActionRequest,
@@ -53,8 +53,16 @@ import {
 } from "./his-hope-data-table.helpers";
 import { friendlyReferenceLabel } from "@his-hope/frontend-foundation/contracts";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
+import {
+  HIS_HOPE_VIEWPORT_BREAKPOINTS,
+  HisHopeViewportService,
+} from "./his-hope-viewport.service";
 
 export type HisHopeDataTableDensity = "comfortable" | "compact";
+/** Row identity: a property name, or a function returning a stable key. */
+export type HisHopeDataTableRowKey =
+  | string
+  | ((row: Record<string, unknown>) => string | number);
 export type HisHopeDataTableSortDirection = "asc" | "desc";
 export type HisHopeDataTableMobilePresentation = "auto" | "table" | "list";
 export interface HisHopeDataTableColumn {
@@ -2233,6 +2241,11 @@ export class HisHopeDataTableComponent {
   readonly editState = input<HisHopeTableEditState | null>(null);
   readonly editConflict = input<HisHopeTableEditConflict | null>(null);
   readonly columnOrder = input<string[]>([]);
+  /**
+   * Row identity used for tracking, selection, expansion and editing: a property
+   * name or a function. Defaults to `id`, then `key`, then object identity.
+   */
+  readonly rowKey = input<HisHopeDataTableRowKey | null>(null);
   @ContentChildren(HisHopeDataTableCellDirective)
   readonly cellTemplates!: QueryList<HisHopeDataTableCellDirective>;
   @ContentChildren(HisHopeDataTableDetailDirective)
@@ -2305,7 +2318,6 @@ export class HisHopeDataTableComponent {
   readonly selectedRows = new Set<string>();
   private readonly localHiddenColumns = signal<string[]>([]);
   private readonly responsiveVisibleColumns = signal<string[]>([]);
-  private readonly viewportWidth = signal(1024);
   private readonly localSort = signal<HisHopeSort | null>(null);
   private readonly localPage = signal(1);
   private readonly localPageSize = signal(10);
@@ -2350,14 +2362,18 @@ export class HisHopeDataTableComponent {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(HisHopeI18nService);
+  private readonly viewport = inject(HisHopeViewportService);
+  private readonly renderer = inject(Renderer2);
+  private readonly document = inject(DOCUMENT);
+  private resizeListenerCleanups: Array<() => void> = [];
+  private readonly rowIdentityKeys = new WeakMap<object, string>();
+  private nextRowIdentity = 0;
   private urlReady = false;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private searchPending = false;
   private readonly warnedColumnFormats = new Set<string>();
 
   constructor() {
-    if (typeof window !== "undefined")
-      this.viewportWidth.set(window.innerWidth);
     effect(() => {
       const key = this.viewStorageKey();
       if (key && key !== this.restoredViewKey) this.restoreSavedView(key);
@@ -2420,12 +2436,8 @@ export class HisHopeDataTableComponent {
     });
     this.destroyRef.onDestroy(() => {
       if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.detachColumnResizeListeners();
     });
-  }
-
-  @HostListener("window:resize") onViewportResize(): void {
-    if (typeof window !== "undefined")
-      this.viewportWidth.set(window.innerWidth);
   }
 
   onSearchInput(event: Event): void {
@@ -2939,7 +2951,27 @@ export class HisHopeDataTableComponent {
     if (next !== this.virtualStart()) this.virtualStart.set(next);
   }
   rowKeyValue(row: Record<string, unknown>): string {
-    return String(row["id"] ?? row["key"] ?? JSON.stringify(row));
+    const rowKey = this.rowKey();
+    if (typeof rowKey === "function") return String(rowKey(row));
+    if (rowKey) {
+      const value = row[rowKey];
+      if (value !== null && value !== undefined) return String(value);
+    }
+    const fallback = row["id"] ?? row["key"];
+    if (fallback !== null && fallback !== undefined) return String(fallback);
+    return this.rowIdentityKey(row);
+  }
+  /**
+   * Stable per-object key for rows without `rowKey`, `id` or `key`. It follows
+   * object identity (as `track row` would) instead of serializing the row.
+   */
+  private rowIdentityKey(row: Record<string, unknown>): string {
+    let key = this.rowIdentityKeys.get(row);
+    if (!key) {
+      key = `row-${++this.nextRowIdentity}`;
+      this.rowIdentityKeys.set(row, key);
+    }
+    return key;
   }
   cellValue(row: Record<string, unknown>, key: string): string {
     const column = this.columns().find((item) => item.key === key);
@@ -3025,10 +3057,14 @@ export class HisHopeDataTableComponent {
     );
   }
   private isResponsiveHidden(column: HisHopeDataTableColumn): boolean {
-    return isResponsiveColumnHidden(
-      column.responsivePriority,
-      this.viewportWidth(),
-    );
+    // The viewport service only flips at the 600/1024 px breakpoints, so the
+    // table re-renders on breakpoint crossings rather than on every resize.
+    const viewportWidth = this.viewport.compact()
+      ? HIS_HOPE_VIEWPORT_BREAKPOINTS.compact
+      : this.viewport.mediumOrSmaller()
+        ? HIS_HOPE_VIEWPORT_BREAKPOINTS.medium
+        : Number.POSITIVE_INFINITY;
+    return isResponsiveColumnHidden(column.responsivePriority, viewportWidth);
   }
   beginColumnDrag(key: string): void {
     this.draggingColumnKey = key;
@@ -3071,10 +3107,26 @@ export class HisHopeDataTableComponent {
     this.resizingColumnKey = column.key;
     this.resizeStartX = event.clientX;
     this.resizeStartWidth = this.columnWidth(column) ?? 160;
+    // Document listeners exist only while a resize is in progress, so pointer
+    // movement elsewhere never triggers change detection for the table.
+    this.detachColumnResizeListeners();
+    this.resizeListenerCleanups = [
+      this.renderer.listen(this.document, "pointermove", (moveEvent: PointerEvent) =>
+        this.onColumnResize(moveEvent),
+      ),
+      this.renderer.listen(this.document, "pointerup", () =>
+        this.endColumnResize(),
+      ),
+      this.renderer.listen(this.document, "pointercancel", () =>
+        this.endColumnResize(),
+      ),
+    ];
   }
-  @HostListener("document:pointermove", ["$event"]) onColumnResize(
-    event: PointerEvent,
-  ): void {
+  private detachColumnResizeListeners(): void {
+    this.resizeListenerCleanups.forEach((cleanup) => cleanup());
+    this.resizeListenerCleanups = [];
+  }
+  onColumnResize(event: PointerEvent): void {
     if (!this.resizingColumnKey) return;
     const column = this.columns().find(
       (item) => item.key === this.resizingColumnKey,
@@ -3089,7 +3141,8 @@ export class HisHopeDataTableComponent {
       [column.key]: width,
     }));
   }
-  @HostListener("document:pointerup") endColumnResize(): void {
+  endColumnResize(): void {
+    this.detachColumnResizeListeners();
     if (!this.resizingColumnKey) return;
     const key = this.resizingColumnKey;
     const width = this.localColumnWidths()[key];

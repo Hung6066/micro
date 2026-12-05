@@ -24,4 +24,20 @@ describe('HisHopeResourceStore', () => {
     inFlightStore.destroy();
     expect(unsubscribed).toBeTrue();
   });
+  it('skips consecutive equal setQuery calls but always fetches on load/reload', () => {
+    const calls: Array<{ page: number }> = [];
+    const store = new HisHopeResourceStore<{ page: number }, number>((query) => {
+      calls.push(query);
+      return of(query.page);
+    }, { page: 1 });
+    store.setQuery({ page: 1 });
+    store.setQuery({ page: 1 });
+    expect(calls.length).toBe(1);
+    store.reload();
+    expect(calls.length).toBe(2);
+    store.setQuery({ page: 2 });
+    store.setQuery({ page: 2 });
+    expect(calls.map((query) => query.page)).toEqual([1, 1, 2]);
+    expect(store.data()).toBe(2);
+  });
 });

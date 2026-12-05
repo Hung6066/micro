@@ -11,11 +11,13 @@ import {
   ViewChild,
   ViewContainerRef,
   computed,
+  effect,
   forwardRef,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from "@angular/core";
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from "@angular/forms";
 import { HisHopeI18nService } from "@his-hope/frontend-foundation/i18n";
@@ -261,16 +263,22 @@ export class HisHopeSelectComponent<T = string>
   private onChange: (value: T | null) => void = () => {};
   private onTouched: () => void = () => {};
   private projectedOptionsObserver: MutationObserver | null = null;
+  private readonly viewReady = signal(false);
+
+  constructor() {
+    // Projected <option> children are only read when no `options` input is
+    // given; the MutationObserver exists only in that mode.
+    effect(() => {
+      const useProjected = this.viewReady() && !this.options().length;
+      untracked(() =>
+        useProjected ? this.observeProjectedOptions() : this.stopObservingProjectedOptions(),
+      );
+    });
+  }
 
   ngAfterViewInit(): void {
-    this.syncProjectedOptions();
-    this.projectedOptionsObserver = new MutationObserver(() => this.syncProjectedOptions());
-    this.projectedOptionsObserver.observe(this.elementRef.nativeElement, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["value", "disabled"],
-    });
+    if (!this.options().length) this.observeProjectedOptions();
+    this.viewReady.set(true);
   }
 
   writeValue(value: T | null): void {
@@ -393,7 +401,24 @@ export class HisHopeSelectComponent<T = string>
 
   ngOnDestroy(): void {
     this.overlayRef?.dispose();
+    this.stopObservingProjectedOptions();
+  }
+
+  private observeProjectedOptions(): void {
+    this.syncProjectedOptions();
+    if (this.projectedOptionsObserver || typeof MutationObserver === "undefined") return;
+    this.projectedOptionsObserver = new MutationObserver(() => this.syncProjectedOptions());
+    this.projectedOptionsObserver.observe(this.elementRef.nativeElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["value", "disabled"],
+    });
+  }
+
+  private stopObservingProjectedOptions(): void {
     this.projectedOptionsObserver?.disconnect();
+    this.projectedOptionsObserver = null;
   }
 
   private syncProjectedOptions(): void {

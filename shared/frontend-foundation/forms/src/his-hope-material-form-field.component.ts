@@ -7,7 +7,7 @@ import { HisHopeTextFieldComponent } from "./his-hope-text-field.component";
   selector: "hh-mat-form-field",
   standalone: true,
   imports: [HisHopeTextFieldComponent, HisHopeSelectFieldComponent],
-  changeDetection: ChangeDetectionStrategy.Default,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (kind() === "select") {
       <hh-select-field

@@ -87,15 +87,21 @@ export class HisHopeResourceTableController<
     return this.resource.data()?.items ?? [];
   }
 
+  /** Fetches `query` (default: the current query), even if it is unchanged. */
   load(query: TQuery = this.query): void {
+    this.query = query;
+    this.actionError = null;
+    this.resource.query.set(query);
+    this.resource.load();
+    this.notify();
+  }
+
+  /** Applies a table query change; an unchanged query does not refetch. */
+  onQueryChange(query: TQuery): void {
     this.query = query;
     this.actionError = null;
     this.resource.setQuery(query);
     this.notify();
-  }
-
-  onQueryChange(query: TQuery): void {
-    this.load(query);
   }
 
   toggleRowExpand(event: { rowKey: string; expanded: boolean }): void {

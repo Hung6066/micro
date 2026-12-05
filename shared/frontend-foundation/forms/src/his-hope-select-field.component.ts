@@ -1,7 +1,13 @@
-import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+} from "@angular/core";
 import { AbstractControl, ReactiveFormsModule } from "@angular/forms";
 import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatSelectModule } from "@angular/material/select";
+import { hisHopeControlState } from "./his-hope-control-state";
 import { HisHopeMaterialValidationErrorComponent } from "./his-hope-material-validation-error.component";
 
 export interface HisHopeSelectOption {
@@ -18,9 +24,11 @@ export interface HisHopeSelectOption {
     MatSelectModule,
     HisHopeMaterialValidationErrorComponent,
   ],
-  changeDetection: ChangeDetectionStrategy.Default,
+  // OnPush is safe: control state is tracked through hisHopeControlState, and
+  // the shell binding below reads it so Material ngDoCheck error state refreshes.
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="hh-field-shell">
+    <div class="hh-field-shell" [class.hh-field-shell--invalid]="showError()">
       <mat-form-field
         class="hh-mat-field"
         [appearance]="appearance()"
@@ -115,8 +123,11 @@ export class HisHopeSelectFieldComponent {
   readonly subscriptSizing = input<"fixed" | "dynamic">("dynamic");
   readonly multiple = input(false);
 
-  showError(): boolean {
+  private readonly controlState = hisHopeControlState(this.control);
+  /** True once the control is touched or dirty and invalid; tracks form events. */
+  readonly showError = computed(() => {
+    this.controlState();
     const control = this.control();
     return !!control.errors && (control.touched || control.dirty);
-  }
+  });
 }

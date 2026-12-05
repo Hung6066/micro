@@ -73,7 +73,7 @@ export class HisHopeThemeService {
     const selected = getHisHopeDesignPreset(preset);
     this.preset.set(selected.id);
     if (!isPlatformBrowser(this.platformId)) return;
-    this.applyPreset(selected);
+    this.applyPresetAttributes(selected);
     this.applyThemeAttribute(this.theme());
     localStorage.setItem("hh-ui-preset", selected.id);
     if (broadcast)
@@ -104,9 +104,10 @@ export class HisHopeThemeService {
     this.highContrast.set(storedContrast === "true");
     const selected = getHisHopeDesignPreset(storedPreset);
     this.preset.set(selected.id);
-    this.applyThemeAttribute(this.theme());
+    // Preset attributes first, then one pass of variables for the resolved theme.
+    this.applyPresetAttributes(selected);
     this.applyContrastAttribute(this.highContrast());
-    this.applyPreset(selected);
+    this.applyThemeAttribute(this.theme());
   }
 
   private applyThemeAttribute(theme: HisHopeTheme): void {
@@ -121,9 +122,10 @@ export class HisHopeThemeService {
     root.dataset["theme"] = resolvedTheme;
     root.dataset["themeMode"] = theme;
     if (isPlatformBrowser(this.platformId)) {
+      // Full preset variables (type, layout, light colors), then dark overrides.
       const selected = getHisHopeDesignPreset(this.preset());
+      this.applyPresetVariables(selected);
       if (resolvedTheme === "dark") this.applyDarkVariables(selected);
-      else this.applyPresetVariables(selected);
     }
     // Keep body compatibility for feature styles that predate the root theme contract.
     if (this.document.body) {
@@ -137,13 +139,12 @@ export class HisHopeThemeService {
     else this.document.documentElement.removeAttribute("data-contrast");
   }
 
-  private applyPreset(preset: HisHopeDesignPreset): void {
+  private applyPresetAttributes(preset: HisHopeDesignPreset): void {
     const root = this.document.documentElement;
     root.dataset["uiPreset"] = preset.id;
     root.dataset["uiButtonStyle"] = preset.components.button;
     root.dataset["uiTableStyle"] = preset.components.table;
     root.dataset["uiNavStyle"] = preset.components.navigation;
-    this.applyPresetVariables(preset);
   }
 
   private applyPresetVariables(preset: HisHopeDesignPreset): void {
