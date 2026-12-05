@@ -55,6 +55,7 @@ public static class CommerceRecordRetention
     {
         typeof(CommerceReceivableEntryEntity),
         typeof(CommerceAuditEventEntity),
+        typeof(His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSyncItemEntity),
     };
 
     /// <summary>Adds the soft-delete shadow columns and query filters to <see cref="SoftDeleteTypes"/>.</summary>

@@ -39,6 +39,8 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
     public DbSet<CommerceOrderApprovalEntity> OrderApprovals => Set<CommerceOrderApprovalEntity>();
     public DbSet<CommerceReceivableEntryEntity> ReceivableEntries => Set<CommerceReceivableEntryEntity>();
     public DbSet<CommerceComplaintEntity> Complaints => Set<CommerceComplaintEntity>();
+    public DbSet<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSyncItemEntity> MisaSyncItems => Set<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSyncItemEntity>();
+    public DbSet<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaItemMappingEntity> MisaItemMappings => Set<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaItemMappingEntity>();
 
     /// <summary>Plan 2.8: every Commerce context soft-deletes business records and refuses to delete legal ones.</summary>
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
@@ -49,6 +51,7 @@ public sealed class CommerceDbContext(DbContextOptions<CommerceDbContext> option
         CommerceOrganizationModel.Configure(modelBuilder);
         CommerceReceivablesModel.Configure(modelBuilder);
         CommerceComplaintEntity.Configure(modelBuilder);
+        His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaModel.Configure(modelBuilder);
         modelBuilder.Entity<CommerceManufacturingProductEntity>(entity =>
         {
             entity.ToTable("commerce_manufacturing_products");
@@ -1435,6 +1438,16 @@ public static class CommerceInfrastructureServiceCollectionExtensions
         services.AddSingleton<CommerceComplaintStore>();
         services.AddHostedService<CommerceRetentionWorker>();
         services.AddSingleton<CommerceAccountingExport>();
+        // MISA AMIS Kế toán + meInvoice (Commerce:Misa, off by default).
+        services.AddOptions<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaOptions>()
+            .Bind(configuration.GetSection(His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaOptions.SectionName));
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
+        services.AddHttpClient(His.Hope.CommerceService.Infrastructure.Accounting.MisaAmisClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHttpClient(His.Hope.CommerceService.Infrastructure.Accounting.MeInvoiceClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.AddSingleton<His.Hope.CommerceService.Infrastructure.Accounting.MisaAmisClient>();
+        services.AddSingleton<His.Hope.CommerceService.Infrastructure.Accounting.MeInvoiceClient>();
+        services.AddSingleton<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSync>();
+        services.AddHostedService<His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSyncWorker>();
         services.AddHostedService<CommerceApprovalExpiryWorker>();
         // Plan 2.8: read-only cross-tenant login for retention tenant discovery (TenantRls:CrossTenantVaultRole,
         // or the static TenantRls:CrossTenantConnectionName); never used for tenant work.

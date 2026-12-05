@@ -96,4 +96,4 @@ Kiểm tra trước khi đẩy: `node scripts/openship/sync-service-env.mjs --pr
 
 ## 8. MISA AMIS qua API
 
-Chưa bật; xem [12-tich-hop-misa-amis.vi.md](12-tich-hop-misa-amis.vi.md) mục 7 cho việc cần chuẩn bị (app_id, access_code, tài khoản kế toán, URL callback). Khi triển khai sẽ thêm `Commerce__Accounting__Provider` và các secret `MICRO_MISA_APP_ID`, `MICRO_MISA_ACCESS_CODE` (qua Vault).
+Đã có, mặc định tắt: xem [14-dong-bo-misa.vi.md](14-dong-bo-misa.vi.md) (secret, biến, thứ tự bật, gắn mã hàng AMIS).

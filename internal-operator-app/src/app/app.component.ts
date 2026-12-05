@@ -100,6 +100,13 @@ const BASE_NAV: readonly PortalNavItem[] = [
     fallback: "Complaints",
   },
   {
+    id: "misa",
+    route: "/misa",
+    icon: "sync_alt",
+    labelKey: "operator.misa.nav",
+    fallback: "MISA sync",
+  },
+  {
     id: "customers",
     route: "/customers",
     icon: "groups",
@@ -224,7 +231,7 @@ function buildNavItems(workspace: OperatorWorkspace): readonly PortalNavItem[] {
   const byId = (ids: readonly string[]) =>
     [...BASE_NAV, ...MANUFACTURING_NAV].filter((item) => ids.includes(item.id));
   if (workspace === "buyer") {
-    return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "organizations", "customers", "complaints", "users"]);
+    return byId(["dashboard", "products", "master-data", "content", "rfqs", "orders", "organizations", "customers", "complaints", "misa", "users"]);
   }
   return hasManufacturing
     ? byId(["dashboard", "inventory", "production", "procurement", "traceability", "recall", "recipes", "product-specifications", "quality-inspections", "deviations", "capas", "audit", "forecast", "sales-allocation", "maintenance"])
@@ -238,7 +245,7 @@ function buildNavSections(items: readonly PortalNavItem[], workspace: OperatorWo
       { id: "overview", labelKey: "admin.menuOverview", fallback: "Overview", items: byId(["dashboard"]) },
       { id: "catalog", labelKey: "buyer.nav.catalog", fallback: "Catalog & pricing", items: byId(["products", "master-data"]) },
       { id: "content", labelKey: "operator.content.nav", fallback: "Content", items: byId(["content"]) },
-      { id: "sales", labelKey: "customerPortal.salesSection", fallback: "Sales", items: byId(["rfqs", "orders"]) },
+      { id: "sales", labelKey: "customerPortal.salesSection", fallback: "Sales", items: byId(["rfqs", "orders", "misa"]) },
       { id: "customers", labelKey: "operator.nav.customersSection", fallback: "B2B customers", items: byId(["organizations", "customers", "complaints"]) },
       { id: "workspace", labelKey: "customerPortal.identityAdministration", fallback: "Workspace", items: byId(["users"]) },
     ].filter((section) => section.items.length > 0);

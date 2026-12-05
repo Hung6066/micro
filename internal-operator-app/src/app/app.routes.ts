@@ -164,6 +164,11 @@ export const routes: Routes = [
       import("./features/complaints/complaints-page.component").then((m) => m.ComplaintsPageComponent),
   },
   {
+    path: "misa",
+    canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView)],
+    loadComponent: () => import("./features/misa/misa-sync-page.component").then((m) => m.MisaSyncPageComponent),
+  },
+  {
     path: "customers",
     canActivate: [authGuard, operatorPortalGuard, requirePermission(CommercePermission.ordersView)],
     loadComponent: () =>

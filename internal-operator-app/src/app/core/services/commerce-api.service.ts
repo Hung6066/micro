@@ -74,6 +74,53 @@ export interface UpsertCommerceProductRequest {
   foodLabel: FoodLabel;
 }
 
+export interface MisaSyncItem {
+  id: string;
+  target: "amis" | "meinvoice";
+  kind: "customer" | "sale" | "receipt" | "invoice";
+  sourceKey: string;
+  status: "pending" | "sent" | "done" | "failed";
+  attempts: number;
+  nextAttemptAt: string;
+  documentDate: string;
+  documentNo: string;
+  amount: number;
+  lastError: string;
+  externalRef: string;
+  createdAt: string;
+  updatedAt: string;
+  sentAt: string | null;
+}
+
+export interface MisaStatus {
+  enabled: boolean;
+  syncFrom: string | null;
+  amis: { enabled: boolean; configured: boolean; orgCompanyCode: string; branchConfigured: boolean; bankAccountConfigured: boolean; retailCustomerCode: string; shippingItemCode: string; saleWithOutward: boolean };
+  meInvoice: { enabled: boolean; configured: boolean; taxCode: string; invSeries: string; sendEmail: boolean; includePersonalOrders: boolean };
+  counts: Record<string, number>;
+}
+
+export interface MisaMapping {
+  sku: string;
+  productName: string;
+  active: boolean;
+  itemCode: string;
+  itemName: string;
+  unitName: string;
+  stockCode: string;
+  itemType: number;
+  saleAccount: string;
+}
+
+export interface MisaAmisItem {
+  code: string;
+  name: string;
+  unitName: string;
+  itemType: number;
+  saleAccount: string;
+  stockCode: string;
+}
+
 export interface CommerceComplaint {
   id: string;
   buyerUserId: string;
@@ -350,6 +397,38 @@ export class CommerceApiService {
 
   answerComplaint(id: string, status: string, resolution: string) {
     return this.http.post<CommerceComplaint>(`${this.base}/admin/complaints/${encodeURIComponent(id)}/answer`, { status, resolution });
+  }
+
+  /** MISA AMIS / meInvoice sync: settings summary and counts (no secrets). */
+  getMisaStatus() {
+    return this.http.get<MisaStatus>(`${this.base}/admin/misa/status`);
+  }
+
+  getMisaItems(target: string, status: string, page: number) {
+    let params = new HttpParams().set("page", page);
+    if (target) params = params.set("target", target);
+    if (status) params = params.set("status", status);
+    return this.http.get<{ items: MisaSyncItem[]; page: number; hasMore: boolean }>(`${this.base}/admin/misa/items`, { params });
+  }
+
+  retryMisaItem(id: string) {
+    return this.http.post<void>(`${this.base}/admin/misa/items/${encodeURIComponent(id)}/retry`, {});
+  }
+
+  getMisaMappings() {
+    return this.http.get<{ items: MisaMapping[] }>(`${this.base}/admin/misa/mappings`);
+  }
+
+  saveMisaMapping(sku: string, mapping: Omit<MisaMapping, "sku" | "productName" | "active">) {
+    return this.http.put<void>(`${this.base}/admin/misa/mappings/${encodeURIComponent(sku)}`, mapping);
+  }
+
+  getMisaAmisItems(refresh = false) {
+    return this.http.get<{ items: MisaAmisItem[] }>(`${this.base}/admin/misa/amis-items`, { params: new HttpParams().set("refresh", refresh) });
+  }
+
+  checkMisa() {
+    return this.http.post<{ amis: { ok: boolean; branches: number } | null; meInvoice: { ok: boolean; errorCode: string } | null }>(`${this.base}/admin/misa/check`, {});
   }
 
   /** Bank statement lines → payments; dryRun only reports the matches. */

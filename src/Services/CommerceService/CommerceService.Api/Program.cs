@@ -22,6 +22,7 @@ var app = builder.Build();
 app.UseCommerceServiceHost();
 
 app.MapCommerceWebhookEndpoints();
+app.MapCommerceMisaCallback();
 
 app.ValidateHisHopeTenantPlacement();
 
@@ -164,6 +165,7 @@ commerce.MapCommerceRfqEndpoints();
 commerce.MapCommerceQuoteOrderEndpoints();
 commerce.MapCommerceCheckoutEndpoints();
 commerce.MapCommerceAfterSalesEndpoints();
+commerce.MapCommerceMisaEndpoints();
 commerce.MapCommercePersonalDataEndpoints();
 commerce.MapCommerceAuditEndpoints();
 commerce.MapCommerceOrganizationAdminEndpoints();

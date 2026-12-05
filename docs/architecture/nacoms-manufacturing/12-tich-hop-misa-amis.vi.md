@@ -1,5 +1,7 @@
 # Tích hợp MISA AMIS Kế toán (Open API "ACT") — đặc tả
 
+> Đã triển khai theo API hiện hành (developer.misa.vn, header `ClientID`): xem [14-dong-bo-misa.vi.md](14-dong-bo-misa.vi.md). Các phần dưới về `app_id`/host cũ chỉ còn để tham khảo.
+
 Trạng thái: **đặc tả, chưa triển khai** (2026-12-04). Hiện đã có đường xuất file CSV (`GET /commerce/admin/accounting/export/{customers|sales|receipts}`); tài liệu này mô tả đường API để thay thế việc nhập tay.
 
 Nguồn: tài liệu chính thức [ACT Open API Help](https://actdocs.misa.vn/g2/graph/ACTOpenAPIHelp/index.html) (đã đọc gần hết, trừ ~16 KB cuối về hàm quản lý callback), [MISA Developer Portal](https://developer.misa.vn/). Điểm nào tài liệu không nêu rõ được đánh dấu **[cần xác minh]**.

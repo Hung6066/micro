@@ -55,7 +55,7 @@ public sealed class CommerceTenantRlsTests(CommerceTenantRlsFixture fixture, ITe
     public async Task Every_tenant_scoped_table_has_forced_rls_and_both_policies()
     {
         fixture.ScopedTables.Select(x => x.Table).Should().BeEquivalentTo(
-            "commerce_audit_events", "commerce_buyer_addresses", "commerce_buyer_members", "commerce_buyer_organizations", "commerce_cart_lines", "commerce_carts", "commerce_complaints", "commerce_manufacturing_products", "commerce_notifications",
+            "commerce_audit_events", "commerce_buyer_addresses", "commerce_buyer_members", "commerce_buyer_organizations", "commerce_cart_lines", "commerce_carts", "commerce_complaints", "commerce_manufacturing_products", "commerce_misa_item_mappings", "commerce_misa_sync_items", "commerce_notifications",
             "commerce_order_approvals", "commerce_order_lines", "commerce_orders", "commerce_products", "commerce_profiles", "commerce_receivable_entries",
             "commerce_rfq_lines", "commerce_rfqs", "commerce_shipments");
         fixture.ScopedTables.Should().OnlyContain(table => table.TenantColumn == "TenantKey");
@@ -290,6 +290,16 @@ public static class CommerceRlsGraph
             {
                 Id = Guid.NewGuid(), TenantKey = tenant, BuyerUserId = "buyer-rls", OrderId = orderId, Category = "other",
                 Message = "rls complaint " + tenant, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            db.MisaSyncItems.Add(new His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaSyncItemEntity
+            {
+                Id = Guid.NewGuid(), TenantKey = tenant, Target = "amis", Kind = "sale", SourceKey = orderId.ToString("D"), Status = "pending",
+                NextAttemptAt = DateTimeOffset.UtcNow, DocumentDate = DateTimeOffset.UtcNow, DocumentNo = "BH-" + tenant,
+                CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            db.MisaItemMappings.Add(new His.Hope.CommerceService.Infrastructure.Accounting.CommerceMisaItemMappingEntity
+            {
+                TenantKey = tenant, Sku = "SKU-" + tenant, ItemCode = "ITEM-" + tenant, UpdatedAt = DateTimeOffset.UtcNow,
             });
             await db.SaveChangesAsync();
         }
