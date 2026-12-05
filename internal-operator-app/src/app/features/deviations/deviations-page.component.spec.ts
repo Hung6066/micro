@@ -21,8 +21,11 @@ describe("DeviationsPageComponent (server-paged list, If-Match decisions)", () =
   let getDeviationsPage: jasmine.Spy;
   let approveDeviation: jasmine.Spy;
 
+  /** Opens the page on the "Deviation control" tab, where the list lives (it loads on first view). */
   function create() {
     const fixture = TestBed.createComponent(DeviationsPageComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.tabs.select("list");
     fixture.detectChanges();
     return fixture;
   }
@@ -54,6 +57,23 @@ describe("DeviationsPageComponent (server-paged list, If-Match decisions)", () =
         },
       ],
     });
+  });
+
+  it("loads nothing for the first tab (Raise deviation) and the list once, when its tab is first shown", () => {
+    const batches = spyOn(TestBed.inject(ManufacturingApiService), "getProductionBatches").and.callThrough();
+    const fixture = TestBed.createComponent(DeviationsPageComponent);
+    fixture.detectChanges();
+    expect(getDeviationsPage).not.toHaveBeenCalled();
+    expect(batches).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector("op-list-pager")).toBeNull();
+
+    fixture.componentInstance.tabs.select("list");
+    fixture.componentInstance.tabs.select("create");
+    fixture.componentInstance.tabs.select("list");
+    fixture.detectChanges();
+    expect(getDeviationsPage).toHaveBeenCalledTimes(1);
+    expect(batches).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector("op-list-pager")).not.toBeNull();
   });
 
   it("asks the API for page 1 (50 rows) and shows that page with the server total", () => {

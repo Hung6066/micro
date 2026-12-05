@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, Output, ViewChild, effect, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, Output, ViewChild, computed, effect, inject, input, model } from '@angular/core';
 import { HisHopePermissionService } from '@his-hope/frontend-foundation/auth';
+import { HisHopeLazyTabs, HisHopeTabSelection } from './his-hope-lazy-tabs';
+
+let nextTabsId = 0;
 
 @Component({
   selector: 'hh-drawer',
@@ -47,13 +50,26 @@ export class HisHopePopoverComponent {
 
 @Component({
   selector: 'hh-tabs',
+  exportAs: 'hhTabs',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="hh-tabs" role="tablist" [attr.aria-label]="label()" (keydown)="onKeydown($event)"><ng-content /></div>`,
   styles: [`:host { display: block; margin: var(--space-md) 0 var(--space-xl); } .hh-tabs { display: flex; gap: var(--space-lg); overflow-x: auto; border-bottom: 1px solid var(--border-default); scrollbar-width: thin; } :host ::ng-deep .hh-tabs > button[role="tab"], :host ::ng-deep .hh-tabs > button { position: relative; min-height: var(--control-height); flex: 0 0 auto; padding: 0 0 var(--space-xs); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; white-space: nowrap; transition: color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard); } :host ::ng-deep .hh-tabs > button::after { content: ''; position: absolute; right: 0; bottom: -2px; left: 0; height: 2px; border-radius: var(--radius-pill); background: var(--color-primary); opacity: 0; transform: scaleX(0); transform-origin: center; transition: transform var(--motion-base) var(--ease-standard), opacity var(--motion-base) var(--ease-standard); } :host ::ng-deep .hh-tabs > button:hover { color: var(--text-primary); transform: translateY(-1px); } :host ::ng-deep .hh-tabs > button:hover::after { transform: scaleX(.58); opacity: .42; } :host ::ng-deep .hh-tabs > button.active, :host ::ng-deep .hh-tabs > button[aria-selected="true"] { background: transparent; border-bottom-color: transparent; color: var(--text-primary); font-weight: var(--font-weight-semibold); } :host ::ng-deep .hh-tabs > button.active::after, :host ::ng-deep .hh-tabs > button[aria-selected="true"]::after { transform: scaleX(1); opacity: 1; } :host ::ng-deep .hh-tabs > button:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); } @media (prefers-reduced-motion: reduce) { :host ::ng-deep .hh-tabs > button, :host ::ng-deep .hh-tabs > button::after { transition: none; } }`],
 })
-export class HisHopeTabsComponent {
+export class HisHopeTabsComponent implements HisHopeTabSelection {
   readonly label = input('Tabs');
+  /** Key of the selected tab when the page drives selection itself (`[(activeTab)]`); buttons use `hhTab="key"`. */
+  readonly activeTab = model<string | null>(null);
+  /** Lazy-loading tabs controller: selection, ids and per-tab loading come from it. */
+  readonly controller = input<HisHopeLazyTabs<string> | null>(null);
+  private readonly idPrefix = `hh-tabs-${++nextTabsId}`;
+  /** The active tab key: the controller's, else `activeTab`. */
+  readonly active = computed(() => this.controller()?.active() ?? this.activeTab());
+  /** Shows a tab (from a `hhTab` button click). */
+  select(key: string): void { this.controller()?.select(key); this.activeTab.set(key); }
+  tabId(key: string): string { return this.controller()?.tabId(key) ?? `${this.idPrefix}-tab-${key}`; }
+  panelId(key: string): string { return this.controller()?.panelId(key) ?? `${this.idPrefix}-panel-${key}`; }
+  isLoading(key: string): boolean { return this.controller()?.isLoading(key) ?? false; }
   onKeydown(event: KeyboardEvent): void { const tabs = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]')); const index = tabs.indexOf(document.activeElement as HTMLElement); if (index < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length; tabs[next]?.focus(); }
 }
 

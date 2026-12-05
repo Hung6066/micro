@@ -1,8 +1,8 @@
 import { DatePipe, DecimalPipe } from "@angular/common";
 import { FormsModule } from "@angular/forms";
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent } from "@his-hope/frontend-foundation/ui";
+import { HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeWorkflowStepperComponent, HIS_HOPE_TAB_PANEL_IMPORTS, hisHopeLazyTabs } from "@his-hope/frontend-foundation/ui";
 import { HisHopeApiErrorMessageService as ApiErrorMessageService, HisHopeI18nService, HisHopeTranslatePipe } from "@his-hope/frontend-foundation/i18n";
 import { HisHopeProductSpecificationDto } from "@his-hope/frontend-foundation/contracts";
 import { ManufacturingApiService } from "../../core/services/manufacturing-api.service";
@@ -19,7 +19,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent],
+  imports: [RequiresPermissionDirective, DatePipe, DecimalPipe, FormsModule, HisHopeActionButtonComponent, HisHopePageHeaderComponent, HisHopePageLayoutComponent, HisHopeStateComponent, HisHopeTabsComponent, HisHopeTranslatePipe, HisHopeWorkflowStepperComponent, ListPagerComponent, ConcurrencyConflictNoticeComponent, HIS_HOPE_TAB_PANEL_IMPORTS],
   template: `
     <hh-page-layout>
       <hh-page-header hhPageHeader [title]="'customerPortal.specificationsTitle' | hhTranslate: 'Finished product specifications'" [subtitle]="pageSubtitle" />
@@ -27,9 +27,10 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
         <h2 class="workflow-reference__title">{{ "customerPortal.workflowProductSpecification" | hhTranslate: "Product specification lifecycle" }}</h2>
         <hh-workflow-stepper [ariaLabel]="'customerPortal.workflowProductSpecification' | hhTranslate: 'Product specification lifecycle'" [steps]="referenceWorkflowSteps" />
       </section>
-      <hh-tabs [label]="'operator.tabs.specification' | hhTranslate: 'Specification sections'"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'create'" [class.active]="activeTab === 'create'" (click)="selectTab('create')">{{ 'customerPortal.createSpecification' | hhTranslate: 'Create specification' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'list'" [class.active]="activeTab === 'list'" (click)="selectTab('list')">{{ 'customerPortal.qualityGovernance' | hhTranslate: 'Quality and finished goods' }}</button></hh-tabs>
+      <hh-tabs [label]="'operator.tabs.specification' | hhTranslate: 'Specification sections'" [controller]="tabs"><button hhTab="create">{{ 'customerPortal.createSpecification' | hhTranslate: 'Create specification' }}</button><button hhTab="list">{{ 'customerPortal.qualityGovernance' | hhTranslate: 'Quality and finished goods' }}</button></hh-tabs>
       @if (loading) { <hh-state kind="loading" [message]="'customerPortal.loadingSpecifications' | hhTranslate: 'Loading specifications…'" /> }
       @else {
+        <hh-tab-panel tab="create" [for]="tabs"><ng-template hhTabPanelContent>
         <section class="section form-section">
           <div class="section-heading"><div><p class="eyebrow">{{ 'customerPortal.qualityGovernance' | hhTranslate: 'Quality and finished goods' }}</p><h2>{{ 'customerPortal.createSpecification' | hhTranslate: 'Create specification' }}</h2></div><span class="count">{{ specificationList.total() }}</span></div>
           <form class="spec-form" (ngSubmit)="create()">
@@ -42,6 +43,8 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
           </form>
           @if (actionError && !conflict) { <p class="action-error" role="alert">{{ actionError }}</p> }
         </section>
+        </ng-template></hh-tab-panel>
+        <hh-tab-panel tab="list" [for]="tabs"><ng-template hhTabPanelContent>
         <section class="section spec-grid">
           <op-list-pager class="full" [list]="specificationList" [label]="'customerPortal.specificationsTitle' | hhTranslate: 'Finished product specifications'" [placeholder]="'operator.list.searchSpecifications' | hhTranslate: 'SKU or packaging'" />
           @if (conflict) { <op-concurrency-conflict class="full" [busy]="specificationList.loading()" (reload)="reloadAfterConflict()" /> } @else if (actionError) { <p class="action-error full" role="alert">{{ actionError }}</p> }
@@ -54,6 +57,7 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
             </article>
           } @empty { @if (specificationList.loaded() && !specificationList.loading()) { <p class="empty full">{{ 'customerPortal.noSpecifications' | hhTranslate: 'No specifications for the selected tenant.' }}</p> } }
         </section>
+        </ng-template></hh-tab-panel>
       }
       @if (!loading && error) { <hh-state kind="error" [message]="error" (retry)="load()" /> }
     </hh-page-layout>
@@ -63,12 +67,8 @@ import { OperatorConfirmService } from "../../core/services/operator-confirm.ser
     .spec-form { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-md); padding:var(--space-md); background:var(--surface-muted); border-radius:var(--radius-card); } label { display:grid; gap:var(--space-2xs); color:var(--text-primary); font-size:var(--font-size-caption); } input, textarea { border:1px solid var(--border-subtle); border-radius:var(--radius-control); padding:var(--space-sm); background:var(--surface); color:var(--text-primary); font:inherit; } .wide { grid-column:1/-1; } .full { grid-column:1/-1; } .actions { display:flex; flex-wrap:wrap; gap:var(--space-sm); justify-content:flex-end; } .spec-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:var(--space-md); } .card { padding:var(--space-md); border:1px solid var(--border-subtle); border-radius:var(--radius-card); background:var(--surface); color:var(--text-primary); } .status { padding:var(--space-2xs) var(--space-sm); border-radius:var(--radius-badge); background:var(--surface-muted); font-size:var(--font-size-caption); } .status.approved { background:var(--color-success-subtle); color:var(--color-success); } dl { display:grid; gap:var(--space-sm); } dt { color:var(--text-secondary); font-size:var(--font-size-caption); } dd { margin:0; } .action-error { color:var(--color-danger); } @media(max-width:900px){.spec-form{grid-template-columns:1fr 1fr}} @media(max-width:600px){.spec-form{grid-template-columns:1fr}.wide{grid-column:auto}}
   `],
 })
-export class ProductSpecificationsPageComponent implements OnInit, AfterViewInit {
+export class ProductSpecificationsPageComponent implements OnInit {
   private readonly confirmService = inject(OperatorConfirmService);
-  activeTab = "create";
-  selectTab(tab: string): void { this.activeTab = tab; this.applyTabVisibility(); this.cdr.markForCheck(); }
-  ngAfterViewInit(): void { const observer = new MutationObserver(() => { if (document.querySelectorAll("section.section").length) { this.applyTabVisibility(); observer.disconnect(); } }); observer.observe(document.body, { childList: true, subtree: true }); this.applyTabVisibility(); }
-  private applyTabVisibility(): void { const sections = Array.from(document.querySelectorAll<HTMLElement>("section.section")); sections.forEach((section, index) => section.hidden = index !== (this.activeTab === "create" ? 0 : 1)); }
   private readonly api = inject(ManufacturingApiService); private readonly tenantContext = inject(TenantContextService); private readonly i18n = inject(HisHopeI18nService); private readonly errors = inject(ApiErrorMessageService); private readonly cdr = inject(ChangeDetectorRef); private readonly destroyRef = inject(DestroyRef);
   /** Plan 2.5: specifications come a page at a time from the API, searched there (`q`). */
   readonly specificationList = new ServerPagedList<HisHopeProductSpecificationDto>((request) => this.api.getProductSpecificationsPage(request), { destroyRef: this.destroyRef, errorMessage: (error) => this.errors.message(error, "customerPortal.specificationsLoadFailed") });
@@ -76,11 +76,16 @@ export class ProductSpecificationsPageComponent implements OnInit, AfterViewInit
   conflict = false;
   loading = true; saving = false; error = ""; actionError = ""; tenantLabel: string | null = null;
   draft = { productSku: "", targetMoisturePercent: 12, packaging: "", shelfLifeDays: 180, qcSpec: "" };
+  /**
+   * Both tabs show the one specifications list (Create shows its total, the list tab its rows),
+   * so the list loads with the page on each tenant switch and the tabs only switch the body.
+   */
+  readonly tabs = hisHopeLazyTabs<"create" | "list">({ tabs: ["create", "list"] });
   get pageSubtitle(): string { this.i18n.locale(); return this.i18n.t("customerPortal.tenantScope", "Tenant: {{tenant}}", { tenant: this.tenantLabel ?? "—" }); }
   specificationStatusLabel(status: string): string { return portalEnumLabel(this.i18n, "governanceLifecycleStatus", status); }
   get referenceWorkflowSteps() { return buildReferenceWorkflowSteps(this.i18n, "product-specification"); }
   specificationWorkflowSteps(status: string) { return buildEntityWorkflowSteps(this.i18n, "product-specification", status); }
-  ngOnInit(): void { this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => { this.tenantLabel = label; this.cdr.markForCheck(); }); this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load()); }
+  ngOnInit(): void { this.tenantContext.activeTenantLabel$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((label) => { this.tenantLabel = label; this.cdr.markForCheck(); }); this.tenantContext.activeTenantKey$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load()); this.tabs.start(); }
   load(): void { this.loading = false; this.error = ""; this.conflict = false; this.specificationList.load(); this.cdr.markForCheck(); }
   /** Re-fetches the specifications so the user sees the version someone else saved, then decides again. */
   reloadAfterConflict(): void { this.conflict = false; this.actionError = ""; this.specificationList.load(); }

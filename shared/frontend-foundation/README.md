@@ -76,6 +76,7 @@ For complete integration examples, API contracts, accessibility rules, theme/i18
 - `hh-form-field` standardizes labels, required markers, hints, validation errors and dirty/disabled states. Feature controls should bind `aria-describedby` to the field's hint/error id.
 - `hh-toast-outlet` and `HisHopeToastService` provide consistent transient notifications.
 - `hh-drawer`, `hh-popover`, `hh-tabs`, `hh-breadcrumb` and `hh-permission-button` provide shared shell/action contracts for feature modules.
+- `hh-tabs` drives selection itself (`[(activeTab)]`, `hhTab="key"` buttons with ids, `aria-controls` and roving `tabindex`). `hh-tab-panel` renders a tab's `<ng-template hhTabPanelContent>` only while it is active (`keepAlive` keeps a visited one). `HisHopeLazyTabs` (`hisHopeLazyTabs()`) loads each tab's data on first view, reloads only the active tab on `resetOn` (tenant switch) and can mirror the tab in `?tab=`. See [docs/USAGE.md](./docs/USAGE.md#lazy-tabs).
 
 The package is versioned in `shared/frontend-foundation/package.json` and follows the API rules in [`COMPATIBILITY.md`](./COMPATIBILITY.md). Applications currently consume the workspace package source for local development; release builds must run `npm run release:check` before publishing the restricted package.
 

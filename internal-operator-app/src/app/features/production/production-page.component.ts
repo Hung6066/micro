@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from "@angular/common";
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import {
   ChangeDetectionStrategy,
@@ -9,14 +9,16 @@ import {
   inject,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { Observable, tap } from "rxjs";
 import {
   HisHopeActionButtonComponent,
   HisHopePageHeaderComponent,
   HisHopePageLayoutComponent,
-  HisHopeStateComponent,
   HisHopeTabsComponent,
   HisHopeWorkflowStepperComponent,
   HisHopeSelectComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
 } from "@his-hope/frontend-foundation/ui";
 import {
   HisHopeI18nService,
@@ -53,6 +55,8 @@ import { ConcurrencyConflictNoticeComponent } from "../../core/components/concur
 import { isConcurrencyConflict } from "../../core/http/row-version";
 import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/server-paged-list";
 
+type ProductionTab = "orders" | "batches" | "operations" | "recipes";
+
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,7 +67,6 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
     HisHopeActionButtonComponent,
     HisHopePageHeaderComponent,
     HisHopePageLayoutComponent,
-    HisHopeStateComponent,
     HisHopeTabsComponent,
     HisHopeTranslatePipe,
     HisHopeWorkflowStepperComponent,
@@ -73,6 +76,8 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
     EntityPickerComponent,
     ListPagerComponent,
     ConcurrencyConflictNoticeComponent,
+    NgTemplateOutlet,
+    HIS_HOPE_TAB_PANEL_IMPORTS,
   ],
   template: `
     <hh-page-layout>
@@ -84,31 +89,24 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
       <section class="workflow-reference" [attr.data-testid]="'production-workflow-reference'">
         <h2 class="workflow-reference__title">
           {{
-            activeTab === "batches"
+            tabs.active() === "batches"
               ? ("customerPortal.workflowProductionBatch" | hhTranslate: "Production batch lifecycle")
               : ("customerPortal.workflowProductionOrder" | hhTranslate: "Production order lifecycle")
           }}
         </h2>
         <hh-workflow-stepper
           [ariaLabel]="
-            activeTab === 'batches'
+            tabs.active() === 'batches'
               ? ('customerPortal.workflowProductionBatch' | hhTranslate: 'Production batch lifecycle')
               : ('customerPortal.workflowProductionOrder' | hhTranslate: 'Production order lifecycle')
           "
           [steps]="referenceWorkflowSteps"
         />
       </section>
-      <hh-tabs [label]="'operator.tabs.production' | hhTranslate: 'Production sections'"><button role="tab" type="button" [attr.aria-selected]="activeTab === 'orders'" [class.active]="activeTab === 'orders'" (click)="selectTab('orders')">{{ 'customerPortal.productionOrders' | hhTranslate: 'Production orders' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'batches'" [class.active]="activeTab === 'batches'" (click)="selectTab('batches')">{{ 'customerPortal.productionBatches' | hhTranslate: 'Production batches' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'operations'" [class.active]="activeTab === 'operations'" (click)="selectTab('operations')">{{ 'customerPortal.operations' | hhTranslate: 'Operations' }}</button><button role="tab" type="button" [attr.aria-selected]="activeTab === 'recipes'" [class.active]="activeTab === 'recipes'" (click)="selectTab('recipes')">{{ 'customerPortal.recipes' | hhTranslate: 'Recipes' }}</button></hh-tabs>
-      @if (loading) {
-        <hh-state
-          kind="loading"
-          [message]="'customerPortal.loadingProduction' | hhTranslate: 'Loading production data…'"
-        />
-      } @else if (error) {
-        <hh-state kind="error" [message]="error" />
-      } @else {
-        @if (conflict) { <op-concurrency-conflict [busy]="orderList.loading() || batchList.loading()" (reload)="reloadAfterConflict()" /> }
-        <section class="section create-order-panel" [hidden]="activeTab !== 'orders'">
+      <hh-tabs [label]="'operator.tabs.production' | hhTranslate: 'Production sections'" [controller]="tabs"><button hhTab="orders">{{ 'customerPortal.productionOrders' | hhTranslate: 'Production orders' }}</button><button hhTab="batches">{{ 'customerPortal.productionBatches' | hhTranslate: 'Production batches' }}</button><button hhTab="operations">{{ 'customerPortal.operations' | hhTranslate: 'Operations' }}</button><button hhTab="recipes">{{ 'customerPortal.recipes' | hhTranslate: 'Recipes' }}</button></hh-tabs>
+      @if (conflict) { <op-concurrency-conflict [busy]="orderList.loading() || batchList.loading()" (reload)="reloadAfterConflict()" /> }
+      <hh-tab-panel tab="orders" [for]="tabs"><ng-template hhTabPanelContent>
+        <section class="section create-order-panel">
           <h2>{{ "customerPortal.createProductionOrder" | hhTranslate: "Create production order" }}</h2>
           <form class="order-entry" (ngSubmit)="createProductionOrder()">
             <label>{{ "customerPortal.orderNumber" | hhTranslate: "Order number" }}<input name="orderNumber" [(ngModel)]="productionOrderDraft.orderNumber" required /></label>
@@ -125,33 +123,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
           </form>
           @if (productionOrderError && !conflict) { <p class="review-error" role="alert">{{ productionOrderError }}</p> }
         </section>
-        <section class="section create-order-panel" [hidden]="activeTab !== 'batches'">
-          <h2>{{ "customerPortal.createProductionBatch" | hhTranslate: "Create production batch" }}</h2>
-          <form class="order-entry" (ngSubmit)="createProductionBatch()">
-            <label for="productionOrderId">{{ "customerPortal.productionOrder" | hhTranslate: "Production order" }}
-              <op-entity-picker inputId="productionOrderId" name="productionOrderId" [(ngModel)]="productionBatchDraft.productionOrderId" required
-                [search]="releasedOrderSearch" [displayWith]="orderLabel"
-                [placeholder]="'customerPortal.selectProductionOrder' | hhTranslate: 'Select released order'" />
-            </label>
-            <label>{{ "customerPortal.batchNumber" | hhTranslate: "Batch number" }}<input name="batchNumber" [(ngModel)]="productionBatchDraft.batchNumber" required /></label>
-            <label>{{ "customerPortal.plannedQuantity" | hhTranslate: "Planned quantity" }}<input name="plannedQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.plannedQuantity" required /></label>
-            <label for="machineId">{{ "customerPortal.machine" | hhTranslate: "Machine (optional)" }}
-              <hh-select id="machineId" name="machineId" [(ngModel)]="productionBatchDraft.machineId">
-                <option value="">{{ "customerPortal.noMachine" | hhTranslate: "No machine" }}</option>
-                @for (machine of machines; track machine.id) { <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option> }
-              </hh-select>
-            </label>
-            <label for="inputLotId">{{ "customerPortal.inputLot" | hhTranslate: "Input lot" }}
-              <op-entity-picker inputId="inputLotId" name="inputLotId" [(ngModel)]="productionBatchDraft.inputLotId" required
-                [search]="releasedLotSearch" [displayWith]="lotLabel"
-                [placeholder]="'customerPortal.selectInputLot' | hhTranslate: 'Select released lot'" />
-            </label>
-            <label>{{ "customerPortal.inputQuantity" | hhTranslate: "Input quantity" }}<input name="inputQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.inputQuantity" required /></label>
-            <div class="review-actions"><hh-action-button kind="primary" icon="precision_manufacturing" type="submit" [label]="'customerPortal.createProductionBatch' | hhTranslate: 'Create production batch'" [disabled]="productionBatchBusy" /></div>
-          </form>
-          @if (productionBatchError) { <p class="review-error" role="alert">{{ productionBatchError }}</p> }
-        </section>
-        <section class="section" [hidden]="activeTab !== 'orders'">
+        <section class="section">
           <h2>{{ "customerPortal.productionOrders" | hhTranslate: "Production orders" }}</h2>
           <op-list-pager [list]="orderList" [label]="'customerPortal.productionOrders' | hhTranslate: 'Production orders'" [placeholder]="'operator.list.searchProductionOrders' | hhTranslate: 'Order number or SKU'" />
           @if (!orderList.items().length) {
@@ -197,8 +169,44 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
             </div>
           }
         </section>
-
-        <section class="section" [hidden]="activeTab !== 'batches' && activeTab !== 'operations'">
+      </ng-template></hh-tab-panel>
+      <hh-tab-panel tab="batches" [for]="tabs"><ng-template hhTabPanelContent>
+        <section class="section create-order-panel">
+          <h2>{{ "customerPortal.createProductionBatch" | hhTranslate: "Create production batch" }}</h2>
+          <form class="order-entry" (ngSubmit)="createProductionBatch()">
+            <label for="productionOrderId">{{ "customerPortal.productionOrder" | hhTranslate: "Production order" }}
+              <op-entity-picker inputId="productionOrderId" name="productionOrderId" [(ngModel)]="productionBatchDraft.productionOrderId" required
+                [search]="releasedOrderSearch" [displayWith]="orderLabel"
+                [placeholder]="'customerPortal.selectProductionOrder' | hhTranslate: 'Select released order'" />
+            </label>
+            <label>{{ "customerPortal.batchNumber" | hhTranslate: "Batch number" }}<input name="batchNumber" [(ngModel)]="productionBatchDraft.batchNumber" required /></label>
+            <label>{{ "customerPortal.plannedQuantity" | hhTranslate: "Planned quantity" }}<input name="plannedQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.plannedQuantity" required /></label>
+            <label for="machineId">{{ "customerPortal.machine" | hhTranslate: "Machine (optional)" }}
+              <hh-select id="machineId" name="machineId" [(ngModel)]="productionBatchDraft.machineId">
+                <option value="">{{ "customerPortal.noMachine" | hhTranslate: "No machine" }}</option>
+                @for (machine of machines; track machine.id) { <option [value]="machine.id">{{ machine.code }} · {{ machine.name }}</option> }
+              </hh-select>
+            </label>
+            <label for="inputLotId">{{ "customerPortal.inputLot" | hhTranslate: "Input lot" }}
+              <op-entity-picker inputId="inputLotId" name="inputLotId" [(ngModel)]="productionBatchDraft.inputLotId" required
+                [search]="releasedLotSearch" [displayWith]="lotLabel"
+                [placeholder]="'customerPortal.selectInputLot' | hhTranslate: 'Select released lot'" />
+            </label>
+            <label>{{ "customerPortal.inputQuantity" | hhTranslate: "Input quantity" }}<input name="inputQuantity" type="number" min="0.001" step="0.001" [(ngModel)]="productionBatchDraft.inputQuantity" required /></label>
+            <div class="review-actions"><hh-action-button kind="primary" icon="precision_manufacturing" type="submit" [label]="'customerPortal.createProductionBatch' | hhTranslate: 'Create production batch'" [disabled]="productionBatchBusy" /></div>
+          </form>
+          @if (productionBatchError) { <p class="review-error" role="alert">{{ productionBatchError }}</p> }
+        </section>
+        <ng-container [ngTemplateOutlet]="batchListSection" />
+      </ng-template></hh-tab-panel>
+      <hh-tab-panel tab="operations" [for]="tabs"><ng-template hhTabPanelContent>
+        <ng-container [ngTemplateOutlet]="batchListSection" />
+      </ng-template></hh-tab-panel>
+      <!-- The Recipes tab has no panel content on this page (recipes are managed on the Recipes page). -->
+      <hh-tab-panel tab="recipes" [for]="tabs"><ng-template hhTabPanelContent></ng-template></hh-tab-panel>
+      <!-- The batch list, shown in both the Production batches and Operations tabs. -->
+      <ng-template #batchListSection>
+        <section class="section">
           <h2>{{ "customerPortal.productionBatches" | hhTranslate: "Production batches" }}</h2>
           <op-list-pager [list]="batchList" [label]="'customerPortal.productionBatches' | hhTranslate: 'Production batches'" [placeholder]="'operator.list.searchProductionBatches' | hhTranslate: 'Batch number, order number or SKU'" />
           @if (!batchList.items().length) {
@@ -357,7 +365,7 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
             </div>
           }
         </section>
-      }
+      </ng-template>
     </hh-page-layout>
   `,
   styles: [
@@ -493,11 +501,6 @@ import { ManufacturingPageRequest, ServerPagedList } from "../../core/utils/serv
 })
 export class ProductionPageComponent implements OnInit {
   private readonly confirmService = inject(OperatorConfirmService);
-  activeTab = "orders";
-  selectTab(tab: string): void {
-    this.activeTab = tab;
-    this.cdr.markForCheck();
-  }
   private readonly manufacturingApi = inject(ManufacturingApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly i18n = inject(HisHopeI18nService);
@@ -505,8 +508,6 @@ export class ProductionPageComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
-  loading = true;
-  error = "";
   /** Plan 2.5: production orders and batches come a page at a time from the API, searched there (`q`). */
   /** Plan 2.4: the prints read the same lists (all pages) as the tables. */
   readonly orderPrintSource = (request: ManufacturingPageRequest) => this.manufacturingApi.getProductionOrdersPage(request);
@@ -542,6 +543,22 @@ export class ProductionPageComponent implements OnInit {
   batchActionError = "";
   batchCosts: Record<string, HisHopeProductionBatchCostDto | null> = {};
   costActionId: string | null = null;
+  /** The batch list was requested for this tenant (it is shared by the Production batches and Operations tabs). */
+  private batchesRequested = false;
+  /**
+   * Each tab loads on first view: Production orders (the order page and the recipes of its form),
+   * Production batches (the batch page and the available machines of its form), Operations (the batch page).
+   * The order and lot pickers search the server and need no preload. `?tab=` deep-links a tab.
+   */
+  readonly tabs = hisHopeLazyTabs<ProductionTab>({
+    tabs: ["orders", "batches", "operations", "recipes"],
+    resetOn: this.tenantContext.activeTenantKey$.pipe(tap(() => { this.batchesRequested = false; this.conflict = false; })),
+    loaders: {
+      orders: () => { this.orderList.load(); return this.loadRecipes(); },
+      batches: () => { this.loadBatches(); return this.loadMachines(); },
+      operations: () => { this.loadBatches(); },
+    },
+  });
 
   get pageSubtitle(): string {
     this.i18n.locale();
@@ -567,7 +584,7 @@ export class ProductionPageComponent implements OnInit {
 
   get referenceWorkflowSteps(): HisHopeWorkflowStepRenderModel[] {
     this.i18n.locale();
-    const entityType = this.activeTab === "batches" ? "production-batch" : "production-order";
+    const entityType = this.tabs.active() === "batches" ? "production-batch" : "production-order";
     return buildManufacturingWorkflowSteps(entityType, (group, key) =>
       portalEnumLabel(this.i18n, group as "productionOrderStatus" | "productionBatchStatus", key),
     ).map((step) => ({ ...step, state: "upcoming" as const }));
@@ -597,7 +614,7 @@ export class ProductionPageComponent implements OnInit {
     this.productionOrderBusy = true;
     this.productionOrderError = "";
     this.manufacturingApi.createProductionOrder({ ...draft, orderNumber: draft.orderNumber.trim(), productSku: draft.productSku.trim(), recipeId: draft.recipeId.trim(), outputUom: draft.outputUom.trim() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.productionOrderBusy = false; this.productionOrderDraft = { ...draft, orderNumber: "", productSku: "", targetQuantity: 0 }; this.load(); },
+      next: () => { this.productionOrderBusy = false; this.productionOrderDraft = { ...draft, orderNumber: "", productSku: "", targetQuantity: 0 }; this.orderList.load(); this.cdr.markForCheck(); },
       error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.productionOrderSaveFailed"); this.productionOrderBusy = false; this.cdr.markForCheck(); },
     });
   }
@@ -613,7 +630,7 @@ export class ProductionPageComponent implements OnInit {
     this.productionBatchError = "";
     this.manufacturingApi.reserveLot(draft.inputLotId, { referenceType: "ProductionOrder", referenceId: draft.productionOrderId, quantity: draft.inputQuantity }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (reservation) => this.manufacturingApi.createProductionBatch({ productionOrderId: draft.productionOrderId, batchNumber: draft.batchNumber.trim(), plannedQuantity: draft.plannedQuantity, machineId: draft.machineId.trim() || undefined, inputs: [{ lotId: draft.inputLotId, reservationId: reservation.id, quantity: draft.inputQuantity }] }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => { this.productionBatchBusy = false; this.productionBatchDraft = { ...draft, batchNumber: "", plannedQuantity: 0, inputQuantity: 0 }; this.load(); },
+        next: () => { this.productionBatchBusy = false; this.productionBatchDraft = { ...draft, batchNumber: "", plannedQuantity: 0, inputQuantity: 0 }; this.batchList.load(); this.tabs.reload("orders"); this.cdr.markForCheck(); },
         error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.productionBatchSaveFailed"); this.productionBatchBusy = false; this.cdr.markForCheck(); },
       }),
       error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.reservationSaveFailed"); this.productionBatchBusy = false; this.cdr.markForCheck(); },
@@ -628,21 +645,24 @@ export class ProductionPageComponent implements OnInit {
         this.cdr.markForCheck();
       });
 
-    this.tenantContext.activeTenantKey$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.load());
+    this.tabs.start();
   }
 
-  load(): void {
-    this.loading = true;
-    this.error = "";
-    this.manufacturingApi.getRecipes(undefined, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (recipes) => { this.recipes = recipes ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.recipesLoadFailed"); this.cdr.markForCheck(); } });
-    this.manufacturingApi.getMachines("Available").pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (machines) => { this.machines = machines ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.machinesLoadFailed"); this.cdr.markForCheck(); } });
-    this.conflict = false;
-    this.orderList.load();
+  /** Recipes offered by the "Create production order" form. */
+  private loadRecipes(): Observable<unknown> {
+    return this.manufacturingApi.getRecipes(undefined, true).pipe(tap({ next: (recipes) => { this.recipes = recipes ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionOrderError = this.errors.message(error, "customerPortal.recipesLoadFailed"); this.cdr.markForCheck(); } }));
+  }
+
+  /** Available machines offered by the "Create production batch" form. */
+  private loadMachines(): Observable<unknown> {
+    return this.manufacturingApi.getMachines("Available").pipe(tap({ next: (machines) => { this.machines = machines ?? []; this.cdr.markForCheck(); }, error: (error) => { this.productionBatchError = this.errors.message(error, "customerPortal.machinesLoadFailed"); this.cdr.markForCheck(); } }));
+  }
+
+  /** The batch page, once per tenant for the batches and operations tabs (it shows its own loading and errors). */
+  private loadBatches(): void {
+    if (this.batchesRequested) return;
+    this.batchesRequested = true;
     this.batchList.load();
-    // The order and batch lists show their own loading and error state (op-list-pager).
-    this.loading = false;
   }
 
   /** Re-fetches orders and batches so the user sees the version someone else saved, then acts again. */
@@ -650,8 +670,8 @@ export class ProductionPageComponent implements OnInit {
     this.conflict = false;
     this.productionOrderError = "";
     this.batchActionError = "";
-    this.orderList.load();
-    this.batchList.load();
+    if (this.orderList.loaded()) this.orderList.load();
+    if (this.batchesRequested) this.batchList.load();
   }
 
   private actionFailed(error: unknown): void {

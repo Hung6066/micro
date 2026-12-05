@@ -28,6 +28,8 @@ export * from "./his-hope-create-dialog-shell.component";
 export * from "./his-hope-toast.service";
 export * from "./his-hope-toast.component";
 export * from "./his-hope-navigation.component";
+export * from "./his-hope-lazy-tabs";
+export * from "./his-hope-tab-panel.component";
 export * from "./his-hope-mobile-list.component";
 export * from "./his-hope-mobile-components";
 export * from "./his-hope-mobile-icon.component";

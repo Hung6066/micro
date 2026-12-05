@@ -9,7 +9,7 @@ import {
   signal,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { firstValueFrom } from "rxjs";
+import { Observable, firstValueFrom, forkJoin, map, tap } from "rxjs";
 import { FormsModule } from "@angular/forms";
 import {
   HisHopeActionButtonComponent,
@@ -18,6 +18,8 @@ import {
   HisHopeSelectComponent,
   HisHopeStateComponent,
   HisHopeTabsComponent,
+  HIS_HOPE_TAB_PANEL_IMPORTS,
+  hisHopeLazyTabs,
 } from "@his-hope/frontend-foundation/ui";
 import {
   HisHopeI18nService,
@@ -27,6 +29,8 @@ import {
 import { HisHopeContentArticleDto, HisHopeContentMediaAssetDto, HisHopePartnershipInquiryDto } from "@his-hope/frontend-foundation/contracts";
 import { ContentApiService, UpsertArticleRequest } from "../../core/services/content-api.service";
 import { ArticleHtmlEditorComponent, ArticleImageUploader } from "./article-html-editor.component";
+
+type ContentTab = "articles" | "inquiries" | "media";
 
 @Component({
   standalone: true,
@@ -43,20 +47,18 @@ import { ArticleHtmlEditorComponent, ArticleImageUploader } from "./article-html
     HisHopeStateComponent,
     HisHopeTabsComponent,
     HisHopeTranslatePipe,
+    HIS_HOPE_TAB_PANEL_IMPORTS,
   ],
   templateUrl: "./content-page.component.html",
   styleUrls: ["./content-page.component.scss"],
 })
 export class ContentPageComponent implements OnInit {
-  readonly activeTab = signal<"articles" | "inquiries" | "media">("articles");
-  selectTab(tab: "articles" | "inquiries" | "media"): void { this.activeTab.set(tab); }
   private readonly api = inject(ContentApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly errors = inject(ApiErrorMessageService);
   readonly i18n = inject(HisHopeI18nService);
 
-  readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal("");
   readonly statusKey = signal("");
@@ -67,9 +69,24 @@ export class ContentPageComponent implements OnInit {
   readonly mediaStatusKey = signal("");
   editingId: string | null = null;
   draft: UpsertArticleRequest = this.emptyDraft();
+  /** True once the media library was fetched (the article editor and the Media tab share it). */
+  private mediaLoaded = false;
+
+  /**
+   * Each tab loads on first view: Articles (the articles and the media library its editor offers),
+   * Inquiries, Media (skipped when Articles already fetched it). `?tab=` deep-links a tab.
+   */
+  readonly tabs = hisHopeLazyTabs<ContentTab>({
+    tabs: ["articles", "inquiries", "media"],
+    loaders: {
+      articles: () => this.loadTab(forkJoin([this.articles$(), this.media$()])),
+      inquiries: () => this.loadTab(this.inquiries$()),
+      media: () => (this.mediaLoaded ? undefined : this.loadTab(this.media$())),
+    },
+  });
 
   ngOnInit(): void {
-    this.reload();
+    this.tabs.start();
   }
 
   startNew(): void {
@@ -195,27 +212,35 @@ export class ContentPageComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  private reload(): void {
-    this.loading.set(true);
+  /** Runs a tab's requests; a failure shows the error above the tabs (the tab retries when shown again). */
+  private loadTab<T>(request: Observable<T>): Observable<T> {
     this.error.set("");
-    this.api
-      .getArticles()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (response) => {
-          this.articles.set(response.items ?? []);
-          this.loading.set(false);
-          this.cdr.markForCheck();
-        },
+    return request.pipe(
+      tap({
+        next: () => this.cdr.markForCheck(),
         error: (err) => {
           this.error.set(this.errors.message(err, "operator.content.error"));
-          this.loading.set(false);
           this.cdr.markForCheck();
         },
-      });
+      }),
+    );
+  }
 
-    this.reloadInquiries();
-    this.reloadMedia();
+  private articles$(): Observable<void> {
+    return this.api.getArticles().pipe(map((response) => this.articles.set(response.items ?? [])));
+  }
+
+  private inquiries$(): Observable<void> {
+    return this.api.getInquiries().pipe(map((response) => this.inquiries.set(response.items ?? [])));
+  }
+
+  private media$(): Observable<void> {
+    return this.api.getMedia().pipe(
+      map((response) => {
+        this.media.set(response.items ?? []);
+        this.mediaLoaded = true;
+      }),
+    );
   }
 
   private reloadArticles(): void {

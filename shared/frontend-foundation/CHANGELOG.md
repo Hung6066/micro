@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added lazy tabs: `hh-tabs` gains `[(activeTab)]` and `[controller]`, the `hhTab` button directive (ids, `aria-controls`, roving `tabindex`), `hh-tab-panel` with `<ng-template hhTabPanelContent>` (rendered only while active, optional `keepAlive`), and the `HisHopeLazyTabs` controller / `hisHopeLazyTabs()` (per-tab loaders run on first view, `reload(tab)`, `resetOn`, `?tab=` sync with `replaceUrl`). Additive; existing `hh-tabs` usage is unchanged.
 - Added ten Ionic-inspired mobile primitives for list loading, refresh, search, sheets, segments, accordion, avatar, date/time and OTP flows.
 - Added centralized `HisHopePermissionService` for permission-aware controls.
 - Added vendor-neutral `HisHopePerformanceTelemetryService` for frontend performance metrics.
