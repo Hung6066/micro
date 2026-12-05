@@ -1,7 +1,14 @@
 FROM node:22-alpine AS build
 WORKDIR /workspace
-COPY shared/frontend-foundation/package.json shared/frontend-foundation/package-lock.json shared/frontend-foundation/ng-package.json ./shared/frontend-foundation/
-COPY shared/frontend-foundation/tsconfig.lib.json ./shared/frontend-foundation/
+# Dependency manifests first, so the two npm ci layers stay cached until a lockfile changes.
+COPY shared/frontend-foundation/package.json shared/frontend-foundation/package-lock.json ./shared/frontend-foundation/
+COPY admin-app/package.json admin-app/package-lock.json ./admin-app/
+# The app links the foundation (../shared/frontend-foundation), so install the app first and the
+# foundation second: the foundation's own npm ci then owns shared/frontend-foundation/node_modules.
+RUN --mount=type=cache,target=/root/.npm cd admin-app && npm ci --legacy-peer-deps
+RUN --mount=type=cache,target=/root/.npm cd shared/frontend-foundation && npm ci --legacy-peer-deps --ignore-scripts
+# Foundation sources last: editing the foundation no longer re-runs either npm ci.
+COPY shared/frontend-foundation/ng-package.json shared/frontend-foundation/tsconfig.lib.json ./shared/frontend-foundation/
 COPY shared/frontend-foundation/README.md shared/frontend-foundation/CHANGELOG.md shared/frontend-foundation/COMPATIBILITY.md shared/frontend-foundation/LICENSE ./shared/frontend-foundation/
 COPY shared/frontend-foundation/docs ./shared/frontend-foundation/docs
 COPY shared/frontend-foundation/src ./shared/frontend-foundation/src
@@ -13,11 +20,9 @@ COPY shared/frontend-foundation/i18n ./shared/frontend-foundation/i18n
 COPY shared/frontend-foundation/query ./shared/frontend-foundation/query
 COPY shared/frontend-foundation/ui ./shared/frontend-foundation/ui
 COPY shared/frontend-foundation/presets ./shared/frontend-foundation/presets
-RUN cd shared/frontend-foundation && npm ci --legacy-peer-deps --ignore-scripts && npm run build
-WORKDIR /workspace/admin-app
-COPY admin-app/package.json admin-app/package-lock.json ./
-RUN npm ci --legacy-peer-deps && rm -rf /workspace/shared/frontend-foundation/node_modules && ln -s /workspace/admin-app/node_modules /workspace/shared/node_modules
+RUN cd shared/frontend-foundation && npm run build && rm -rf node_modules && ln -s /workspace/admin-app/node_modules /workspace/shared/node_modules
 COPY shared /workspace/shared
+WORKDIR /workspace/admin-app
 COPY admin-app .
 RUN rm -rf .angular/cache && npx ng build --configuration=production
 

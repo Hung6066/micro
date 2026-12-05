@@ -5,11 +5,18 @@ COPY package.json package-lock.json ./
 COPY shared/frontend-foundation/package.json shared/frontend-foundation/ng-package.json ./shared/frontend-foundation/
 COPY shared/frontend-foundation/tsconfig.lib.json ./shared/frontend-foundation/
 COPY manufacturing-buyer-app/package.json ./manufacturing-buyer-app/
+# Workspace manifests only, so npm ci stays cached when shared/ sources change.
+COPY shared/mobile-foundation/package.json ./shared/mobile-foundation/
+COPY shared/mobile-foundation/angular/package.json ./shared/mobile-foundation/angular/
+
+# The foundation packages have `prepare` hooks that npm runs even with --ignore-scripts.
+# Sources are not copied yet; frontend-foundation is built once below and this app
+# does not use mobile-foundation.
+RUN npm pkg delete scripts.prepare --workspace @his-hope/frontend-foundation \
+ && npm pkg delete scripts.prepare --workspace @his-hope/mobile-foundation
+RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps --ignore-scripts
+
 COPY shared /workspace/shared
-
-RUN npm pkg delete scripts.prepare --workspace @his-hope/frontend-foundation
-RUN npm ci --legacy-peer-deps --ignore-scripts
-
 COPY manufacturing-buyer-app /workspace/manufacturing-buyer-app
 RUN rm -rf /workspace/shared/frontend-foundation/dist && npm run build:shared
 WORKDIR /workspace/manufacturing-buyer-app

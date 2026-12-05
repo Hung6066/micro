@@ -5,14 +5,19 @@ COPY package.json package-lock.json ./
 COPY shared/frontend-foundation/package.json shared/frontend-foundation/ng-package.json ./shared/frontend-foundation/
 COPY shared/frontend-foundation/tsconfig.lib.json ./shared/frontend-foundation/
 COPY internal-operator-app/package.json ./internal-operator-app/
+# Workspace manifests only, so npm ci stays cached when shared/ sources change.
+COPY shared/mobile-foundation/package.json ./shared/mobile-foundation/
+COPY shared/mobile-foundation/angular/package.json ./shared/mobile-foundation/angular/
+
+# The foundation packages have developer-facing `prepare` hooks that npm runs even
+# with --ignore-scripts. Disable them during dependency installation: the sources
+# are not copied yet, frontend-foundation is built once below, and this app does
+# not use mobile-foundation.
+RUN npm pkg delete scripts.prepare --workspace @his-hope/frontend-foundation \
+ && npm pkg delete scripts.prepare --workspace @his-hope/mobile-foundation
+RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps --ignore-scripts
+
 COPY shared /workspace/shared
-
-# The foundation package has a developer-facing `prepare` hook. Disable that
-# hook during dependency installation so the package is built once, after all
-# source files are present, instead of racing ng-packagr entry points in npm ci.
-RUN npm pkg delete scripts.prepare --workspace @his-hope/frontend-foundation
-RUN npm ci --legacy-peer-deps --ignore-scripts
-
 COPY internal-operator-app /workspace/internal-operator-app
 RUN rm -rf /workspace/shared/frontend-foundation/dist && npm run build:shared
 WORKDIR /workspace/internal-operator-app
