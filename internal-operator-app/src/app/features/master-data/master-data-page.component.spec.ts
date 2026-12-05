@@ -67,9 +67,14 @@ describe("MasterDataPageComponent (lazy tabs)", () => {
     fixture.detectChanges();
     expect(flushOpen()).toEqual(["/uom-conversions", "/uoms"]);
 
+    page.tabs.select("identifiers");
+    fixture.detectChanges();
+    expect(flushOpen()).toEqual(["/settings"]);
+
     page.tabs.select("products");
     page.tabs.select("locations");
     page.tabs.select("uoms");
+    page.tabs.select("identifiers");
     fixture.detectChanges();
     expect(flushOpen()).toEqual([]);
   });
@@ -81,14 +86,14 @@ describe("MasterDataPageComponent (lazy tabs)", () => {
     const root: HTMLElement = fixture.nativeElement;
     const panels = () => Array.from(root.querySelectorAll<HTMLElement>("hh-tab-panel"));
     expect(root.querySelector("op-list-pager")).not.toBeNull();
-    expect(panels().map((panel) => panel.querySelector("section") !== null)).toEqual([true, false, false]);
+    expect(panels().map((panel) => panel.querySelector("section") !== null)).toEqual([true, false, false, false]);
 
     root.querySelectorAll<HTMLButtonElement>("button[role=tab]")[1].click();
     fixture.detectChanges();
     flushOpen();
     fixture.detectChanges();
     expect(root.querySelector("op-list-pager")).toBeNull();
-    expect(panels().map((panel) => panel.querySelector("section") !== null)).toEqual([false, true, false]);
+    expect(panels().map((panel) => panel.querySelector("section") !== null)).toEqual([false, true, false, false]);
     expect(panels()[1].getAttribute("role")).toBe("tabpanel");
   });
 

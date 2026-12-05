@@ -3,6 +3,7 @@ import { operatorCommonTranslations } from "./operator-common-translations";
 import { operatorContentTranslations } from "./operator-content-translations";
 import { operatorGovernanceTranslations } from "./operator-governance-translations";
 import { operatorPrintTranslations } from "./operator-print-translations";
+import { operatorCodesTranslations } from "./operator-codes-translations";
 
 /**
  * Every operator-owned translation bundle. app.config.ts imports this module
@@ -15,4 +16,5 @@ export const operatorTranslations = [
   operatorGovernanceTranslations,
   operatorCommonTranslations,
   operatorPrintTranslations,
+  operatorCodesTranslations,
 ];

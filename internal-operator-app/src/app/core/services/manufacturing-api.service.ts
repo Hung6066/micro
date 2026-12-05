@@ -47,12 +47,6 @@ import {
   HisHopeSupplierRfqDto,
   HisHopeSupplierQuotationDto,
   HisHopeUomConversionDto,
-  HisHopeFacilityDto,
-  HisHopeWarehouseDto,
-  HisHopeStorageLocationDto,
-  HisHopeUomDto,
-  HisHopeMaterialDto,
-  HisHopeProductDto,
   HisHopeCapaDto,
   HisHopeSupplierEvaluationDto,
   HisHopeProductionBatchCostDto,
@@ -65,6 +59,7 @@ import {
   HisHopeMlDatasetQualityDto,
 } from "@his-hope/frontend-foundation/contracts";
 import { environment } from "../../../environments/environment";
+import { Gs1GtinSuggestionDto, Gs1SettingsDto, OperatorFacilityDto, OperatorMaterialDto, OperatorProductDto, OperatorStorageLocationDto, OperatorSupplierDto, OperatorUomDto, OperatorWarehouseDto, ReferenceCodeDto } from "../contracts/manufacturing-codes";
 import { RowVersionSource, ifMatch } from "../http/row-version";
 import { ManufacturingPage, ManufacturingPageRequest, toManufacturingPage } from "../utils/server-paged-list";
 
@@ -540,12 +535,12 @@ export class ManufacturingApiService {
     return this.http.get<HisHopeSupplierDto[]>(`${this.base()}/suppliers`, { params });
   }
 
-  getFacilities(active = true): Observable<HisHopeFacilityDto[]> {
-    return this.http.get<HisHopeFacilityDto[]>(`${this.base()}/facilities`, { params: { active: String(active) } });
+  getFacilities(active = true): Observable<OperatorFacilityDto[]> {
+    return this.http.get<OperatorFacilityDto[]>(`${this.base()}/facilities`, { params: { active: String(active) } });
   }
 
-  createFacility(request: { code: string; name: string; active?: boolean }): Observable<HisHopeFacilityDto> {
-    return this.http.post<HisHopeFacilityDto>(`${this.base()}/facilities`, request);
+  createFacility(request: { code: string; name: string; active?: boolean; gln?: string }): Observable<OperatorFacilityDto> {
+    return this.http.post<OperatorFacilityDto>(`${this.base()}/facilities`, request);
   }
 
   getRecallImpact(lotId: string, maxLots = 500): Observable<HisHopeRecallImpactDto> {
@@ -558,33 +553,42 @@ export class ManufacturingApiService {
     if (to) params = params.set("to", to);
     return this.http.get<HisHopeEpcisDocumentDto>(`${this.base()}/traceability/epcis`, { params });
   }
-  updateFacility(id: string, request: { code: string; name: string; active: boolean }): Observable<HisHopeFacilityDto> { return this.http.patch<HisHopeFacilityDto>(`${this.base()}/facilities/${id}`, request); }
-  getWarehouses(facilityId?: string, active = true): Observable<HisHopeWarehouseDto[]> { let params = new HttpParams().set("active", String(active)); if (facilityId) params = params.set("facilityId", facilityId); return this.http.get<HisHopeWarehouseDto[]>(`${this.base()}/warehouses`, { params }); }
-  createWarehouse(request: { facilityId: string; code: string; name: string; active?: boolean }): Observable<HisHopeWarehouseDto> { return this.http.post<HisHopeWarehouseDto>(`${this.base()}/warehouses`, request); }
-  updateWarehouse(id: string, request: { facilityId: string; code: string; name: string; active: boolean }): Observable<HisHopeWarehouseDto> { return this.http.patch<HisHopeWarehouseDto>(`${this.base()}/warehouses/${id}`, request); }
-  getStorageLocations(warehouseId?: string, active = true): Observable<HisHopeStorageLocationDto[]> { let params = new HttpParams().set("active", String(active)); if (warehouseId) params = params.set("warehouseId", warehouseId); return this.http.get<HisHopeStorageLocationDto[]>(`${this.base()}/storage-locations`, { params }); }
-  createStorageLocation(request: { warehouseId: string; code: string; name: string; active?: boolean }): Observable<HisHopeStorageLocationDto> { return this.http.post<HisHopeStorageLocationDto>(`${this.base()}/storage-locations`, request); }
-  updateStorageLocation(id: string, request: { warehouseId: string; code: string; name: string; active: boolean }): Observable<HisHopeStorageLocationDto> { return this.http.patch<HisHopeStorageLocationDto>(`${this.base()}/storage-locations/${id}`, request); }
+  // Code fields (gln, gtin, hsCode, uneceCode) on updates: omitted keeps the stored value, "" clears it.
+  updateFacility(id: string, request: { code: string; name: string; active: boolean; gln?: string }): Observable<OperatorFacilityDto> { return this.http.patch<OperatorFacilityDto>(`${this.base()}/facilities/${id}`, request); }
+  getWarehouses(facilityId?: string, active = true): Observable<OperatorWarehouseDto[]> { let params = new HttpParams().set("active", String(active)); if (facilityId) params = params.set("facilityId", facilityId); return this.http.get<OperatorWarehouseDto[]>(`${this.base()}/warehouses`, { params }); }
+  createWarehouse(request: { facilityId: string; code: string; name: string; active?: boolean; gln?: string }): Observable<OperatorWarehouseDto> { return this.http.post<OperatorWarehouseDto>(`${this.base()}/warehouses`, request); }
+  updateWarehouse(id: string, request: { facilityId: string; code: string; name: string; active: boolean; gln?: string }): Observable<OperatorWarehouseDto> { return this.http.patch<OperatorWarehouseDto>(`${this.base()}/warehouses/${id}`, request); }
+  getStorageLocations(warehouseId?: string, active = true): Observable<OperatorStorageLocationDto[]> { let params = new HttpParams().set("active", String(active)); if (warehouseId) params = params.set("warehouseId", warehouseId); return this.http.get<OperatorStorageLocationDto[]>(`${this.base()}/storage-locations`, { params }); }
+  createStorageLocation(request: { warehouseId: string; code: string; name: string; active?: boolean; gln?: string }): Observable<OperatorStorageLocationDto> { return this.http.post<OperatorStorageLocationDto>(`${this.base()}/storage-locations`, request); }
+  updateStorageLocation(id: string, request: { warehouseId: string; code: string; name: string; active: boolean; gln?: string }): Observable<OperatorStorageLocationDto> { return this.http.patch<OperatorStorageLocationDto>(`${this.base()}/storage-locations/${id}`, request); }
 
-  getUoms(active = true): Observable<HisHopeUomDto[]> { return this.http.get<HisHopeUomDto[]>(`${this.base()}/uoms`, { params: { active: String(active) } }); }
-  getMaterials(materialType?: string, active = true): Observable<HisHopeMaterialDto[]> { let params = new HttpParams().set("active", String(active)); if (materialType) params = params.set("materialType", materialType); return this.http.get<HisHopeMaterialDto[]>(`${this.base()}/materials`, { params }); }
-  createUom(request: { code: string; name: string; dimension: string; active?: boolean }): Observable<HisHopeUomDto> { return this.http.post<HisHopeUomDto>(`${this.base()}/uoms`, request); }
-  updateUom(id: string, request: { code: string; name: string; dimension: string; active: boolean }): Observable<HisHopeUomDto> { return this.http.patch<HisHopeUomDto>(`${this.base()}/uoms/${id}`, request); }
+  getUoms(active = true): Observable<OperatorUomDto[]> { return this.http.get<OperatorUomDto[]>(`${this.base()}/uoms`, { params: { active: String(active) } }); }
+  getMaterials(materialType?: string, active = true): Observable<OperatorMaterialDto[]> { let params = new HttpParams().set("active", String(active)); if (materialType) params = params.set("materialType", materialType); return this.http.get<OperatorMaterialDto[]>(`${this.base()}/materials`, { params }); }
+  createUom(request: { code: string; name: string; dimension: string; active?: boolean; uneceCode?: string }): Observable<OperatorUomDto> { return this.http.post<OperatorUomDto>(`${this.base()}/uoms`, request); }
+  updateUom(id: string, request: { code: string; name: string; dimension: string; active: boolean; uneceCode?: string }): Observable<OperatorUomDto> { return this.http.patch<OperatorUomDto>(`${this.base()}/uoms/${id}`, request); }
   getUomConversions(active = true): Observable<HisHopeUomConversionDto[]> { return this.http.get<HisHopeUomConversionDto[]>(`${this.base()}/uom-conversions`, { params: { active: String(active) } }); }
   createUomConversion(request: { fromCode: string; toCode: string; factor: number; active?: boolean }): Observable<HisHopeUomConversionDto> { return this.http.post<HisHopeUomConversionDto>(`${this.base()}/uom-conversions`, request); }
   updateUomConversion(id: string, request: { fromCode: string; toCode: string; factor: number; active: boolean }): Observable<HisHopeUomConversionDto> { return this.http.patch<HisHopeUomConversionDto>(`${this.base()}/uom-conversions/${id}`, request); }
-  createMaterial(request: { sku: string; name: string; baseUomCode: string; materialType?: string; active?: boolean }): Observable<HisHopeMaterialDto> { return this.http.post<HisHopeMaterialDto>(`${this.base()}/materials`, request); }
-  updateMaterial(id: string, request: { name: string; baseUomCode: string; materialType: string; active: boolean }): Observable<HisHopeMaterialDto> { return this.http.patch<HisHopeMaterialDto>(`${this.base()}/materials/${id}`, request); }
-  getProducts(active = true): Observable<HisHopeProductDto[]> { return this.http.get<HisHopeProductDto[]>(`${this.base()}/products`, { params: { active: String(active) } }); }
-  createProduct(request: { sku: string; name: string; baseUomCode: string; active?: boolean }): Observable<HisHopeProductDto> { return this.http.post<HisHopeProductDto>(`${this.base()}/products`, request); }
-  updateProduct(id: string, request: { name: string; baseUomCode: string; active: boolean }): Observable<HisHopeProductDto> { return this.http.patch<HisHopeProductDto>(`${this.base()}/products/${id}`, request); }
+  createMaterial(request: { sku: string; name: string; baseUomCode: string; materialType?: string; active?: boolean; gtin?: string; hsCode?: string }): Observable<OperatorMaterialDto> { return this.http.post<OperatorMaterialDto>(`${this.base()}/materials`, request); }
+  updateMaterial(id: string, request: { name: string; baseUomCode: string; materialType: string; active: boolean; gtin?: string; hsCode?: string }): Observable<OperatorMaterialDto> { return this.http.patch<OperatorMaterialDto>(`${this.base()}/materials/${id}`, request); }
+  getProducts(active = true): Observable<OperatorProductDto[]> { return this.http.get<OperatorProductDto[]>(`${this.base()}/products`, { params: { active: String(active) } }); }
+  createProduct(request: { sku: string; name: string; baseUomCode: string; active?: boolean; gtin?: string; hsCode?: string }): Observable<OperatorProductDto> { return this.http.post<OperatorProductDto>(`${this.base()}/products`, request); }
+  updateProduct(id: string, request: { name: string; baseUomCode: string; active: boolean; gtin?: string; hsCode?: string }): Observable<OperatorProductDto> { return this.http.patch<OperatorProductDto>(`${this.base()}/products/${id}`, request); }
 
-  createSupplier(request: { code: string; name: string; active?: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string }): Observable<HisHopeSupplierDto> {
-    return this.http.post<HisHopeSupplierDto>(`${this.base()}/suppliers`, request);
+  /** The tenant's GS1 company prefix and company GLN (both null until set). */
+  getGs1Settings(): Observable<Gs1SettingsDto> { return this.http.get<Gs1SettingsDto>(`${this.base()}/gs1/settings`); }
+  updateGs1Settings(request: { companyPrefix: string | null; companyGln: string | null }): Observable<Gs1SettingsDto> { return this.http.put<Gs1SettingsDto>(`${this.base()}/gs1/settings`, request); }
+  /** The next free GTIN-13 under the company prefix (409 gs1_prefix_not_configured when none is set). Nothing is reserved. */
+  suggestProductGtin(): Observable<Gs1GtinSuggestionDto> { return this.http.get<Gs1GtinSuggestionDto>(`${this.base()}/gs1/gtin-suggestion`); }
+  getUneceUnits(): Observable<ReferenceCodeDto[]> { return this.http.get<ReferenceCodeDto[]>(`${this.base()}/reference/unece-units`); }
+  getCountries(): Observable<ReferenceCodeDto[]> { return this.http.get<ReferenceCodeDto[]>(`${this.base()}/reference/countries`); }
+
+  createSupplier(request: { code: string; name: string; active?: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string; gln?: string }): Observable<OperatorSupplierDto> {
+    return this.http.post<OperatorSupplierDto>(`${this.base()}/suppliers`, request);
   }
 
-  updateSupplier(supplierId: string, request: { code: string; name: string; active: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string }, version?: RowVersionSource): Observable<HisHopeSupplierDto> {
-    return this.http.patch<HisHopeSupplierDto>(`${this.base()}/suppliers/${supplierId}`, request, { context: ifMatch(version) });
+  updateSupplier(supplierId: string, request: { code: string; name: string; active: boolean; legalName?: string; taxIdentificationNumber?: string; contactName?: string; contactEmail?: string; contactPhone?: string; countryCode?: string; address?: string; riskLevel?: string; gln?: string }, version?: RowVersionSource): Observable<OperatorSupplierDto> {
+    return this.http.patch<OperatorSupplierDto>(`${this.base()}/suppliers/${supplierId}`, request, { context: ifMatch(version) });
   }
 
   updateSupplierApproval(supplierId: string, status: string, notes?: string, version?: RowVersionSource): Observable<HisHopeSupplierDto> {
@@ -693,10 +697,10 @@ export class ManufacturingApiService {
   getDeviationsPage(request: ManufacturingPageRequest, filters: { productionBatchId?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeManufacturingDeviationDto>> { return this.getPage("deviations", request, filters); }
   getCapasPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeCapaDto>> { return this.getPage("capas", request, filters); }
   getPurchaseOrdersPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopePurchaseOrderDto>> { return this.getPage("purchase-orders", request, filters); }
-  getSuppliersPage(request: ManufacturingPageRequest, filters: { active?: boolean } = {}): Observable<ManufacturingPage<HisHopeSupplierDto>> { return this.getPage("suppliers", request, filters); }
+  getSuppliersPage(request: ManufacturingPageRequest, filters: { active?: boolean } = {}): Observable<ManufacturingPage<OperatorSupplierDto>> { return this.getPage("suppliers", request, filters); }
   getSupplierRfqsPage(request: ManufacturingPageRequest, filters: { status?: string } = {}): Observable<ManufacturingPage<HisHopeSupplierRfqDto>> { return this.getPage("supplier-rfqs", request, filters); }
-  getMaterialsPage(request: ManufacturingPageRequest, filters: { materialType?: string; active?: boolean } = { active: true }): Observable<ManufacturingPage<HisHopeMaterialDto>> { return this.getPage("materials", request, filters); }
-  getProductsPage(request: ManufacturingPageRequest, filters: { active?: boolean } = { active: true }): Observable<ManufacturingPage<HisHopeProductDto>> { return this.getPage("products", request, filters); }
+  getMaterialsPage(request: ManufacturingPageRequest, filters: { materialType?: string; active?: boolean } = { active: true }): Observable<ManufacturingPage<OperatorMaterialDto>> { return this.getPage("materials", request, filters); }
+  getProductsPage(request: ManufacturingPageRequest, filters: { active?: boolean } = { active: true }): Observable<ManufacturingPage<OperatorProductDto>> { return this.getPage("products", request, filters); }
   getRecipesPage(request: ManufacturingPageRequest, filters: { productSku?: string; active?: boolean } = {}): Observable<ManufacturingPage<HisHopeRecipeDto>> { return this.getPage("recipes", request, filters); }
   getProductSpecificationsPage(request: ManufacturingPageRequest, filters: { productSku?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeProductSpecificationDto>> { return this.getPage("product-specifications", request, filters); }
   getQualityInspectionsPage(request: ManufacturingPageRequest, filters: { lotId?: string; status?: string } = {}): Observable<ManufacturingPage<HisHopeQualityInspectionDto>> { return this.getPage("quality-inspections", request, filters); }
