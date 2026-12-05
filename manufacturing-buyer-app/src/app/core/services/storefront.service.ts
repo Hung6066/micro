@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { Observable, map, shareReplay, switchMap, take } from "rxjs";
+import { Observable, catchError, map, retry, shareReplay, switchMap, take } from "rxjs";
 import { AuthService } from "./auth.service";
 import { CommerceApiService, FoodLabel, ProductCatalogItem, PublicProduct } from "./commerce-api.service";
 import { productCategoryKey, productImageUrl } from "../utils/product-media.util";
@@ -48,9 +48,18 @@ export class StorefrontService {
       switchMap((signedIn) => {
         if (!this.catalog$ || this.catalogSignedIn !== signedIn) {
           this.catalogSignedIn = signedIn;
+          const publicCatalog = this.api.getPublicProducts().pipe(
+            retry({ count: 1, delay: 1000 }),
+            map((response) => response.items.map(fromPublicItem)),
+          );
+          // Viewing products never needs an account: when the buyer catalog is refused (an account that is not a
+          // buyer, a session that just expired) the visitor still sees the public retail catalog.
           this.catalog$ = (signedIn
-            ? this.api.getProducts().pipe(map((response) => response.items.map(fromBuyerItem)))
-            : this.api.getPublicProducts().pipe(map((response) => response.items.map(fromPublicItem)))
+            ? this.api.getProducts().pipe(
+                map((response) => response.items.map(fromBuyerItem)),
+                catchError(() => publicCatalog),
+              )
+            : publicCatalog
           ).pipe(shareReplay({ bufferSize: 1, refCount: false }));
         }
         return this.catalog$;
