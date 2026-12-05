@@ -15,8 +15,10 @@ import {
   orderForDeploy,
   preDeployChangedServices,
   parseArgs,
+  lastReadyCommits,
   requestPrebuilds,
   serviceRoots,
+  servicesStillToDeploy,
 } from "./deploy-changed-services.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -200,4 +202,70 @@ test("a prebuild that is refused, fails in transit or is unknown to OpenShip nev
   assert.match(results[0].reason, /timeout/);
   assert.match(results[1].reason, /HTTP 404/);
   assert.equal(results[3].joined, true);
+});
+
+test("after a half-failed run, services already live at an equivalent commit are skipped", () => {
+  const head = "f".repeat(40);
+  const identityAt = "1".repeat(40);
+  const commerceAt = "2".repeat(40);
+  const git = {
+    isAncestor: (sha) => sha === identityAt || sha === commerceAt,
+    changedFiles: (base) => base === identityAt
+      ? ["src/Services/ManufacturingService/ManufacturingService.Api/Program.cs"]
+      : ["src/Services/CommerceService/CommerceService.Application/Orders/Place.cs"],
+    showFile: () => "",
+  };
+  const { keep, skipped } = servicesStillToDeploy(
+    ["identityservice", "manufacturingservice", "commerceservice"],
+    services,
+    { identityservice: identityAt, commerceservice: commerceAt },
+    head,
+    git,
+  );
+  assert.deepEqual(skipped.map((s) => s.name), ["identityservice"]);
+  assert.deepEqual(keep, ["manufacturingservice", "commerceservice"]);
+});
+
+test("a service is deployed when its last commit is unknown, unrelated or its preDeploy job changed", () => {
+  const head = "f".repeat(40);
+  const at = "1".repeat(40);
+  const yamlBefore = "preDeploy:\n  - kind: database-migration\n    service: identityservice\n    timeoutSeconds: 900\n";
+  const yamlAfter = yamlBefore.replace("900", "1800");
+  const notAncestor = { isAncestor: () => false, changedFiles: () => [], showFile: () => "" };
+  assert.deepEqual(servicesStillToDeploy(["identityservice"], services, {}, head, notAncestor).keep, ["identityservice"]);
+  assert.deepEqual(servicesStillToDeploy(["identityservice"], services, { identityservice: at }, head, notAncestor).keep, ["identityservice"]);
+  const preDeployChanged = {
+    isAncestor: () => true,
+    changedFiles: () => ["openship.yaml"],
+    showFile: (rev) => (rev === at ? yamlBefore : yamlAfter),
+  };
+  assert.deepEqual(servicesStillToDeploy(["identityservice"], services, { identityservice: at }, head, preDeployChanged).keep, ["identityservice"]);
+  const gitFails = { isAncestor: () => { throw new Error("bad object"); }, changedFiles: () => [], showFile: () => "" };
+  assert.deepEqual(servicesStillToDeploy(["identityservice"], services, { identityservice: at }, head, gitFails).keep, ["identityservice"]);
+  assert.deepEqual(servicesStillToDeploy(["identityservice"], services, { identityservice: head }, head, notAncestor).skipped.map((s) => s.name), ["identityservice"]);
+});
+
+test("each service's last ready commit comes from its newest ready OpenShip deployment", async () => {
+  const c = (n) => String(n).repeat(40);
+  const list = [
+    { id: "dep_5", status: "failed", commitSha: c(5) },
+    { id: "dep_4", status: "ready", commitSha: c(4) },
+    { id: "dep_3", status: "ready", commitSha: c(3) },
+    { id: "dep_2", status: "ready", commitSha: c(2) },
+  ];
+  const details = {
+    dep_4: { status: "ready", meta: { targetServiceIds: ["svc_id"] } },
+    dep_3: { status: "ready", meta: { targetServiceIds: ["svc_id"] } },
+    dep_2: { status: "ready", meta: { targetServiceIds: ["svc_mf"] } },
+  };
+  const paths = [];
+  const call = async (method, path) => {
+    paths.push(path);
+    if (path.startsWith("/projects/")) return { status: 200, json: { data: list } };
+    return { status: 200, json: { data: details[path.split("/").pop()] } };
+  };
+  const found = await lastReadyCommits({ id: "proj_1" }, ["identityservice", "manufacturingservice"],
+    { identityservice: "svc_id", manufacturingservice: "svc_mf" }, { environment: "production" }, call);
+  assert.deepEqual(found, { identityservice: c(4), manufacturingservice: c(2) });
+  assert.ok(!paths.includes("/deployments/dep_5"));
 });

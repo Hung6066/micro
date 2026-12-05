@@ -21,7 +21,14 @@
 // commit while earlier services roll out, and each deployment then reuses its signed
 // digest (OpenShip verifies the signature and attestations again) instead of building.
 // A prebuild that fails or is unavailable changes nothing: that deployment builds as
-// before. --no-prebuild, or OPENSHIP_PREBUILD=false (the repo variable in CI), skips the
+// before.
+//
+// The diff base is the last fully successful deploy job, shared by every service. When a
+// run fails half way (identityservice ready, manufacturingservice failed), the next run
+// would redeploy identityservice too. So each selected service is checked against its
+// own last ready OpenShip deployment: if nothing in its source roots (or its preDeploy
+// entry) changed between that commit and --head, it is skipped. When that commit cannot
+// be read or is not an ancestor of --head, the service is deployed as before. --no-prebuild, or OPENSHIP_PREBUILD=false (the repo variable in CI), skips the
 // step: deploys are then fully sequential again.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -323,6 +330,82 @@ export async function requestPrebuilds(project, targets, ids, opts, call = api) 
   return results;
 }
 
+/**
+ * Per service, the commit of its newest ready deployment in this environment, read from
+ * OpenShip (serviceName → commit sha). A deployment without a target list covered every
+ * service. Bounded: two history pages and at most 60 detail reads.
+ */
+export async function lastReadyCommits(project, targets, ids, opts, call = api) {
+  const wanted = new Map(targets.filter((name) => ids[name]).map((name) => [ids[name], name]));
+  const found = {};
+  let detailReads = 0;
+  for (let page = 1; page <= 2 && Object.keys(found).length < wanted.size; page++) {
+    const { status, json } = await call("GET", `/projects/${encodeURIComponent(project.id)}/deployments?page=${page}&perPage=100&environment=${encodeURIComponent(opts.environment)}`);
+    if (status !== 200 || !Array.isArray(json?.data)) break;
+    for (const row of json.data) {
+      if (Object.keys(found).length >= wanted.size || detailReads >= 60) break;
+      if (row?.status !== "ready" || !/^[0-9a-f]{40}$/u.test(row?.commitSha ?? "")) continue;
+      detailReads++;
+      const detail = await call("GET", `/deployments/${encodeURIComponent(row.id)}`);
+      const dep = detail.json?.data ?? detail.json;
+      if (detail.status !== 200 || dep?.status !== "ready") continue;
+      const targetIds = Array.isArray(dep?.meta?.targetServiceIds) && dep.meta.targetServiceIds.length
+        ? dep.meta.targetServiceIds : [...wanted.keys()];
+      for (const id of targetIds) {
+        const name = wanted.get(id);
+        if (name && !found[name]) found[name] = row.commitSha;
+      }
+    }
+    if (json.data.length < 100) break;
+  }
+  return found;
+}
+
+/**
+ * Drop the services already running everything --head would ship: their last ready
+ * commit is an ancestor of --head and no file in their source roots, and no preDeploy
+ * entry of theirs, changed since. `git` supplies isAncestor(sha, head), changedFiles(base,
+ * head) and showFile(rev, path).
+ */
+export function servicesStillToDeploy(targets, services, lastReady, head, git) {
+  const keep = [];
+  const skipped = [];
+  for (const name of targets) {
+    const since = lastReady[name];
+    const service = services.find((s) => s.name === name);
+    let unchanged = false;
+    if (since && service) {
+      try {
+        if (since === head || git.isAncestor(since, head)) {
+          const files = since === head ? [] : git.changedFiles(since, head);
+          const preDeploy = files.includes("openship.yaml")
+            ? preDeployChangedServices(git.showFile(since, "openship.yaml"), git.showFile(head, "openship.yaml"))
+            : [];
+          unchanged = changedServices(files, [service]).length === 0 && !preDeploy.includes(name);
+        }
+      } catch {
+        unchanged = false;
+      }
+    }
+    if (unchanged) skipped.push({ name, since });
+    else keep.push(name);
+  }
+  return { keep, skipped };
+}
+
+const localGit = {
+  isAncestor: (sha, head) => {
+    try {
+      execFileSync("git", ["merge-base", "--is-ancestor", sha, head], { cwd: REPO_ROOT, stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  changedFiles: (base, head) => gitChangedFiles(base, head),
+  showFile: (rev, path) => gitShow(rev, path),
+};
+
 async function deployOne(project, serviceName, serviceId, opts) {
   // Another deployment holding the project lock answers 409: wait for it (up to 60 min).
   let accepted;
@@ -413,6 +496,21 @@ async function main() {
   const ids = await resolveServiceIds(project);
   const missing = targets.filter((name) => !ids[name]);
   if (missing.length) throw new Error(`OpenShip project ${opts.project} has no service named ${missing.join(", ")}.`);
+  if (!opts.services) {
+    // Explicit --services always deploys; diff mode skips what an earlier, partly failed
+    // run already put live at an equivalent commit.
+    let lastReady = {};
+    try {
+      lastReady = await lastReadyCommits(project, targets, ids, opts);
+    } catch (error) {
+      console.log(`last ready commits unavailable (${String(error?.message ?? error).slice(0, 200)}); deploying every selected service`);
+    }
+    const { keep, skipped } = servicesStillToDeploy(targets, services, lastReady, opts.head, localGit);
+    for (const { name, since } of skipped) console.log(`skip ${name}: already ready at ${since.slice(0, 12)}, no change to it since`);
+    targets = keep;
+    console.log(`services still to deploy (${targets.length}): ${targets.join(", ") || "none"}`);
+    if (targets.length === 0) return;
+  }
   if (opts.prebuild) await requestPrebuilds(project, targets, ids, opts);
   for (const name of targets) await deployOne(project, name, ids[name], opts);
 }
