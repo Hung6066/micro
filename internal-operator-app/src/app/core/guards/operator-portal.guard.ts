@@ -1,18 +1,18 @@
 import { inject } from "@angular/core";
-import { HttpClient } from "@angular/common/http";
 import { CanActivateFn, Router } from "@angular/router";
 import { catchError, map, of, take } from "rxjs";
+import { AuthService } from "../services/auth.service";
 
-interface BffSessionStatus {
-  authenticated: boolean;
-  portalClass?: string;
-}
-
-/** Internal operator shells accept only portal_class=operator (ADR 017). */
+/**
+ * Internal operator shells accept only portal_class=operator (ADR 017).
+ * Reuses the auth coordinator's cached session status (about 30 s, shared
+ * in-flight request) instead of calling session-status on every navigation.
+ * Fails closed: an unreadable status sends the user to sign in.
+ */
 export const operatorPortalGuard: CanActivateFn = () => {
-  const http = inject(HttpClient);
+  const auth = inject(AuthService);
   const router = inject(Router);
-  return http.get<BffSessionStatus>("/api/v1/auth/session-status", { withCredentials: true }).pipe(
+  return auth.getSessionStatus().pipe(
     take(1),
     map((session) => {
       const portalClass = session.portalClass ?? "operator";
