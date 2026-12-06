@@ -80,6 +80,10 @@ public sealed class CommerceMisaMeInvoiceOptions
     /// <summary>Also invoice personal orders (the law requires an invoice for every sale).</summary>
     public bool IncludePersonalOrders { get; set; } = true;
 
+    /// <summary>Enough to sign in (the connection check); issuing also needs <see cref="InvSeries"/>.</summary>
+    public bool CanSignIn => Enabled && !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret) &&
+                             !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrWhiteSpace(Password) && !string.IsNullOrWhiteSpace(TaxCode);
+
     public bool Configured => Enabled && !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret) &&
                               !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrWhiteSpace(Password) &&
                               !string.IsNullOrWhiteSpace(TaxCode) && !string.IsNullOrWhiteSpace(InvSeries);

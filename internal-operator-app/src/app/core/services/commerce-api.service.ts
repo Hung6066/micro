@@ -428,7 +428,7 @@ export class CommerceApiService {
   }
 
   checkMisa() {
-    return this.http.post<{ amis: { ok: boolean; branches: number } | null; meInvoice: { ok: boolean; errorCode: string } | null }>(`${this.base}/admin/misa/check`, {});
+    return this.http.post<{ amis: { ok: boolean; errorCode: string; errorMessage: string } | null; meInvoice: { ok: boolean; errorCode: string; errorMessage: string } | null }>(`${this.base}/admin/misa/check`, {});
   }
 
   /** Bank statement lines → payments; dryRun only reports the matches. */

@@ -245,10 +245,9 @@ export class MisaSyncPageComponent implements OnInit {
     this.checkResult.set("");
     this.api.checkMisa().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
-        const parts = [
-          r.amis ? `AMIS: ${r.amis.ok ? "OK" : "lỗi"}` : "AMIS: chưa cấu hình",
-          r.meInvoice ? `meInvoice: ${r.meInvoice.ok ? "OK" : r.meInvoice.errorCode || "lỗi"}` : "meInvoice: chưa cấu hình",
-        ];
+        const describe = (name: string, x: { ok: boolean; errorCode: string; errorMessage: string } | null) =>
+          !x ? `${name}: chưa cấu hình` : x.ok ? `${name}: OK` : `${name}: lỗi ${[x.errorCode, x.errorMessage].filter(Boolean).join(" – ")}`;
+        const parts = [describe("AMIS", r.amis), describe("meInvoice", r.meInvoice)];
         this.checkResult.set(parts.join(" · "));
         this.busy.set(false);
       },

@@ -155,13 +155,13 @@ internal static class CommerceMisaEndpoints
             var meInvoice = context.RequestServices.GetService<MeInvoiceClient>();
             if (settings.Amis.Configured && amis is not null)
             {
-                var branches = await amis.DictionaryAsync(6, refresh: true, context.RequestAborted);
-                amisResult = new { ok = branches is not null, branches = branches?.Count ?? 0 };
+                var check = await amis.CheckAsync(context.RequestAborted);
+                amisResult = new { ok = check.Success, errorCode = check.ErrorCode, errorMessage = check.ErrorMessage };
             }
-            if (settings.MeInvoice.Configured && meInvoice is not null)
+            if (settings.MeInvoice.CanSignIn && meInvoice is not null)
             {
                 var signIn = await meInvoice.SignInAsync(context.RequestAborted);
-                meInvoiceResult = new { ok = signIn.Success, errorCode = signIn.ErrorCode };
+                meInvoiceResult = new { ok = signIn.Success, errorCode = signIn.ErrorCode, errorMessage = signIn.ErrorMessage };
             }
             return Results.Ok(new { amis = amisResult, meInvoice = meInvoiceResult });
         })

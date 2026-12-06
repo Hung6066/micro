@@ -88,6 +88,7 @@ public sealed class MisaAmisClient(IHttpClientFactory httpClients, IOptionsMonit
             var text = await response.Content.ReadAsStringAsync(ct);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) return MisaCallResult.Fail("TooManyRequests", "AMIS rate limit.");
             if (string.IsNullOrWhiteSpace(text)) return MisaCallResult.Fail($"Http{(int)response.StatusCode}", "Empty response from AMIS.");
+            if (!text.TrimStart().StartsWith('{')) return MisaCallResult.Fail($"Http{(int)response.StatusCode}", Snippet(text));
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
             var success = Bool(root, "Success");
@@ -98,6 +99,19 @@ public sealed class MisaAmisClient(IHttpClientFactory httpClients, IOptionsMonit
         {
             return MisaCallResult.Fail("Unreachable", ex.GetType().Name);
         }
+    }
+
+    /// <summary>Signs in and reads one branch: proves ClientID, access code and company code without writing anything.</summary>
+    public Task<MisaCallResult> CheckAsync(CancellationToken ct) =>
+        CallAsync(HttpMethod.Post, "amiskt/v1/get_dictionary",
+            new { data_type = 6, skip = 0, take = 1, last_sync_time = (string?)null, branch_id = (Guid?)null }, ct);
+
+    /// <summary>A short, single-line excerpt of a non-JSON response (an HTML error page), for the operator.</summary>
+    public static string Snippet(string text)
+    {
+        var plain = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " ");
+        plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
+        return plain.Length > 200 ? plain[..200] : plain;
     }
 
     /// <summary>Queues vouchers (sales vouchers, receipts) as proposals in AMIS.</summary>
@@ -242,6 +256,7 @@ public sealed class MeInvoiceClient(IHttpClientFactory httpClients, IOptionsMoni
             if (response.StatusCode == HttpStatusCode.TooManyRequests) return MisaCallResult.Fail("TooManyRequests", "meInvoice rate limit.");
             if (response.StatusCode == HttpStatusCode.Unauthorized) return MisaCallResult.Fail("UnAuthorize", "meInvoice: unauthorized.");
             if (string.IsNullOrWhiteSpace(text)) return MisaCallResult.Fail($"Http{(int)response.StatusCode}", "Empty response from meInvoice.");
+            if (!text.TrimStart().StartsWith('{')) return MisaCallResult.Fail($"Http{(int)response.StatusCode}", MisaAmisClient.Snippet(text));
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
             var code = MisaAmisClient.Str(root, "ErrorCode");
